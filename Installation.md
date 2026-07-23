@@ -18,12 +18,8 @@ dependency, plus a few admin commands (storage transfer, accounts, cooldowns, lo
    player data is stored in local files, so it works with zero configuration. To move it onto a real
    database, see [Storage Backends](Storage-Backends).
 
-Any plugin that declares `depend: [EverNifeCore]` in its `plugin.yml` will only enable once
-EverNifeCore is present, so install this first.
-
 > **Hytale servers:** the Hytale build is a separate artifact (`hytale:shadowJar`, classifier
-> `Hytale`). Its current state and the backends it supports are covered on
-> [Hytale Platform](Hytale-Platform).
+> `Hytale`). Its current state is covered on [Hytale Platform](Hytale-Platform).
 
 ---
 

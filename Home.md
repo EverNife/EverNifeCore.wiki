@@ -2,13 +2,8 @@
 
 ### One core library. Every plugin. Bukkit and Hytale.
 
-A multi-platform framework for Minecraft plugins on the JVM. Write your commands, config, messages and
-player data **once** against a small, typed API - annotation-driven commands, a multi-language locale
-system, rich chat text, and async player data backed by any database - then ship it on **Bukkit /
-Spigot / Paper** or **Hytale** without rewriting the plumbing.
-
-The `common` core never imports Bukkit. Platform-specific behavior reaches it through a
-provider/platform abstraction, so the same business logic runs on either engine.
+A multi-platform framework for Minecraft plugins on the JVM. Write commands, configs, messages and
+player data.
 
 This wiki is the **developer guide**.
 
@@ -25,25 +20,25 @@ This wiki is the **developer guide**.
 
 ## What can it do?
 
-| You want to… | Go to |
-|---|---|
-| Register a command from an annotated class/method | [Command Framework](Command-Framework) |
-| Auto-parse typed command arguments (and write custom parsers) | [Argument Parsing](Argument-Parsing) |
-| Ship messages in multiple languages | [Localization](Localization) |
-| Build hover/click rich chat text | [FancyText](FancyText) |
-| Replace `{placeholders}` and hook PlaceholderAPI | [Placeholders](Placeholders) |
-| Store per-player data on any backend, async | [PlayerData & PDSections](PlayerData-and-PDSections) |
-| Link a player's data across alt accounts | [Accounts](Accounts) |
-| Let admins choose where data lives | [Storage Backends](Storage-Backends) |
-| Route your own plugin's data through a backend | [Inline Backends for Plugins](Inline-Backends-for-Plugins) |
-| Import a server's pre-3.0 YAML data | [Legacy Data Migration](Legacy-Data-Migration) |
-| Rate-limit actions per server or per player | [Cooldowns](Cooldowns) |
-| Read/write commented YAML config | [Configuration](Configuration) |
-| Schedule sync/async tasks (virtual threads) | [Scheduler & Threading](Scheduler-and-Threading) |
-| Build item stacks with NBT | [Items & NBT](Items-and-NBT) |
-| Open paginated inventory GUIs | [GUI Framework](GUI-Framework) |
-| Hook Vault, PAPI, WorldEdit, protection plugins | [Integrations](Integrations) |
-| Target many Minecraft versions from one JAR | [Version Compatibility](Version-Compatibility) |
+| You want to…                                                  | Go to                                                              |
+|---------------------------------------------------------------|--------------------------------------------------------------------|
+| Register a command from an annotated class/method             | [Command Framework](Command-Framework)                             |
+| Auto-parse typed command arguments (and write custom parsers) | [Argument Parsing](Argument-Parsing)                               |
+| Ship messages in multiple languages                           | [Localization](Localization)                                       |
+| Build hover/click rich chat text                              | [FancyText](FancyText)                                             |
+| Replace `%placeholders%` and hook PlaceholderAPI              | [Placeholders](Placeholders)                                       |
+| Store per-player data on any backend, async                   | [PlayerData & PDSections](PlayerData-and-PDSections)               |
+| Link a player's data across alt accounts                      | [Accounts](Accounts)                                               |
+| Let admins choose where data lives                            | [Storage Backends](Storage-Backends)                               |
+| Route your own plugin's data through a storage-backend        | [Inline Stroage Backends for Plugins](Inline-Stroage-Backends-for-Plugins) |
+| Cooldowns per server or per player                            | [Cooldowns](Cooldowns)                                             |
+| Read/write commented YAML config                              | [Configuration](Configuration)                                     |
+| Schedule sync/async tasks (virtual threads)                   | [Scheduler & Threading](Scheduler-and-Threading)                   |
+| Build item stacks with NBT                                    | [Items & NBT](Items-and-NBT)                                       |
+| Open paginated inventory GUIs                                 | [GUI Framework](GUI-Framework)                                     |
+| Hook Vault, PAPI, WorldEdit, protection plugins               | [Integrations](Integrations)                                       |
+| Target many Minecraft versions from one JAR                   | [Version Compatibility](Version-Compatibility)                     |
+| Import a server's pre-3.0 YAML data                           | [Legacy Data Migration](Legacy-Data-Migration)                     |
 
 ## Multi-platform
 
@@ -80,8 +75,3 @@ whenever you want the layer beneath the framework:
 - **[Building from Source](Building-from-Source)** - JDKs, Gradle, the private `flatDir` dependencies.
 - **[Java Versions & Toolchains](Java-Versions-and-Toolchains)** - Jabel, Java 8 bytecode, the JDK 25 toolchain.
 - **[Gotchas & Pitfalls](Gotchas-and-Pitfalls)** - behavioral traps worth knowing before you hit them.
-
-> Current version: **3.0.1**, from `https://maven.petrus.dev/public`.
-
-> This wiki is a separate git repository (gitignored by the main repo). To contribute, see
-> [Editing this Wiki](Editing-this-Wiki).

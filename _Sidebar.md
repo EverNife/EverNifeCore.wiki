@@ -6,7 +6,6 @@
 - [Installation](Installation)
 - [Quick Start](Quick-Start)
 - [Project Layout](Project-Layout)
-- [Editing this Wiki](Editing-this-Wiki)
 
 **Commands & Text**
 - [Command Framework](Command-Framework)
@@ -20,7 +19,7 @@
 - [PlayerData & PDSections](PlayerData-and-PDSections)
 - [Accounts](Accounts)
 - [Storage Backends](Storage-Backends)
-- [Inline Backends for Plugins](Inline-Backends-for-Plugins)
+- [Inline Backends for Plugins](Inline-Stroage-Backends-for-Plugins)
 - [Legacy Data Migration](Legacy-Data-Migration)
 - [Cooldowns](Cooldowns)
 

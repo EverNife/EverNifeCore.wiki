@@ -118,10 +118,7 @@ public final class ConfigManager {
                 "Bonus shown to a player when they run /greet me.");
 
         // getOrSetValueIfAbsent only stages seeded keys in memory - write them out once.
-        if (config.hasNewSeededDefaults()) {
-            config.save();
-            config.clearNewSeededDefaults();
-        }
+        config.saveIfNewSeededDefaults();
 
         // Populate the static LocaleMessage fields of Messages.
         FCLocaleScanner.scanForLocale(plugin, false, Messages.class);
@@ -129,7 +126,7 @@ public final class ConfigManager {
 }
 ```
 
-`Config` comes from the bundled **EveryConfig** layer; the full API (nested sections, lists, custom
+`Config` comes from the bundled [**EveryConfig**](https://github.com/EverNife/EveryConfig/wiki) layer; the full API (nested sections, lists, custom
 types, async save, reload) is on [Configuration](Configuration).
 
 ---

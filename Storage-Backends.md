@@ -176,7 +176,7 @@ without editing files by hand - see [Legacy Data Migration](Legacy-Data-Migratio
 ## See also
 
 - [PlayerData & PDSections](PlayerData-and-PDSections) - what gets stored and how cache policies map on.
-- [Inline Backends for Plugins](Inline-Backends-for-Plugins) - a plugin routing its OWN data elsewhere.
+- [Inline Backends for Plugins](Inline-Stroage-Backends-for-Plugins) - a plugin routing its OWN data elsewhere.
 - [Accounts](Accounts) - the shared account backend.
 - [Legacy Data Migration](Legacy-Data-Migration) - first-boot import and runtime transfer.
 - [Command Framework](Command-Framework) - how `/ecstorage` and other builtin commands are declared.

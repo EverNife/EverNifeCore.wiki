@@ -12,8 +12,7 @@ this page is the EverNifeCore-side layer over it. Where the admin chooses *where
 
 ## A PDSection is a plain Jackson POJO
 
-There is **no `Loadable`/`Salvable`** here (that pattern is for YAML config objects - see
-[Configuration](Configuration)). A `PDSection` is a plain object that Jackson (de)serialises by
+A `PDSection` is a plain object that Jackson (de)serialises by
 **field access**. The contract for a subclass:
 
 1. Declare a **no-arg constructor** (Jackson decodes through it).
@@ -54,6 +53,9 @@ Register the section's configuration once, at plugin enable, through `PlayerCont
 import br.com.finalcraft.evernifecore.playerdata.PlayerController;
 
 // ecPluginData is your plugin's metadata handle (IECPlugin#getPluginData()).
+// you can get by passing your JavaPlugin (Bukkit or Hytale) like this
+
+ECPluginData ecPluginData = ECPluginManager.getOrCreateECorePluginData(yourPluginInstance);
 PlayerController.registerPDSectionCfg(ecPluginData, JobsSection.class);
 ```
 
@@ -65,7 +67,7 @@ import br.com.finalcraft.evernifecore.playerdata.storage.SectionCachePolicy;
 
 PlayerController.registerPDSectionCfg(
     PDSectionConfiguration.builder(ecPluginData, JobsSection.class)
-        .collection("myplugin_jobs")           // default is derived from the class
+        .collection("myplugin_jobs")           // default is derived from the class name and your plugin name
         .defaultBackend("groupedfile")         // advises; the admin decides in storage.yml
         .cache(SectionCachePolicy.workingSet())// cache lifecycle (see below)
         .build());

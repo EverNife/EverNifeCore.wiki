@@ -1,0 +1,138 @@
+# Gotchas and Pitfalls
+
+The behavioral traps worth knowing before you hit them. These are **by-design constraints** of how
+EverNifeCore works, not bugs - understanding them up front saves a confusing debugging session.
+
+---
+
+## Player data only persists after `markDirty()`
+
+A `PDSection` is a plain Jackson POJO. Mutating one of its fields changes the in-memory object but
+does **not** schedule a save. Persistence happens on the periodic flush (and on quit/shutdown) only
+for sections that have been **marked dirty**:
+
+```java
+public void addCoins(int amount) {
+    this.coins += amount;
+    markDirty();          // <-- without this, the change is never written
+}
+```
+
+The idiomatic pattern is to `markDirty()` inside every mutator. If you forget it, the data looks
+correct in memory for the rest of the session and silently disappears on the next load. See
+[[PlayerData and PDSections|PlayerData-and-PDSections]].
+
+---
+
+## `getPDSection(...)` is async - never `.join()` it on the main thread
+
+Every section read returns a `CompletableFuture`, because it may have to consult the storage backend
+(a database on a shared server). Blocking on it from the server's main thread freezes the whole
+server for the duration of that I/O:
+
+```java
+// DON'T - blocks the main thread until storage answers
+CoinsSection s = player.getPDSection(CoinsSection.class).join();
+
+// DO - stay async; the callback runs when the data is ready
+player.getPDSection(CoinsSection.class).thenAccept(coins -> {
+    // use coins here
+});
+```
+
+If you genuinely need a value *right now* and only want it when it is already in memory, use the
+non-blocking loaded-only accessors (`getPDSectionIfLoaded` / `hasPDSectionIfLoaded`) instead of
+blocking a future. The whole player-data layer was designed to be 100% async; a `.join()` on the
+main thread defeats that.
+
+---
+
+## `getPDSection` seeds a default; use `hasPDSection` to tell "absent" from "default"
+
+`getPDSection(cls)` never completes with a missing section for an existing player: on a true backend
+miss it **seeds a transient default** (a cache-only instance, no I/O). That default is persisted only
+once something marks it dirty - so a brand-new player who never earned a coin doesn't get a wasted
+row written for them.
+
+The consequence: a seeded default is **not** the same as a stored section, and the accessors
+distinguish the two:
+
+- `getPDSection(cls)` - always gives you a usable instance (seeding a default on a miss).
+- `getPDSectionIfPresent(cls)` - async `Optional`, empty on a true miss, **seeds nothing**.
+- `hasPDSection(cls)` - async `Boolean`; a transient default counts as **absent** (only a genuinely
+  stored row returns `true`).
+
+Reach for `getPDSectionIfPresent` / `hasPDSection` when "has this player ever had this data?" is the
+actual question. See [[PlayerData and PDSections|PlayerData-and-PDSections]].
+
+---
+
+## Where player data lives is the admin's decision
+
+A `PDSection` does not choose its own database. It is persisted on whichever backend the server admin
+configured in `storage.yml` (MySQL/MariaDB, PostgreSQL, H2, MongoDB, files, or in-memory). Your
+plugin code is backend-agnostic by design - do not assume a particular engine, a SQL dialect, or that
+two sections even share a backend. See [[Storage Backends]] and, for routing a plugin's own data,
+[[Inline Backends for Plugins|Inline-Backends-for-Plugins]].
+
+> **On Hytale, MySQL/MariaDB is not available** (the GPL driver is excluded from the shadow jar and
+> there is no libby to fetch it). Use PostgreSQL/H2/MongoDB/files there. See [[Hytale Platform]].
+
+---
+
+## Restart the server - don't `/reload`
+
+Install and update EverNifeCore with a full server **restart**, not Bukkit's `/reload`. As a
+framework that owns long-lived state (storage backends, player-data caches, registered commands and
+listeners), it - like most non-trivial plugins - is not designed to survive `/reload`. Use `stop`
+and start again.
+
+---
+
+## Platform types and argument parsers register lazily, on first use
+
+Two bootstrap hooks fire the **first time** the subsystem that needs them initializes, not eagerly at
+enable:
+
+- **Config types** (`registerConfigTypes()`) register when `ConfigFactory` first initializes -
+  before any config is opened.
+- **Argument parsers** (`registerArgParsers()`) register when `FinalCMDManager` first initializes -
+  the first time a command is registered.
+
+This lazy timing is deliberate: it lets a plugin that loads *before* EverNifeCore still get the
+platform's types and parsers when it first uses them. The practical takeaway is that these are
+available by the time you register a command or open a config - which is the only time you need them.
+See [[Argument Parsing]] and [[Configuration]].
+
+---
+
+## First boot after upgrading runs a one-time legacy import
+
+The first time a server starts on the new storage layer, EverNifeCore imports any legacy YAML player
+data and consolidates it. This is a one-time migration; on a large server, run that **first** boot in
+a maintenance window rather than at peak. Subsequent boots skip it. See
+[[Legacy Data Migration|Legacy-Data-Migration]].
+
+---
+
+## For contributors: the Java 8 API floor bites in the dual-target modules
+
+`common`, `minecraft`, `api-contracts`, and `libby` compile to **Java 8 bytecode with a Java 8 API
+floor** (`options.release = 8`). Modern *syntax* is allowed (via Jabel), but a Java 9+ *library API*
+- `List.of`, `Optional.isEmpty`, `String.strip`, ... - will not compile there, and `record`/`sealed`
+are unavailable.
+
+The four version-compat modules (`minecraft:modules:*`) are the opposite trap: they have **no API
+floor** at all (they can't use `options.release` because they need `sun.misc.Unsafe`). A Java 9+ API
+compiles cleanly there and then fails at runtime on a 1.7.10 server - only code review catches it.
+`hytale` is plain Java 25 with no cap. See
+[[Java Versions and Toolchains|Java-Versions-and-Toolchains]].
+
+---
+
+## See also
+
+- [[PlayerData and PDSections|PlayerData-and-PDSections]] - the async section model in full.
+- [[Storage Backends]] - where data lives and how the admin picks a backend.
+- [[Architecture Overview|Architecture-Overview]] - startup order and the two abstraction seams.
+- [[Java Versions and Toolchains|Java-Versions-and-Toolchains]] - the bytecode/API-floor rules.

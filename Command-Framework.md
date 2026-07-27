@@ -290,41 +290,10 @@ Commands are the primary place localized messages are used. Two patterns coexist
   localized help description for that command.
 - **Static message fields** - declare `public static LocaleMessage FOO;` on the command class with
   `@FCLocale` annotations; the framework populates them when the command is registered. Send them with
-  `FOO.addPlaceholder("%x%", value).send(sender)`.
+  `FOO.addPlaceholder("x", value).send(sender)` - the key is declared bare, and the text cites
+  `${x}`.
 
-Full details, language files, and the `%placeholder%` mechanism are on [[Localization]].
-
----
-
-## Migrating from 2.x
-
-The command framework changed shape across several 3.x milestones. If you have plugin code written
-against 2.x, these are the breaking changes to walk through:
-
-| # | 2.x | 3.x | Notes |
-|---|---|---|---|
-| 1 | `@FinalCMD(desc = "...")` / `@SubCMD(desc = "...")` | `locales = { @FCLocale(...) }` | `desc` was removed from both annotations; `locales()` is the only declarative description left. For dynamic commands built per-instance (see `CMDAlias`), `CMDData.setDescriptionOverride(...)` takes a `LocaleMessageImp` - typically a per-instance copy derived via `LocaleMessageImp#derivePlaceholderResolved` from a class-level `@FCLocale` template, so each instance keeps its own multi-language hover. |
-| 2 | `-nome:valor` flag syntax | `--nome valor` | The old single-dash-colon syntax is gone entirely (`:` is no longer special). Multi-word values need quotes: `--title 'A B'`. See [[Flags]]. |
-| 3 | `MultiArgumentos.getFlag(...)` matched the old syntax only | `getFlag(...)` now resolves `x`/`-x`/`--x` the same way, case-insensitively | No API change, but flag VALUES produced by the parser changed shape - re-check any code that reads a flag's raw string. |
-| 4 | `@FlagArg` existed but crashed at dispatch if used | `@FlagArg` fully works: declarative binding, help/hover/tab, permission-per-flag | If you had `@FlagArg` parameters that never actually ran (they threw before), they now run for real - re-verify the behavior. |
-| 5 | `FinalCMDManager.registerCommand(...)` returned `boolean` | Returns `List<FinalCMDPluginCommand>` (empty = total failure) | Check `.isEmpty()` instead of a boolean; a multi-`@FinalCMD` class can now return a *partial* list. |
-| 6 | `/account`, `/eccooldown setnetwork`, `/eccooldown setplayernetwork` | `/ecaccount`, `/eccooldown set --network`, `/eccooldown setplayer --network` | Builtin command renames/collapses - see the table below. |
-| 7 | `evernifecore.command.storagestatus` / `.storagetransfer` (`CMDStorageStatus`/`CMDStorageTransfer`, two separate commands) | `evernifecore.command.storage.status` / `.storage.transfer` (`CMDECStorage`, one command with `status`/`transfer` sub-commands) | Permission nodes and command classes both changed; `/ecstorage status` and `/ecstorage transfer` replace the two old commands. |
-
-Renamed/merged builtin commands, in detail:
-
-| Old | New | Permission node(s) |
-|---|---|---|
-| `/account` (alias of `/ecaccount`) `info\|link\|unlink\|migrate` | `/ecaccount info\|link\|unlink\|migrate` (the generic `/account` alias is gone) | `evernifecore.command.account`(`.link`) - unchanged |
-| `/ecorestoragestatus` / `/ecstoragestatus` (`CMDStorageStatus`) | `/ecstorage status` | `evernifecore.command.storage.status` |
-| `/ecorestoragetransfer` / `/ecstoragetransfer` (`CMDStorageTransfer`) | `/ecstorage transfer` | `evernifecore.command.storage.transfer` |
-| `/eccooldown setnetwork <id> <duration>` | `/eccooldown set <id> <duration> --network` | `evernifecore.command.cooldown` - unchanged |
-| `/eccooldown setplayernetwork <player> <id> <duration>` | `/eccooldown setplayer <player> <id> <duration> --network` | `evernifecore.command.cooldown` - unchanged |
-
-A downstream plugin still compiled against the old core API breaks loudly at load time rather than
-silently - for example, a plugin calling the old `ECStorage.openBackend(...)` shape against a new core
-jar fails with `NoSuchMethodError` on that call, not a corrupted read. This is expected for a major
-version bump: rebuild downstream plugins against 3.x.
+Full details, language files, and the `${placeholder}` mechanism are on [[Localization]].
 
 ---
 

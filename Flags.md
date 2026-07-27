@@ -222,5 +222,5 @@ a dash-prefixed positional value.
 
 ## See also
 
-- [[Command Framework]] - `@FinalCMD`, sub-commands, the command registry, the 2.x -> 3.x migration table.
+- [[Command Framework]] - `@FinalCMD`, sub-commands, the command registry, help and permissions.
 - [[Argument Parsing]] - `@Arg`, the `context` mini-DSL, `def()`, writing a custom `ArgParser`.

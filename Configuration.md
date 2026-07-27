@@ -10,12 +10,6 @@ free. This page covers the framework-side surface; for the library itself (bindi
 engine, async back-store), the [EveryConfig wiki](https://github.com/EverNife/EveryConfig/wiki) is the
 recommended deep dive.
 
-> **Migration note.** Older EverNifeCore (2.x) exposed a Simple-YAML `Config` wrapper and a
-> `@Loadable` / `Salvable` annotation contract for custom serialization. On 3.0.1 that wrapper has moved
-> into the external EveryConfig library, and the annotation contract is gone. What replaces it is
-> described in [Custom types](#custom-types) below - either a one-line `ConfigFactory` type registration,
-> or a plain POJO that implements `ConfigLifecycle`.
-
 ## Opening a config
 
 `ConfigManager` holds the two core files (`config.yml` and `Cooldowns.yml`). Your own plugin opens its
@@ -130,8 +124,7 @@ family, `Cooldown`/`GenericCooldown` and `FancyText` in `ECBuiltinTypes`, and th
 
 For a value you own end to end, the simplest path is a plain Jackson bean (no-arg constructor, accessors)
 that optionally implements **`ConfigLifecycle`** (`br.com.finalcraft.everyconfig.binding.ConfigLifecycle`)
-to run `postLoad` / `postSave` logic. This is the pattern that replaced the old `@Loadable` / `Salvable`
-contract; `FCPlayerInventory` is a live example. Combined with `@JsonAnyGetter`, nested bound entities
+to run `postLoad` / `postSave` logic; `FCPlayerInventory` is a live example. Combined with `@JsonAnyGetter`, nested bound entities
 compose without any central registration.
 
 The same type authority also crosses into the EveryDatabase storage layer, so a type that serializes to a

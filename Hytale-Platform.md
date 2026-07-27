@@ -88,8 +88,8 @@ The Hytale server API is pinned in the version catalog:
 hytale-server = "0.5.6"
 ```
 
-It is pinned on purpose. It previously floated on `+`, and an unannounced API change under a moving
-version is what once broke the module. Bump `hytale-server` deliberately when you want to build
+It is pinned on purpose: a floating version lets an unannounced API change break the module without
+anything in this repository having moved. Bump `hytale-server` deliberately when you want to build
 against a newer API, and expect to fix up call sites.
 
 The Hytale-specific dependencies (`VaultUnlocked`, `placeholderapi-hytale`) are `compileOnly`; the

@@ -26,7 +26,7 @@ This wiki is the **developer guide**.
 | Auto-parse typed command arguments (and write custom parsers) | [Argument Parsing](Argument-Parsing)                               |
 | Ship messages in multiple languages                           | [Localization](Localization)                                       |
 | Build hover/click rich chat text                              | [FancyText](FancyText)                                             |
-| Replace `%placeholders%` and hook PlaceholderAPI              | [Placeholders](Placeholders)                                       |
+| Resolve `${placeholders}` and hook PlaceholderAPI              | [Placeholders](Placeholders)                                       |
 | Store per-player data on any backend, async                   | [PlayerData & PDSections](PlayerData-and-PDSections)               |
 | Link a player's data across alt accounts                      | [Accounts](Accounts)                                               |
 | Let admins choose where data lives                            | [Storage Backends](Storage-Backends)                               |

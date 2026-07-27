@@ -35,8 +35,8 @@ public class GreetCommand {
     @FinalCMD.SubCMD(subcmd = "me")
     public void greetMe(FPlayer player) {
         Messages.WELCOME
-                .addPlaceholder("%player%", player.getName())
-                .addPlaceholder("%bonus%", ConfigManager.joinBonus)
+                .addPlaceholder("player", player.getName())
+                .addPlaceholder("bonus", ConfigManager.joinBonus)
                 .send(player);
     }
 
@@ -45,7 +45,7 @@ public class GreetCommand {
     public void setBonus(FCommandSender sender, @Arg(name = "<amount>") Integer amount) {
         ConfigManager.joinBonus = amount;
         Messages.BONUS_SET
-                .addPlaceholder("%amount%", amount)
+                .addPlaceholder("amount", amount)
                 .send(sender);
     }
 }
@@ -61,7 +61,8 @@ subcommands, per-subcommand permissions, help and access validation, see
 ## 2. The messages
 
 Localized messages are static `LocaleMessage` fields, each declared with one `@FCLocale` per language.
-`{placeholder}`-style tokens (here written `%player%`) are filled at send time. Use `&` color codes.
+`${placeholder}` tokens are filled at send time - the key is declared bare and cited with its
+delimiters in the text. Use `&` color codes.
 
 ```java
 package com.example.myplugin;
@@ -72,12 +73,12 @@ import br.com.finalcraft.evernifecore.locale.LocaleType;
 
 public class Messages {
 
-    @FCLocale(lang = LocaleType.EN_US, text = "&aWelcome, %player%&a! Your join bonus is &6%bonus%&a.")
-    @FCLocale(lang = LocaleType.PT_BR, text = "&aBem-vindo, %player%&a! Seu bônus de entrada é &6%bonus%&a.")
+    @FCLocale(lang = LocaleType.EN_US, text = "&aWelcome, ${player}&a! Your join bonus is &6${bonus}&a.")
+    @FCLocale(lang = LocaleType.PT_BR, text = "&aBem-vindo, ${player}&a! Seu bônus de entrada é &6${bonus}&a.")
     public static LocaleMessage WELCOME;
 
-    @FCLocale(lang = LocaleType.EN_US, text = "&eJoin bonus set to &6%amount%&e.")
-    @FCLocale(lang = LocaleType.PT_BR, text = "&eBônus de entrada definido para &6%amount%&e.")
+    @FCLocale(lang = LocaleType.EN_US, text = "&eJoin bonus set to &6${amount}&e.")
+    @FCLocale(lang = LocaleType.PT_BR, text = "&eBônus de entrada definido para &6${amount}&e.")
     public static LocaleMessage BONUS_SET;
 }
 ```

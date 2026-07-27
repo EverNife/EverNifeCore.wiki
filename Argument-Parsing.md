@@ -126,7 +126,7 @@ These types resolve out of the box - just declare the parameter type (positional
 | `NumberWrapper` | EverNifeCore's arbitrary-precision number. |
 | `FCTimeFrame` | A duration like `10m`, `2h`, `3d`. |
 | `Argumento` | The raw single token, unparsed. |
-| `PageVizualization` | A page number for a [[FancyText]] `PageViewer`. |
+| `PageVisualization` | A page number for a [[FancyText]] `PageViewer`. |
 
 On the **Minecraft platform** these are registered additionally (lazily, see below): `Player` and
 `World`, plus `OreDictEntry` (on modded servers) and `FCWorldGuardRegion` (when WorldGuard is present).
@@ -174,8 +174,8 @@ and an optional `tabComplete(...)`:
 ```java
 public class ArgParserTemplateKit extends ArgParser<TemplateKit> {
 
-    @FCLocale(lang = LocaleType.EN_US, text = "&c There is no kit named &e%name%&c.")
-    @FCLocale(lang = LocaleType.PT_BR, text = "&c Não existe nenhum kit chamado &e%name%&c.")
+    @FCLocale(lang = LocaleType.EN_US, text = "&c There is no kit named &e${name}&c.")
+    @FCLocale(lang = LocaleType.PT_BR, text = "&c Não existe nenhum kit chamado &e${name}&c.")
     public static LocaleMessage KIT_NOT_FOUND;
 
     public ArgParserTemplateKit(ArgInfo argInfo) {
@@ -186,7 +186,7 @@ public class ArgParserTemplateKit extends ArgParser<TemplateKit> {
     public TemplateKit parserArgument(ArgParserCommandContext ctx, FCommandSender sender, Argumento argumento) throws ArgParseException {
         TemplateKit kit = TemplateKit.getByName(argumento.toString());
         if (kit == null && getArgInfo().isRequired()) {          // only fail for a REQUIRED arg
-            KIT_NOT_FOUND.addPlaceholder("%name%", argumento).send(sender);
+            KIT_NOT_FOUND.addPlaceholder("name", argumento).send(sender);
             throw new ArgParseException();
         }
         return kit;                                              // may be null for an optional arg

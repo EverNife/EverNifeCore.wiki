@@ -124,8 +124,8 @@ Settings:
     PER_PLAYER_LOCALE: true
 ```
 
-While the setting is off, no per-player language section exists, `/eclocale self` is hidden from tab
-completion and inert if typed, and every message uses the plugin's configured locale. Turned on, each
+While the setting is off, the per-player section is never registered, `/eclocale self` is hidden from
+tab completion and inert if typed, and every message uses the plugin's configured locale. Turned on, each
 player's choice is stored in their player data and read from cache when a message is rendered for
 them - so it never blocks and never touches storage on the send path. A player who has not chosen,
 and any non-player recipient, falls back to the plugin's language.

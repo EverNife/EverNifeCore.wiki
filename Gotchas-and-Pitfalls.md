@@ -115,6 +115,56 @@ a maintenance window rather than at peak. Subsequent boots skip it. See
 
 ---
 
+## An unreachable storage backend stops the server at boot
+
+A backend declared `enabled: true` in `storage.yml` that does not answer at boot makes the server
+stop, with a report naming every unreachable one. It only happens on a **boot**: a failed reload
+never stops anything, because the previously loaded storage is still live. The switch is
+`Settings.Storage.STOP_SERVER_IF_STORAGE_IS_UNREACHABLE` in `plugins/EverNifeCore/config.yml`,
+default `true` - and turning it off does *not* make the server run without a database, it only trades
+a clean stop for EverNifeCore staying disabled. See [[Storage Backends|Storage-Backends]].
+
+---
+
+## A placeholder key is declared BARE - with delimiters it never matches
+
+`addPlaceholder("amount", 50)` declares the key; `${amount}` is how the text cites it. A key written
+with its delimiters (`"%amount%"`, `"${amount}"`, `"{amount}"`) is registered exactly like that, so it
+never matches anything. It is not silent - the registration warns once per key, naming the bare form -
+but the warning is in the console, not at the call site. This is the same rule for a
+[[Localization]] message, a raw [[FancyText]] and a `PageViewer` line.
+
+Related: two keys of the same message differing **only in case** (`amount` and `Amount`) throw at
+registration. The alternative would be one silently shadowing the other, with the winner depending on
+registration order.
+
+---
+
+## Hover does not exist on Hytale
+
+The Hytale server API has no hover, so a message rendered there drops its tooltip. A hover kind that
+declares a degrade falls back to it once; one that does not simply renders without a hover. Nothing
+throws, and the same code keeps working on Bukkit - but do not build a UI whose only affordance is a
+tooltip if the plugin is meant to run on both. See [[FancyText]].
+
+---
+
+## A message sent from an async task loses `${label}` unless you pass the context
+
+`${label}` and `${subcmd}` come from the command scope of the **sending thread**. A message delivered
+later, from a scheduled or asynchronous task, has no such scope and renders them empty. Build the
+context while you still have it and hand it to the send:
+
+```java
+RenderContext context = RenderContext.of(sender, CommandMessageContext.of(label, "give"));
+FCScheduler.runAsync(() -> message.send(context, sender));
+```
+
+Each recipient still gets their own render; what the explicit context contributes is the command
+scope, not the recipient.
+
+---
+
 ## For contributors: the Java 8 API floor bites in the dual-target modules
 
 `common`, `minecraft`, `api-contracts`, and `libby` compile to **Java 8 bytecode with a Java 8 API

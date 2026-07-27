@@ -155,6 +155,36 @@ Controls the EveryDatabase storage log verbosity (bind reports, conflict/flush l
 
 ---
 
+## When a backend cannot be reached
+
+A backend declared `enabled: true` that does not answer at boot **stops the server**. This is on by
+default, and it is deliberate: booting without the database that holds player data would let every
+player join with empty data, and the first save would overwrite the real rows with those empty ones.
+
+Every unreachable backend is reported at once, not one per restart. The report names each one with
+its type, the target it was pointed at (**with the password redacted**), which `storage.yml` keys
+route data to it, and the root cause of the failure; the full stack traces are printed above the
+banner.
+
+```yaml
+# plugins/EverNifeCore/config.yml
+Settings:
+  Storage:
+    STOP_SERVER_IF_STORAGE_IS_UNREACHABLE: true   # the default
+```
+
+Two things worth knowing before you flip it:
+
+- **It only ever stops a BOOT.** A failed reload never stops anything - the previously loaded storage
+  is still live and serving, so the report says so and nothing is lost. Fix the config or the
+  database and reload again.
+- **`false` does not make the server work without a database.** EverNifeCore stays disabled either
+  way, every plugin that depends on it fails, and whatever data does get written diverges from what
+  the database holds. The only real ways out of a boot failure are starting the database, fixing the
+  url/user/pass, or setting `enabled: false` on a backend you no longer use.
+
+---
+
 ## Admin commands: `/ecstorage`
 
 | Subcommand | Permission node | What it does |

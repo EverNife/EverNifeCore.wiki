@@ -2,9 +2,12 @@
 
 **What this page covers:** the placeholder engine - `Replacer` / `RegexReplacer` and the `Manipulator`
 extension - plus how it bridges to PlaceholderAPI. A `RegexReplacer<O>` scans a string for closures
-(`%key%` or `{key}`), looks each one up against parsers you registered, and substitutes the result.
-This is the regex engine behind dynamic text; for the simpler literal `%token%` swaps used when sending
-a message, see [[Localization]].
+(`${key}`, `%key%` or `{key}`), looks each one up against parsers you registered, and substitutes the
+result.
+
+There is **one** such engine in the project. The `${key}` placeholders of a [[Localization]] message
+are this same `RegexReplacer`, bound to `Closures.DOLLAR_CURLY` and to a `RenderContext` - what
+changes between the two pages is only the object `O` the engine resolves against.
 
 ---
 
@@ -28,22 +31,36 @@ placeholder with no matching parser is left untouched.
 
 ---
 
-## Closures: `%...%` and `{...}`
+## Closures: which delimiters the engine reads
 
-A closure is the delimiter pair the engine looks for. Two are built in:
+A closure is the delimiter pair the engine looks for. Three are built in:
 
-| Closure | Delimiters | Pattern source |
+| Closure | Delimiters | Used for |
 |---|---|---|
-| `PERCENT` | `%key%` | `Closures.PERCENT` *(default)* |
-| `BRACKET` | `{key}` | `Closures.BRACKET` |
+| `DOLLAR_CURLY` | `${key}` | EverNifeCore's **canonical** form - what every message resolves. |
+| `PERCENT` | `%key%` | PlaceholderAPI pass-through, and the default of a bare `new RegexReplacer<>()`. |
+| `BRACKET` | `{key}` | Manipulator templates (see [Manipulators](#manipulators---parametric-placeholders)). |
 
-A bare `new RegexReplacer<>()` uses `%...%`. To resolve `{...}` closures instead, pass the pattern:
+Pick one when you build the replacer:
 
 ```java
-RegexReplacer<Guild> braces = new RegexReplacer<>(Closures.BRACKET.getPattern())
+RegexReplacer<Guild> canonical = new RegexReplacer<>(Closures.DOLLAR_CURLY)
         .addParser("guild_name", Guild::getName);
-braces.apply("Welcome to {guild_name}", guild); // -> "Welcome to Dragons"
+canonical.apply("Welcome to ${guild_name}", guild);  // -> "Welcome to Dragons"
+
+RegexReplacer<Guild> braces = new RegexReplacer<>(Closures.BRACKET)
+        .addParser("guild_name", Guild::getName);
+braces.apply("Welcome to {guild_name}", guild);      // -> "Welcome to Dragons"
 ```
+
+A replacer always knows which delimiters it speaks - `getClosures()` gives them back, and
+`closures.quote("guild_name")` writes the token the way that replacer would match it. Key lookup is
+**case-insensitive**; two keys differing only in case throw at registration rather than silently
+shadowing each other.
+
+A candidate that no parser answers for is left untouched, and scanning resumes just after its opening
+delimiter - so in `"100% of %total%"` the stray `%` pairing with the next one does not swallow
+`%total%`, which still gets its turn.
 
 `apply(List<String>, O)` runs the same substitution over a whole list (e.g. an item lore).
 
@@ -97,6 +114,20 @@ replacer.setDefaultParser((obj, key) -> key.startsWith("stat_")
         : null);   // return null to leave the placeholder untouched
 ```
 
+### Listing what a replacer answers for
+
+`describeAll()` returns every registered key mapped to its description (`""` when undescribed), in
+registration order. This is **public contract**: it is what an integrating plugin reads to show a
+user which placeholders it can offer, so a key registered without a description still shows up.
+
+```java
+replacer.describeAll().forEach((key, description) ->
+        sender.sendMessage("&e" + key + " &7- " + description));
+```
+
+A [[Localization]] message exposes the same thing for its own declarations through
+`getPlaceholderProvider().describeAll()`.
+
 ---
 
 ## Combining replacers - `CompoundReplacer`
@@ -116,8 +147,9 @@ String result = compound.apply("&a%player% of &e%guild_name%: %vault_eco_balance
 ```
 
 A `CompoundReplacer` is what [[FancyText]] and [[Localization]] messages accept via
-`fancyText.replace(compoundReplacer)` and `message.addReplacer(compoundReplacer)` - so you can push a
-fully-composed set of placeholders into a message in one call.
+`addReplacer(compoundReplacer)` - so you can push a fully-composed set of placeholders into a message
+in one call. It runs **after** the message's own `${key}` pass, on the same payloads (text, hover and
+click value alike).
 
 ---
 
@@ -177,7 +209,7 @@ just add parsers.
 
 ## See also
 
-- [[Localization]] - `@FCLocale` messages, the literal `%token%` replace, and `addReplacer(...)`.
-- [[FancyText]] - `replace(CompoundReplacer)` to apply placeholders to rich text.
+- [[Localization]] - `@FCLocale` messages, their `${key}` declarations, and `addReplacer(...)`.
+- [[FancyText]] - `addPlaceholder`/`addParser`/`addReplacer` on rich text.
 - [[Platform Abstraction]] - `IPlatform.parse` / `isPAPIPresent` / `createPlaceholderIntegration`.
 - [[Integrations]] - PlaceholderAPI and the other third-party hooks EverNifeCore ships with.

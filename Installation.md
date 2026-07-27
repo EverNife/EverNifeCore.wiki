@@ -11,15 +11,12 @@ EverNifeCore is a normal Bukkit/Spigot/Paper plugin - it is a library that other
 dependency, plus a few admin commands (storage transfer, accounts, cooldowns, locale).
 
 1. Download `EverNifeCore-<version>.jar` from the project's **Releases** page.
-2. Drop it into your server's `plugins/` folder.
+2. Drop it into your server's `plugins/` folder, or 'mods/' folder if on Hytale.
 3. **Restart** the server - do not `/reload`. EverNifeCore loads runtime libraries and initializes
    storage during enable; a live `/reload` is not a supported way to bring it up.
-4. On first boot it creates `plugins/EverNifeCore/` with `config.yml` and `storage.yml`. By default
+4. On first boot it creates `plugins/EverNifeCore/` (or `mods/EverNife_EverNifeCore/`) with `config.yml` and `storage.yml`. By default
    player data is stored in local files, so it works with zero configuration. To move it onto a real
    database, see [Storage Backends](Storage-Backends).
-
-> **Hytale servers:** the Hytale build is a separate artifact (`hytale:shadowJar`, classifier
-> `Hytale`). Its current state is covered on [Hytale Platform](Hytale-Platform).
 
 ---
 
@@ -27,14 +24,6 @@ dependency, plus a few admin commands (storage transfer, accounts, cooldowns, lo
 
 EverNifeCore is provided **at runtime by the server** (the installed plugin), so you compile against
 it with `compileOnly` and never bundle it into your own JAR.
-
-### The repository
-
-All artifacts live in the public Petrus Maven repo:
-
-```
-https://maven.petrus.dev/public
-```
 
 ### Gradle
 
@@ -52,11 +41,6 @@ dependencies {
     compileOnly 'br.com.finalcraft:evernifecore-minecraft:3.0.1'
 }
 ```
-
-> EverNifeCore reads command parameter names through reflection (the `@Arg(name = ...)` is the display
-> name, not the resolver key). Compile your plugin with parameter names retained -
-> `options.compilerArgs << '-parameters'` in Gradle - or the framework falls back to `arg0`, `arg1`.
-
 ### Maven
 
 ```xml
@@ -74,9 +58,6 @@ dependencies {
   <scope>provided</scope>
 </dependency>
 ```
-
-Add `<compilerArgument>-parameters</compilerArgument>` to the `maven-compiler-plugin` for the same
-reason as above.
 
 ### Multi-platform (common module)
 

@@ -1,8 +1,8 @@
 # EverNifeCore
 
-### One core library. Every plugin. Bukkit and Hytale.
+### A core agnostic platform library for making Bukkit plugins and Hytale mods.
 
-A multi-platform framework for Minecraft plugins on the JVM. Write commands, configs, messages and
+A multi-platform framework for Minecraft and Hytale on the JVM. Write commands, configs, messages and
 player data.
 
 This wiki is the **developer guide**.

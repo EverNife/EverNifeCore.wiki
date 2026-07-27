@@ -31,17 +31,26 @@ import br.com.finalcraft.evernifecore.commands.finalcmd.annotations.FinalCMD;
 )
 public class GreetCommand {
 
+    @FCLocale(lang = LocaleType.EN_US, text = "&aWelcome, ${player}&a! Your join bonus is &6${bonus}&a.")
+    @FCLocale(lang = LocaleType.PT_BR, text = "&aBem-vindo, ${player}&a! Seu bônus de entrada é &6${bonus}&a.")
+    private static LocaleMessage WELCOME_MESSAGE_INSIDE_THE_COMMAND;
+
     // /greet me
-    @FinalCMD.SubCMD(subcmd = "me")
+    @FinalCMD.SubCMD(
+      subcmd = "me"
+    )
     public void greetMe(FPlayer player) {
-        Messages.WELCOME
+      WELCOME_MESSAGE_INSIDE_THE_COMMAND
                 .addPlaceholder("player", player.getName())
                 .addPlaceholder("bonus", ConfigManager.joinBonus)
                 .send(player);
     }
 
     // /greet bonus <amount>   -> <amount> is parsed straight into an int
-    @FinalCMD.SubCMD(subcmd = "bonus", permission = "myplugin.greet.bonus")
+    @FinalCMD.SubCMD(
+      subcmd = "bonus",
+      permission = "myplugin.greet.bonus"
+    )
     public void setBonus(FCommandSender sender, @Arg(name = "<amount>") Integer amount) {
         ConfigManager.joinBonus = amount;
         Messages.BONUS_SET
@@ -73,13 +82,10 @@ import br.com.finalcraft.evernifecore.locale.LocaleType;
 
 public class Messages {
 
-    @FCLocale(lang = LocaleType.EN_US, text = "&aWelcome, ${player}&a! Your join bonus is &6${bonus}&a.")
-    @FCLocale(lang = LocaleType.PT_BR, text = "&aBem-vindo, ${player}&a! Seu bônus de entrada é &6${bonus}&a.")
-    public static LocaleMessage WELCOME;
-
     @FCLocale(lang = LocaleType.EN_US, text = "&eJoin bonus set to &6${amount}&e.")
     @FCLocale(lang = LocaleType.PT_BR, text = "&eBônus de entrada definido para &6${amount}&e.")
     public static LocaleMessage BONUS_SET;
+
 }
 ```
 
@@ -115,8 +121,11 @@ public final class ConfigManager {
     public static void initialize(ECPluginData plugin) {
         config = ConfigFactory.open(plugin, "config.yml");
 
-        joinBonus = config.getOrSetValueIfAbsent("settings.join-bonus", 100,
-                "Bonus shown to a player when they run /greet me.");
+        joinBonus = config.getOrSetValueIfAbsent(
+              "settings.join-bonus", 
+              100,
+              "Bonus shown to a player when they run /greet me."
+        );
 
         // getOrSetValueIfAbsent only stages seeded keys in memory - write them out once.
         config.saveIfNewSeededDefaults();

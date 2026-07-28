@@ -129,7 +129,7 @@ expiry could never answer.
 |---|---|---|---|
 | `Cooldown.of` | this server's `Cooldowns.yml` | on mutation (async save) | none (single file) |
 | `Cooldown.network` | `ec_server_cooldowns` on the shared account backend | immediately on mutation | last-write-wins merge |
-| `PlayerCooldown.of` | `PlayerCooldownsLocal` PDSection (working-set cache) | on the flush tick, once dirtied | ADOPT_WINNER (per-player) |
+| `PlayerCooldown.of` | `PlayerCooldownsLocal` PDSection (loaded at login) | on the flush tick, once dirtied | ADOPT_WINNER (per-player) |
 | `PlayerCooldown.network` | `PlayerCooldownsNetwork` account section | on the flush tick, once dirtied | last-write-wins merge |
 
 **Last-write-wins convergence.** Two servers mutating the same cooldown converge through

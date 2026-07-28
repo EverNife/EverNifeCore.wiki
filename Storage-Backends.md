@@ -81,6 +81,7 @@ playerdata:
   load-mode: ALL                          # ALL (default) | RECENT
   recent-days: 60                         # RECENT: how far back to eager-load
   login-timeout-seconds: 5                # how long a login may wait on storage before being denied
+  default-idle-grace-seconds: 3600        # how long a section lingers after its player goes offline
   orphan-reaper:
     enabled: false                        # opt-in; sweeps section rows whose base is gone
     interval-minutes: 360
@@ -89,11 +90,35 @@ playerdata:
 `load-mode: ALL` loads every player at startup; `RECENT` eager-loads only players seen in the last
 `recent-days` and lazy-loads the rest on demand.
 
+`default-idle-grace-seconds` (default 3600) is how long a player's section stays in memory after that
+player goes offline - the server-wide value for every section whose developer did not ask for a
+specific one. Lower it to reclaim memory sooner (`0` releases as soon as the player leaves), raise it
+so a reconnect does not have to read from the database again.
+
 ### `pdsections`
 
-Generated automatically the first time each PDSection registers - the admin then edits the
-`storage-backend-id`, `collection` and `cache` of each entry freely (an admin `cache:` override wins over
-the developer's [cache policy](PlayerData-and-PDSections)).
+```yaml
+pdsections:
+  myplugin:                   # your plugin's name, lowercase
+    jobs:                     # the section id declared at registration
+      storage-backend-id: mysql
+      # collection: pd_myplugin_jobs
+      # idle-grace-seconds: 600                   # overrides the developer AND the global default
+      # cache: { policy: TTL, ttlSeconds: 300 }   # ALWAYS | TTL
+```
+
+Generated automatically the first time each PDSection registers, keyed by the section's **id** (not
+its class name), so renaming the class never orphans the entry. The admin then edits
+`storage-backend-id`, `collection`, `idle-grace-seconds` and `cache` freely - keys are matched
+case-insensitively.
+
+An admin `cache:` sets **freshness only**; when a cell enters and leaves memory is the developer's
+[lifecycle](PlayerData-and-PDSections). `NOCACHE` is refused for a PDSection - the cached cell is the
+instance the flush pipeline persists, so bypassing the cache would lose every write.
+
+An entry no registered section claims is reported with a WARNING shortly after boot: either the
+plugin that owned it is gone, or its section id changed and the rows of the old collection are no
+longer reachable. Nothing is moved or deleted for you.
 
 ### `multi-platform-accounts`
 
@@ -101,10 +126,14 @@ the developer's [cache policy](PlayerData-and-PDSections)).
 multi-platform-accounts:
   enabled: false
   storage-backend-id: ""      # empty = default-backend
+  # idle-grace-seconds: 3600  # absent = follow playerdata.default-idle-grace-seconds
 ```
 
 The backend hosting the whole account family (registry + account-wide sections). On a real network it
 must be a database **shared by every instance**. See [Accounts](Accounts).
+
+`idle-grace-seconds` is how long an account row stays in memory after the **last** online member of
+that account quits. The account family has no per-section entry, so this one value covers all of it.
 
 ---
 

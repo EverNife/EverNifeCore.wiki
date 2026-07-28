@@ -44,7 +44,8 @@ The layer bootstraps only when it is enabled in `storage.yml`:
 ```yaml
 multi-platform-accounts:
   enabled: true
-  storage-backend-id: ""   # empty = the default-backend
+  storage-backend-id: ""      # empty = the default-backend
+  # idle-grace-seconds: 3600  # absent = follow playerdata.default-idle-grace-seconds
 ```
 
 While disabled, every caller still goes through `Accounts.get()` (which returns a no-op facade resolving
@@ -94,7 +95,9 @@ resolves conflicts by ADOPT_WINNER (first-wins) rather than merging.
 Register and read it through `PlayerController`:
 
 ```java
-PlayerController.registerAccountSectionCfg(ecPluginData, NetworkStatsSection.class);
+// "netstats" is the stable section id, same contract as a PDSection's
+PlayerController.registerAccountSectionCfg(ecPluginData, NetworkStatsSection.class, "netstats");
+// on the database the collection will be 'pd_yourplugin_netstats'
 
 // keyed by the player's canonical accountId:
 PlayerController.getAccountSection(playerUuid, NetworkStatsSection.class);          // CompletableFuture<T>
@@ -103,9 +106,15 @@ NetworkStatsSection cached = PlayerController.getLoadedAccountSection(uuid, Netw
 ```
 
 The whole account family lives on the ONE `multi-platform-accounts` backend (no per-section routing), the
-cache lifecycle is fixed (resident while any member is online, released after the last member quits), and
-hot-load always happens on login - so `AccountSectionConfiguration` is deliberately smaller than a
-`PDSectionConfiguration` (collection name + schema migrations only).
+cache lifecycle is fixed (resident while any member is online, released after the last member quits -
+`multi-platform-accounts.idle-grace-seconds`, which follows `playerdata.default-idle-grace-seconds`
+when absent), and the row is always loaded at a member's login - so `AccountSectionConfiguration` is deliberately smaller
+than a `PDSectionConfiguration` (collection name, `discardDirtyOnReload()` and schema migrations).
+
+Re-registering the class reloads it exactly like a PDSection: the rows are flushed, the cache is
+dropped and the binding is rebuilt. `discardDirtyOnReload()` skips that flush - weigh it harder here
+than on a PDSection, because an account row is shared by every linked identity and written from the
+whole network, so what you discard may not even be this server's write.
 
 ---
 

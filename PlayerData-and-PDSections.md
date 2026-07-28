@@ -40,14 +40,16 @@ pipeline writes it out. A section that is never dirtied is never written.
 
 > 📌 **Hard size rule** - large data does **not** belong in a PDSection. A section is meant to hold the
 > *id* of a robust entity (a guild, an inventory blob, an analytics row) that lives in its own
-> collection - that is what makes the default `resident` cache safe. A `resident` manager that grows
-> past 100,000 cached cells logs a DEBUG warning (it never cuts).
+> collection. A section that never releases its cells (`RESIDENT`/`PRELOADED`) and grows past 100,000
+> cached cells logs a DEBUG warning (it never cuts).
 
 ---
 
 ## Registering a section
 
-Register the section's configuration once, at plugin enable, through `PlayerController`:
+Register the section's configuration once, at plugin enable, through `PlayerController`. The
+**section id** is required: it is the stable storage identity, so you can rename the class whenever
+you like without moving a single row.
 
 ```java
 import br.com.finalcraft.evernifecore.playerdata.PlayerController;
@@ -56,27 +58,45 @@ import br.com.finalcraft.evernifecore.playerdata.PlayerController;
 // you can get by passing your JavaPlugin (Bukkit or Hytale) like this
 
 ECPluginData ecPluginData = ECPluginManager.getOrCreateECorePluginData(yourPluginInstance);
-PlayerController.registerPDSectionCfg(ecPluginData, JobsSection.class);
+PlayerController.registerPDSectionCfg(ecPluginData, JobsSection.class, "jobs");
+// on the database the collection will be 'pd_yourplugin_jobs'
 ```
+
+That id must match `[a-zA-Z0-9_]{1,32}` (it is lowercased for you) and be unique within your plugin;
+anything else is rejected at registration rather than quietly sanitised. Together with your plugin
+name it produces the collection (`pd_myplugin_jobs`), the `pdsections.myplugin.jobs` entry in
+`storage.yml` and the id admin commands take (`/ecstorage transfer myplugin:jobs <backend>`).
 
 For anything beyond the defaults, build a `PDSectionConfiguration`:
 
 ```java
 import br.com.finalcraft.evernifecore.playerdata.PDSectionConfiguration;
-import br.com.finalcraft.evernifecore.playerdata.storage.SectionCachePolicy;
+import br.com.finalcraft.evernifecore.playerdata.storage.SectionLifecycle;
 
 PlayerController.registerPDSectionCfg(
-    PDSectionConfiguration.builder(ecPluginData, JobsSection.class)
-        .collection("myplugin_jobs")           // default is derived from the class name and your plugin name
+    PDSectionConfiguration.builder(ecPluginData, JobsSection.class, "jobs")
+        .lifecycle(SectionLifecycle.ONLINE)    // when cells enter/leave memory (see below)
         .defaultBackend("groupedfile")         // advises; the admin decides in storage.yml
-        .cache(SectionCachePolicy.workingSet())// cache lifecycle (see below)
+        .description("Job level and progress") // documents the generated storage.yml entry
         .build());
 ```
 
-The developer **advises** (default backend, cache policy, suggested backends); the admin **decides**
+The developer **advises** (default backend, lifecycle, suggested backends); the admin **decides**
 through `storage.yml`. The one hard constraint the developer can impose is
 `allowedBackendTypes(BackendType...)` - e.g. an ephemeral section that must only ever live on an
 in-memory backend, never a database.
+
+### Registering again reloads the section
+
+Plugins usually register from their own config initialisation, which also runs on their reload. A
+second registration of an already-bound class is therefore treated as a **reload**: the section's
+dirty cells are flushed, its cache is dropped, and the binding is rebuilt from the fresh
+configuration (so a changed backend or lifecycle actually takes effect). The previous session's
+in-memory state never survives - a derived value your reload re-applies cannot be counted twice.
+
+If a section's in-memory state is genuinely derived and must not be written back on a reload,
+declare `.discardDirtyOnReload()`; the default flushes first, because the flush window is about 30
+seconds and dropping it would cost every online player whatever they earned since the last tick.
 
 When a plugin is disabled at runtime, call `PlayerController.unregisterPDSections(ecPluginData)` so the
 registry stops holding the plugin's classes and its collection claim is released.
@@ -125,22 +145,46 @@ section only) or `section.forceSavePlayerData()` (the whole player).
 
 ---
 
-## Cache policies
+## Cache lifecycle
 
-Each section declares a cache **lifecycle** through `PDSectionConfiguration.cache(...)`, a
-`SectionCachePolicy`. It maps onto an EveryDatabase
-[cache policy](https://github.com/EverNife/EveryDatabase/wiki/Cache-Policies-and-Freshness) plus the
-framework-only behaviors the store does not model (evict-on-quit, timer-driven purge).
+A section declares **one** `SectionLifecycle`, which answers the only two questions there are: when
+a cell enters memory, and when it leaves.
 
-| Policy | Freshness / capacity | Use for |
-|---|---|---|
-| `resident()` **(default)** | `always()`, unbounded - the loaded set stays cached | small, id-only sections |
-| `lru(maxSize)` | `always()` + bounded LRU (keeps the hottest `maxSize`) | a section that spans more players than fit in memory |
-| `ttl(Duration)` | TTL freshness + a scheduled `purgeExpired()` | data another process may write; tolerate bounded staleness |
-| `workingSet()` | `always()`, unbounded, but a player's cell is evicted a short grace (default 60 s) after they quit | resident-while-online data |
+| Lifecycle | Enters | Leaves | Use for |
+|---|---|---|---|
+| `LAZY` **(default)** | the first effective access | an idle grace after the owner goes offline | the normal case: data that only matters once something touches it |
+| `ONLINE` | the player's login | an idle grace after they quit | data read on the join tick itself (scoreboard, prefix, balance) |
+| `RESIDENT` | the player's login | never | a small section constantly read for players who are offline |
+| `PRELOADED` | the whole collection, at bind time | never | an aggregate that scans everything anyway |
 
-An admin `cache:` override in `storage.yml` still wins over the developer's choice. Warmup is separate:
-`warmup(SectionCachePolicy.Warmup.ALL)` pre-loads the whole collection at bind time (default is lazy).
+`LAZY` and `ONLINE` differ only in *when* the first read happens - the login load runs exactly the
+same resolution your `getPDSection` does. Loading at login seeds one transient default per logging-in
+player, which is why `LAZY` is the default and `ONLINE` is a deliberate choice.
+
+Two optional knobs go with it: `idleGrace(Duration)` and `maxCached(int)` (a hard LRU ceiling; a dirty
+cell is never dropped by it). The idle grace resolves as **admin per-section
+(`pdsections.<plugin>.<id>.idle-grace-seconds`) > your `idleGrace(...)` > admin default
+(`playerdata.default-idle-grace-seconds`) > one hour** - so leave it unset unless this section has a
+reason to differ, and the admin still gets the last word either way. An admin `cache:` override in `storage.yml` sets **freshness only** - the lifecycle stays yours.
+`cache.policy: NOCACHE` is refused for a PDSection: the cached cell *is* the instance the flush
+pipeline persists, so bypassing the cache would lose every write.
+
+> ⚠️ **Do not hold a section reference across ticks.** Once a cell is released the instance you kept
+> is no longer the cached one, and a `markDirty()` on it is invisible to the flush. Re-resolve the
+> section where you need it - on the hot path that is a completed future.
+
+### Freeing memory on purpose
+
+A bulk read (an admin sweep, a one-off report) leaves cells behind for players who are not online.
+They are released by themselves after the idle grace, but you can force it:
+
+```java
+PlayerController.releasePDSection(JobsSection.class);   // CompletableFuture<Integer> cells released
+```
+
+It flushes the dirty cells and evicts only the ones whose owner is offline - an online player's cell
+has to stay canonical. For an actual aggregate prefer `PlayerController.querySection(...)`, an indexed
+backend query that never populates the cache to begin with.
 
 ---
 

@@ -165,7 +165,9 @@ The bound on that wait is `playerdata.login-timeout-seconds` (15s): if storage d
 time the login is **denied**, never served with data missing.
 
 The price is one read per section at every login. `LAZY` is how you opt out for cold data; it runs
-exactly the same resolution, just later.
+exactly the same resolution, just later. The admin can override your choice per section with
+`pdsections.<plugin>.<id>.lifecycle` - what a server can afford on the login path is their call, not
+yours.
 
 When a login crosses `playerdata.slow-login-report-seconds` (3s), the console gets a breakdown of it:
 each section's load time, which plugin declared it, its author, and the backend it sits on. That is

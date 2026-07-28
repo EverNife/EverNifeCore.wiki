@@ -114,14 +114,20 @@ pdsections:
     jobs:                     # the section id declared at registration
       storage-backend-id: mysql
       # collection: pd_myplugin_jobs
+      # lifecycle: LAZY                           # LAZY | ONLINE | RESIDENT | PRELOADED
       # idle-grace-seconds: 600                   # overrides the developer AND the global default
       # cache: { policy: TTL, ttlSeconds: 300 }   # ALWAYS | TTL
 ```
 
 Generated automatically the first time each PDSection registers, keyed by the section's **id** (not
 its class name), so renaming the class never orphans the entry. The admin then edits
-`storage-backend-id`, `collection`, `idle-grace-seconds` and `cache` freely - keys are matched
-case-insensitively.
+`storage-backend-id`, `collection`, `lifecycle`, `idle-grace-seconds` and `cache` freely - keys are
+matched case-insensitively.
+
+`lifecycle` overrides the plugin's declaration. It exists for one situation: the slow-login report
+named a section you would rather not pay for at every join, and `LAZY` takes it off the login path -
+the first read then happens whenever something actually asks for it. An unknown value fails the boot
+with a message listing the valid ones, rather than silently falling back.
 
 An admin `cache:` sets **freshness only**; when a cell enters and leaves memory is the developer's
 [lifecycle](PlayerData-and-PDSections). `NOCACHE` is refused for a PDSection - the cached cell is the

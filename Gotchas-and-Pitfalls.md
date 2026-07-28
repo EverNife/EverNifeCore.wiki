@@ -67,6 +67,32 @@ actual question. See [[PlayerData and PDSections|PlayerData-and-PDSections]].
 
 ---
 
+## The login waits for your sections - and says so when it drags
+
+Every section that loads at login (the default, `ONLINE`) is resolved **inside the platform's async
+pre-login event**, which holds the connection until it finishes. That is what makes the cell reliably
+in memory when the player lands, but it also means a slow backend or a heavy section is time the player
+spends on the connecting screen. The whole chain is bounded by `playerdata.login-timeout-seconds` (15s);
+past it the login is denied rather than served with data missing.
+
+Past `playerdata.slow-login-report-seconds` (3s) the console gets a table of that login: each section,
+its load time, the plugin that declared it, that plugin's author, and the backend it lives on. Read it
+before concluding EverNifeCore is slow - it is usually one plugin or one database, and the report names
+which. Declare `.lifecycle(SectionLifecycle.LAZY)` for cold data you do not want on that path.
+
+---
+
+## A write on a released section instance is a LOST WRITE (and now says so)
+
+The flush persists the **cached** values. Holding a section reference across ticks and writing to it
+after the cache released the cell - idle release, a cache TTL, the `maxCached` ceiling, a plugin
+re-registration - means the flush never sees that write. Since 3.0.1 this is reported: `markDirty()` on
+such an instance logs `LOST WRITE` naming the section, the key and the likely cause, once per pair.
+It is logged, never thrown. Re-resolve the section where you use it; for an online player that is an
+already-completed future.
+
+---
+
 ## Where player data lives is the admin's decision
 
 A `PDSection` does not choose its own database. It is persisted on whichever backend the server admin

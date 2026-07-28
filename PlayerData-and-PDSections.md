@@ -152,14 +152,25 @@ a cell enters memory, and when it leaves.
 
 | Lifecycle | Enters | Leaves | Use for |
 |---|---|---|---|
-| `LAZY` **(default)** | the first effective access | an idle grace after the owner goes offline | the normal case: data that only matters once something touches it |
-| `ONLINE` | the player's login | an idle grace after they quit | data read on the join tick itself (scoreboard, prefix, balance) |
+| `ONLINE` **(default)** | the player's login (the async pre-login is held until it completes) | an idle grace after the owner goes offline | the normal case: anything the player's session actually uses |
+| `LAZY` | the first effective access | an idle grace after the owner goes offline | cold data most players never touch, or that only an admin command reads |
 | `RESIDENT` | the player's login | never | a small section constantly read for players who are offline |
 | `PRELOADED` | the whole collection, at bind time | never | an aggregate that scans everything anyway |
 
-`LAZY` and `ONLINE` differ only in *when* the first read happens - the login load runs exactly the
-same resolution your `getPDSection` does. Loading at login seeds one transient default per logging-in
-player, which is why `LAZY` is the default and `ONLINE` is a deliberate choice.
+**The `ONLINE` default is a guarantee, and that is the point.** The login pipeline runs inside the
+platform's async pre-login event and holds the connection until every `ONLINE` section has been
+resolved. So by the time the player is in the world, the cell is already in memory and every later
+`getPDSection` completes from cache - your code never has to plan around a section arriving late.
+The bound on that wait is `playerdata.login-timeout-seconds` (15s): if storage does not answer in
+time the login is **denied**, never served with data missing.
+
+The price is one read per section at every login. `LAZY` is how you opt out for cold data; it runs
+exactly the same resolution, just later.
+
+When a login crosses `playerdata.slow-login-report-seconds` (3s), the console gets a breakdown of it:
+each section's load time, which plugin declared it, its author, and the backend it sits on. That is
+what tells an admin whether a slow login is EverNifeCore, one specific plugin, or one specific
+database - and it prints on a timeout too, where the sections still loading are the evidence.
 
 Two optional knobs go with it: `idleGrace(Duration)` and `maxCached(int)` (a hard LRU ceiling; a dirty
 cell is never dropped by it). The idle grace resolves as **admin per-section
@@ -171,7 +182,12 @@ pipeline persists, so bypassing the cache would lose every write.
 
 > ⚠️ **Do not hold a section reference across ticks.** Once a cell is released the instance you kept
 > is no longer the cached one, and a `markDirty()` on it is invisible to the flush. Re-resolve the
-> section where you need it - on the hot path that is a completed future.
+> section where you need it - for an online player that is a completed future.
+>
+> This no longer fails quietly: `markDirty()` on an instance the cache has released logs a
+> `LOST WRITE` naming the section, the key and the likely cause (idle release, cache TTL, the
+> `maxCached` ceiling, a plugin re-registration or `clearPDSections`). It is reported, never thrown -
+> breaking a plugin mid-tick would be worse than the write it is warning you about.
 
 ### Freeing memory on purpose
 

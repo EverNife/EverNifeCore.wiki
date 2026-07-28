@@ -106,10 +106,16 @@ NetworkStatsSection cached = PlayerController.getLoadedAccountSection(uuid, Netw
 ```
 
 The whole account family lives on the ONE `multi-platform-accounts` backend (no per-section routing), the
-cache lifecycle is fixed (resident while any member is online, released after the last member quits -
-`multi-platform-accounts.idle-grace-seconds`, which follows `playerdata.default-idle-grace-seconds`
-when absent), and the row is always loaded at a member's login - so `AccountSectionConfiguration` is deliberately smaller
-than a `PDSectionConfiguration` (collection name, `discardDirtyOnReload()` and schema migrations).
+cache lifecycle is fixed (resident while any member is online, released once none is - after the last
+member quits, or after `multi-platform-accounts.idle-grace-seconds` of nobody using a row that was read
+for an offline account), and the row is always loaded at a member's login - so
+`AccountSectionConfiguration` is deliberately smaller than a `PDSectionConfiguration` (collection name,
+`description()`, `discardDirtyOnReload()` and schema migrations).
+
+The admin side is smaller too, and lives under [`accountsections`](Storage-Backends#accountsections)
+in storage.yml: the collection, and a `cache` policy. Reach for `cache: { policy: TTL, ttlSeconds: N }`
+on a network without Redis - an account row is written by every instance, and a TTL is what bounds how
+long this server may keep serving a version another server has already moved past.
 
 Re-registering the class reloads it exactly like a PDSection: the rows are flushed, the cache is
 dropped and the binding is rebuilt. `discardDirtyOnReload()` skips that flush - weigh it harder here

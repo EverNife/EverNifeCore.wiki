@@ -80,7 +80,8 @@ playerdata:
   collection: evernifecore_playerdata
   load-mode: ALL                          # ALL (default) | RECENT
   recent-days: 60                         # RECENT: how far back to eager-load
-  login-timeout-seconds: 5                # how long a login may wait on storage before being denied
+  login-timeout-seconds: 15               # how long a login may wait on storage before being denied
+  slow-login-report-seconds: 3            # print a per-section breakdown of a login slower than this
   default-idle-grace-seconds: 3600        # how long a section lingers after its player goes offline
   orphan-reaper:
     enabled: false                        # opt-in; sweeps section rows whose base is gone
@@ -94,6 +95,16 @@ playerdata:
 player goes offline - the server-wide value for every section whose developer did not ask for a
 specific one. Lower it to reclaim memory sooner (`0` releases as soon as the player leaves), raise it
 so a reconnect does not have to read from the database again.
+
+`login-timeout-seconds` (default 15) bounds the **whole** login resolution - the player row plus every
+section that loads at login - not one read. When it is exceeded the login is denied rather than served
+with data missing.
+
+`slow-login-report-seconds` (default 3, `0` disables) is when the framework stops being silent about a
+slow login and prints what it was waiting on: per section, the time, the plugin that declared it, that
+plugin's author and the backend it lives on. Reach for it before blaming EverNifeCore for a slow join -
+the breakdown usually names a specific plugin or a specific database. It prints on a timeout too, with
+the sections still loading marked as pending.
 
 ### `pdsections`
 
@@ -120,6 +131,30 @@ An entry no registered section claims is reported with a WARNING shortly after b
 plugin that owned it is gone, or its section id changed and the rows of the old collection are no
 longer reachable. Nothing is moved or deleted for you.
 
+### `accountsections`
+
+```yaml
+accountsections:
+  myplugin:
+    achievements:
+      collection: acs_myplugin_achievements
+      # cache: { policy: TTL, ttlSeconds: 300 }
+```
+
+The same idea for account-wide sections: generated on first registration, keyed by the section id,
+matched case-insensitively, and an unclaimed entry gets the same orphan WARNING.
+
+Two knobs only, and the difference from `pdsections` is deliberate. There is **no per-section
+backend**: the whole account family lives on the backend set under `multi-platform-accounts`, which is
+what lets a link absorb an account's rows without coordinating writes across backends. There is no
+per-section `lifecycle` or `idle-grace-seconds` either - the family has one cycle, driven by whether
+any member of the account is online.
+
+`cache.policy: TTL` is the one worth knowing about. An account row is written by **every instance** of
+the network, so on a backend with no change feed the login refresh would otherwise be the only moment
+another server's write becomes visible here. A TTL bounds that staleness without needing Redis.
+`NOCACHE` is refused, for the same reason as a PDSection.
+
 ### `multi-platform-accounts`
 
 ```yaml
@@ -132,8 +167,10 @@ multi-platform-accounts:
 The backend hosting the whole account family (registry + account-wide sections). On a real network it
 must be a database **shared by every instance**. See [Accounts](Accounts).
 
-`idle-grace-seconds` is how long an account row stays in memory after the **last** online member of
-that account quits. The account family has no per-section entry, so this one value covers all of it.
+`idle-grace-seconds` is how long an account row stays in memory once no member of that account is
+online here - after the last one quits, and equally for a row that was read for an account nobody was
+playing on (an offline lookup, an aggregate). One value covers the whole family; what a single section
+can override lives in [`accountsections`](#accountsections).
 
 ---
 

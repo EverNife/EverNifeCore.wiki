@@ -7,28 +7,23 @@ crashing.
 
 ## Economy - Vault and VaultUnlocked
 
-`VaultIntegration` bridges both Vault generations behind a single `IVaultEconomy` interface. On enable it
-prefers **VaultUnlocked** (`net.milkbowl.vault2.economy.Economy`, "V2") and falls back to classic
-**Vault** (`net.milkbowl.vault.economy.Economy`, "V1").
+`VaultIntegration` (Bukkit) and `HyVaultIntegration` (Hytale) find whatever economy the server has and
+register it as an `IEconomyProvider`. Bukkit prefers **VaultUnlocked**
+(`net.milkbowl.vault2.economy.Economy`, "V2") and falls back to classic **Vault**
+(`net.milkbowl.vault.economy.Economy`, "V1"); Hytale only has VaultUnlocked.
+
+Your code never sees any of that - it calls `FCEcoUtil`:
 
 ```java
-import br.com.finalcraft.evernifecore.minecraft.integration.VaultIntegration;
+import br.com.finalcraft.evernifecore.util.FCEcoUtil;
 
-VaultIntegration.IVaultEconomy econ = VaultIntegration.getEcon();
-if (econ != null) {
-    econ.ecoGive(player, new BigDecimal("100"));
-    boolean ok = econ.ecoHasEnough(player, 50.0);
-    double balance = econ.ecoGet(player);
+if (!FCEcoUtil.ecoTake(player, 500).warnIfInsufficient(player)) {
+    return; // the player already got the localized "not enough money" message
 }
 ```
 
-The interface exposes `ecoGive` / `ecoTake` / `ecoSet` / `ecoGet` / `ecoHasEnough`, each in `BigDecimal`
-and `double` forms and keyed by either an `OfflinePlayer` or a `UUID`.
-
-**Degradation.** If Vault is not installed, `initialize()` logs a warning and `getEcon()` returns `null` -
-callers must null-check. If Vault is present but no economy provider is registered, the same warning path
-fires (with a hint pointing at CMI's economy module or FinalEconomy). Economy is the one integration
-EverNifeCore initializes eagerly at startup ("Hooking into Vault").
+The full contract, the semantics every implementation owes and what happens on a server without
+economy are on **[Economy](Economy)**.
 
 ## Permissions
 

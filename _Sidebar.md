@@ -29,6 +29,7 @@
 - [Items & NBT](Items-and-NBT)
 - [GUI Framework](GUI-Framework)
 - [Integrations](Integrations)
+- [Economy](Economy)
 - [Version Compatibility](Version-Compatibility)
 
 **Architecture & Reference**

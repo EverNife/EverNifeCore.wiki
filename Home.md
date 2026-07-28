@@ -37,6 +37,7 @@ This wiki is the **developer guide**.
 | Build item stacks with NBT                                    | [Items & NBT](Items-and-NBT)                                       |
 | Open paginated inventory GUIs                                 | [GUI Framework](GUI-Framework)                                     |
 | Hook Vault, PAPI, WorldEdit, protection plugins               | [Integrations](Integrations)                                       |
+| Charge, pay and read balances on any economy plugin           | [Economy](Economy)                                                 |
 | Target many Minecraft versions from one JAR                   | [Version Compatibility](Version-Compatibility)                     |
 | Import a server's pre-3.0 YAML data                           | [Legacy Data Migration](Legacy-Data-Migration)                     |
 

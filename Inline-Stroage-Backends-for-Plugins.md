@@ -2,7 +2,7 @@
 
 The core's `storage.yml` routes **EverNifeCore's** data (PlayerData, PDSections, accounts). Sometimes a
 plugin wants to route its **own** data - a big payload that doesn't belong in a PDSection - to a backend
-its **own** config declares. `ECStorage.openBackend(...)` is that door: a plugin depending on
+its **own** config declares. `ECStorage.open(...)` is that door: a plugin depending on
 EverNifeCore opens a fresh, **plugin-owned** [EveryDatabase](https://github.com/EverNife/EveryDatabase/wiki)
 `Storage` from an inline single-backend block, using the same engine and the same drivers the core
 already downloaded at boot.
@@ -74,47 +74,83 @@ dropped (there is no file format to pick). Each file backend is rooted in its ow
 
 ---
 
-## Opening it: `ECStorage.openBackend`
+## Opening it: `ECStorage.open`
 
 ```java
 import br.com.finalcraft.evernifecore.storage.ECStorage;
-import br.com.finalcraft.evernifecore.storage.OwnedBackend;
-import br.com.finalcraft.everydatabase.Repository;
-import br.com.finalcraft.everydatabase.codec.Codec;
+import br.com.finalcraft.everydatabase.manager.CachingManager;
+import br.com.finalcraft.everydatabase.manager.cache.CachePolicy;
 
-// onEnable - the storage is created AND connected before this returns:
-OwnedBackend backend = ECStorage.openBackend(config.getConfigSection("storage"));
-Repository<UUID, Snapshot> repo = backend.storage().repository(MY_DESCRIPTOR);
-Codec<Snapshot> codec = backend.defaultCodec(Snapshot.class); // a codec that honours the configured format
+// onEnable - the storage is created AND connected before this returns. Passing your ECPluginData
+// seeds a groupedfile default under your data folder when the block is empty, and logs through you:
+STORAGE = ECStorage.open(getEcPluginData(), config.getConfigSection("storage")).join();
 
-repo.save(new Snapshot(...)).join();
+CachingManager<UUID, Snapshot> snapshots = STORAGE.manager(MY_DESCRIPTOR, CachePolicy.always());
+snapshots.saveAndCache(new Snapshot(...)).join();
 ```
 
-`openBackend` parses the inline block, creates the storage, and `init()`s (connects) it before returning
-an `OwnedBackend` - a small handle pairing the live `Storage` (`backend.storage()`) with the backend
-definition it came from (`backend.definition()`, and the `backend.defaultCodec(Class)` shortcut above). A
-backend that cannot be reached **throws a `StorageConfigException` directly** - the exception is unwrapped
-from the `CompletionException` that `join()` would otherwise nest it in, so a plain
-`catch (StorageConfigException e)` catches it, and `e.getCause()` is the original connection failure. On
-that failure the half-created storage is torn down for you, so a failed open leaves no orphaned pool or
-handle. Because the drivers are already on the classpath from the core's boot, whichever type the admin
-picks just works - no per-plugin driver management.
+`open` parses the inline block, creates the storage and `init()`s (connects) it before completing. The
+returned `ECStorage` is a self-contained handle: the live `Storage` (`storage()`), the definition it came
+from (`definition()`), the `RefRegistry` its managers register in (`refRegistry()`), and the
+`defaultCodec(Class)` shortcut. A backend that cannot be reached **throws a `StorageConfigException`
+directly** - unwrapped from the `CompletionException` that `join()` would otherwise nest it in, so a plain
+`catch (StorageConfigException e)` catches it and `e.getCause()` is the original connection failure. On
+that failure the half-created storage is torn down for you, so a failed open leaves no orphaned pool.
+Because the drivers are already on the classpath from the core's boot, whichever type the admin picks just
+works - no per-plugin driver management.
 
-There is also an overload taking an explicit `StorageLogConfig` when you want to tune the storage log.
+Overloads let you pass the seed definition explicitly, an explicit `StorageLogConfig`, or skip the plugin
+entirely (`open(ConfigSection)` / `open(BackendDefinition)` - advanced, and see the reload caveat below).
+
+`manager(...)` is **memoized per entity type**, so calling it on every access is the intended style - do
+not cache the result in a field. A field would survive a reload the manager behind it did not.
 
 ### Lifecycle: it's yours to close
 
-Unlike `ECStorage.backend(name)` / `ECStorage.defaultBackend()` (which hand you the core's shared,
-core-managed backends), `openBackend` returns an `OwnedBackend` that is **yours**. It does **not** touch
-the core's registry, and you must close it when your plugin disables:
+The handle is **yours**. It does not touch the core's registry, and you must close it when your plugin
+disables:
 
 ```java
 // onDisable
-backend.close().join();
+STORAGE.close().join();
 ```
 
-Access it only after the core's storage bootstrap has run - i.e. from your `onEnable`, not `onLoad`.
-`ECStorage` throws a clear `IllegalStateException` if you reach it too early.
+Open it only after the core's storage bootstrap has run - i.e. from your `onEnable`, not `onLoad`. Opening
+earlier is not an error, but the handle falls back to a **private** `RefRegistry`, and a `Ref` between it
+and your PDSections will not resolve; the core warns when it sees that.
+
+---
+
+## Reloads: register the callback, always
+
+A core reload builds fresh per-plugin `RefRegistry` instances. A handle opened before it keeps the old
+one, so anything created through it becomes invisible to your PDSections - which were rebound to the new
+registry. The core detects this and marks the handle **detached**: it then refuses `manager(...)`,
+`repository(...)` and `defaultCodec(...)` with a message naming the fix, while still allowing
+`flushManagers()` and `close()` so you never lose what was dirty.
+
+The fix is one registration, made **once**, on enable:
+
+```java
+// onEnable, BEFORE the first open - the core warns about a handle nobody would re-open
+PlayerController.onStorageReload(getEcPluginData(), this::openStorage);
+
+private void openStorage() {
+    STORAGE = ECStorage.openOrReload(getEcPluginData(), config.getConfigSection("storage"), STORAGE).join();
+}
+```
+
+`openOrReload` covers all three entry points, because it tells them apart on its own:
+
+| What changed | What it does |
+|---|---|
+| nothing (same block) | reuses the handle, wipes every cache (dirty cells **discarded**) |
+| only the core's registry | rebinds onto the fresh one - **the connection stays up** |
+| the target backend | closes the old handle and connects a new one |
+
+Call `flushManagers()` first if the dirty data must survive the reload. In every case the managers are
+dropped and you re-derive them with `manager(...)` - which is exactly why you should not hold one in a
+field.
 
 ---
 
@@ -122,11 +158,11 @@ Access it only after the core's storage bootstrap has run - i.e. from your `onEn
 
 > ⚠️ **Gotcha worth knowing.** For a plugin-owned backend opened this way, the file `format` field in
 > the inline block does **not** automatically decide how your entities are written to disk - the **codec
-> on your `EntityDescriptor`** does. `openBackend` hands you the storage through an `OwnedBackend`, but it
-> does not attach a codec to your descriptor for you; your descriptor's codec (e.g. a `JacksonJsonCodec`)
+> on your `EntityDescriptor`** does. `open` hands you the storage, but it does not attach a codec to your
+> descriptor for you; your descriptor's codec (e.g. a `JacksonJsonCodec`)
 > is what serialises your entity. So if you want YAML files, give your descriptor a YAML codec - flipping
 > `format: yaml` on the inline block alone will not change what your repository writes. The shortcut is
-> `backend.defaultCodec(Type.class)`: it derives exactly the codec the core would use for that `format`
+> `STORAGE.defaultCodec(Type.class)`: it derives exactly the codec the core would use for that `format`
 > (a file backend picks YAML or pretty JSON; every other backend uses compact JSON), so you can honour
 > the configured `format` without hand-picking one.
 

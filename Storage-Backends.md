@@ -14,11 +14,16 @@ admins only flip `enabled` and fill in credentials.
 
 ```yaml
 storage-backends:
-  groupedfile:                 # the entry key is a FREE unique id (name it anything)
+  playerdata:                  # the entry key is a FREE unique id (name it anything)
     enabled: true
     type: groupedfile
-    path: plugins/EverNifeCore/StorageData/groupedfile
+    path: plugins/EverNifeCore/StorageData/PlayerData
     format: yaml               # yaml | json  (file backends only)
+  networkdata:
+    enabled: true
+    type: groupedfile
+    path: plugins/EverNifeCore/StorageData/NetworkData
+    format: yaml
   mysql:
     enabled: false
     type: sql
@@ -31,12 +36,26 @@ storage-backends:
       connectTimeoutSeconds: 5
       idleTimeoutSeconds: 30
 
-default-backend: groupedfile   # used when nothing more specific is configured
+default-backend: playerdata    # used when nothing more specific is configured
 ```
 
 The entry **key is a free unique id**, not the type. Declaring several backends of the same type is how
 you point different data at different servers - e.g. a `mysql_economy` and a `mysql_points`, both
 `type: sql`, on two databases.
+
+**Two backends come enabled, split by role rather than by type:**
+
+| Id | Holds | Requirement |
+|---|---|---|
+| `playerdata` | `evernifecore_playerdata`, every `pd_<plugin>_<id>` | what belongs to ONE player on THIS server |
+| `networkdata` | `ec_accounts`, every `acs_<plugin>_<id>`, `ec_server_cooldowns` | what the whole network must agree on |
+
+The id names the **role** and `type` names the technology, which is why switching `networkdata` to
+`type: sql` does not turn its id into a lie. Both start as local `groupedfile` folders: a single server
+is a network of one, and that is the correct answer until a second server joins - at which point you
+point `networkdata` at a database both servers reach and nothing else changes. The disabled `localfile`
+example deliberately sits in a folder called `SomeRandomFolder`, so enabling it without editing the
+`path` reads as unfinished rather than as a deliberate neighbour of the other two.
 
 Every backend's runtime dependency (JDBC drivers, the Mongo driver) is **downloaded up front at boot**,
 so switching `type` here never hits a missing dependency.
@@ -68,7 +87,7 @@ default and `json` is always written pretty/indented. For choosing among them, s
 
 ## Routing the data
 
-Once backends are declared, three blocks route the actual data. Each may name a `storage-backend-id`;
+Once backends are declared, four blocks route the actual data. Each may name a `storage-backend-id`;
 naming a missing or disabled backend is a **fail-fast** error at boot with a message that points at the
 offending key.
 
@@ -76,7 +95,7 @@ offending key.
 
 ```yaml
 playerdata:
-  storage-backend-id: groupedfile         # must be an enabled backend id
+  storage-backend-id: playerdata          # must be an enabled backend id
   collection: evernifecore_playerdata
   load-mode: ALL                          # ALL (default) | RECENT
   recent-days: 60                         # RECENT: how far back to eager-load
@@ -151,8 +170,8 @@ The same idea for account-wide sections: generated on first registration, keyed 
 matched case-insensitively, and an unclaimed entry gets the same orphan WARNING.
 
 Two knobs only, and the difference from `pdsections` is deliberate. There is **no per-section
-backend**: the whole account family lives on the backend set under `multi-platform-accounts`, which is
-what lets a link absorb an account's rows without coordinating writes across backends. There is no
+backend**: the whole account family lives on the backend set under [`network`](#network), which is what
+lets a link absorb an account's rows without coordinating writes across backends. There is no
 per-section `lifecycle` or `idle-grace-seconds` either - the family has one cycle, driven by whether
 any member of the account is online.
 
@@ -161,22 +180,80 @@ the network, so on a backend with no change feed the login refresh would otherwi
 another server's write becomes visible here. A TTL bounds that staleness without needing Redis.
 `NOCACHE` is refused, for the same reason as a PDSection.
 
-### `multi-platform-accounts`
+### `network`
 
 ```yaml
-multi-platform-accounts:
-  enabled: false
-  storage-backend-id: ""      # empty = default-backend
-  # idle-grace-seconds: 3600  # absent = follow playerdata.default-idle-grace-seconds
+network:
+  storage-backend-id: networkdata   # REQUIRED - an enabled backend id, named explicitly
+  # idle-grace-seconds: 3600        # absent = follow playerdata.default-idle-grace-seconds
+  server-cooldowns:
+    collection: ec_server_cooldowns
+    # cache: { policy: TTL, ttlSeconds: 300 }
 ```
 
-The backend hosting the whole account family (registry + account-wide sections). On a real network it
-must be a database **shared by every instance**. See [Accounts](Accounts).
+The one backend every server of your network must agree on. It holds the account registry
+(`ec_accounts`), every account-wide section, the network-wide server cooldowns, and whatever a plugin
+puts there through [`ECNetworkStorage`](Inline-Stroage-Backends-for-Plugins#the-shared-network-backend).
+
+Two different questions meet here, and **only the first one is configured**:
+
+- *"do all my servers see the same row?"* - answered by the backend below. Point every server at one
+  shared database and they share data with **no linking involved**, because Minecraft servers already
+  agree on a player's UUID.
+- *"are these two identities the same person?"* - answered by `/ecaccount link`, per person, by an
+  admin. It is needed when the UUID itself differs (a Hytale server, a Discord identity). Nothing in
+  `storage.yml` enables or disables it; a link exists only once someone runs the command. See
+  [Accounts](Accounts).
+
+`storage-backend-id` is **required and explicit**. Absent, empty, naming a backend that is not declared,
+or naming a disabled one - each is a critical error that cancels the boot. There is deliberately no
+"empty inherits `default-backend`": that implicit fallback is what turns an unrelated edit into a
+silent migration of the whole network family.
+
+> ⚠️ A `storage.yml` still carrying the old `multi-platform-accounts` block is **refused**, with a
+> message mapping each key onto its replacement. Ignoring it would let an admin read their own file back
+> and believe those keys still do something. `enabled` has no replacement: linking identities was never
+> a switch, and without a link every identity is its own account exactly as before.
 
 `idle-grace-seconds` is how long an account row stays in memory once no member of that account is
 online here - after the last one quits, and equally for a row that was read for an account nobody was
 playing on (an offline lookup, an aggregate). One value covers the whole family; what a single section
 can override lives in [`accountsections`](#accountsections).
+
+`server-cooldowns` is the entry for the collection behind `Cooldown.network(id)` (see
+[Cooldowns](Cooldowns)). It is generated when absent and takes two keys: `collection`, which is how you
+get out of a name collision with another plugin, and `cache`, where `policy: TTL` bounds how stale
+another server's write may look here on a backend with no change feed. `NOCACHE` is refused - the flush
+iterates the cached values, so a route without a cache would lose every write. There is no
+`storage-backend-id` here: these rows belong to the network family, and the family moves as one.
+
+---
+
+## Two file backends may not share a directory
+
+Two **enabled** file backends (`groupedfile` / `localfile`) that resolve to the same directory - or one
+whose directory sits **inside** the other's - cancel the boot, at the same severity as a database that
+does not answer. The check runs on the config alone, before anything connects, and compares absolute
+normalized paths (never `toRealPath`, which would throw on a first boot where the folder does not exist
+yet).
+
+It is fatal rather than a warning because the damage is **invisible**:
+
+- a `groupedfile`'s per-key lock lives in a store **per Storage instance**. Two backends over one
+  directory are two independent lock maps over the same files: mutual exclusion stops existing and two
+  concurrent writes to one key overwrite each other with no error;
+- listing reads every file in the directory carrying the resolved extension, so each backend starts
+  trying to decode the other's files as its own;
+- the schema/migration bookkeeping of one becomes a stray file in the other's directory.
+
+A warning in a boot log nobody reads does not protect against that, and by the time anyone notices the
+data is already corrupt. The fix costs one edited `path`.
+
+Two things this rule deliberately does **not** cover:
+
+- a **disabled** backend, which opens no file at all;
+- an `h2` database file sitting inside such a directory. Its file does not match the extension a file
+  backend lists, so it is neither read nor overwritten - visual clutter, not corruption.
 
 ---
 
@@ -198,12 +275,20 @@ multi-server-cache-sync:
 Transport resolution:
 
 - **`auto`** (default) - Redis if the `redis` block is enabled, else the backends' **native change feed**
-  when every manager's backend has one, else a silent no-op.
+  when every manager's backend has one **and none of them is a file backend**, else a silent no-op.
 - **`redis`** - force the Redis pub/sub transport.
-- **`native`** - use only the backends' native feed.
+- **`native`** - use only the backends' native feed; this is the only way to reach a **file** backend's.
 
-**Which backends have a native feed:** only **MongoDB** and **PostgreSQL**. `sql` (MySQL/MariaDB) and the
-file backends do **not** - for those, cross-instance coherence exists only through Redis.
+**Which backends have a native feed:** **MongoDB**, **PostgreSQL** and the **file** backends
+(`groupedfile` / `localfile`). `sql` (MySQL/MariaDB) has none - there, cross-instance coherence exists
+only through Redis.
+
+> 📌 **Why `auto` skips a file backend's feed.** That feed watches **this machine's** filesystem, so it
+> cannot carry a write made by another server, and an event has no origin - every local write comes back
+> and re-invalidates the cell it just updated. On a stock install that would cost a watcher thread per
+> storage and a wasted reload per write to learn what this server already knew. Asking for it by name
+> (`transport: native`) is where it earns its keep: an admin editing the data files by hand gets the
+> server to notice.
 
 > 📌 **Current state of the Redis transport.** The Redis transport lives in the optional
 > `everydatabase-manager-jedis` module, which is **not bundled** with EverNifeCore on this version. If
@@ -261,24 +346,60 @@ Two things worth knowing before you flip it:
 
 | Subcommand | Permission node | What it does |
 |---|---|---|
-| `status` | `evernifecore.command.storage.status` | Prints the routing (which backend/collection each entity persists on) plus health counters - quit-flush retry backlog, adopted conflicts, last failed write. |
+| `status` | `evernifecore.command.storage.status` | Prints the routing (which backend/collection each entity persists on), the **claimed collections per backend with their owner**, plus health counters - quit-flush retry backlog, adopted conflicts, last failed write. |
 | `transfer <plugin:section> <backend>` | `evernifecore.command.storage.transfer` | Migrates one PDSection's collection to another backend at runtime (see below). |
+| `transfernetwork <backend>` | `evernifecore.command.storage.transfer` | Moves the **whole** network family to another backend (see below). |
+
+The claim listing in `status` is how a collection a plugin put on the network backend becomes visible
+at all: it gets no `storage.yml` entry, so the claim is its only registration.
 
 ---
 
 ## Moving data between backends
 
-You are not locked in: a single PDSection's collection can be migrated to another backend at runtime
+You are not locked in. A single PDSection's collection can be migrated to another backend at runtime
 without editing files by hand - see [Legacy Data Migration](Legacy-Data-Migration) for
 `/ecstorage transfer`. The underlying builder is EveryDatabase's
 [Moving Data Between Backends](https://github.com/EverNife/EveryDatabase/wiki/Moving-Data-Between-Backends).
+
+### Moving the whole network: `/ecstorage transfernetwork <backend>`
+
+The day a second server joins, the network family has to leave that local folder. `transfernetwork`
+does it in one command - the day-one local `groupedfile` is a decision you can undo.
+
+**The unit is the whole network family, indivisibly.** A link absorbs an account's rows in one place, so
+a family split across backends would need a write coordinated across two databases - the very thing
+giving it one backend refused. It is also the command an admin actually wants: they think *"I want my
+network on MySQL"*, not *"I want collection X moved"*.
+
+What travels is **what is claimed** on the source backend - `ec_accounts`, every `acs_*`,
+`ec_server_cooldowns` and every collection a plugin claimed through `ECNetworkStorage`. Nobody
+maintains a list, so a plugin's collection goes along with the framework's.
+
+The order of events:
+
+1. **The preview prints first**, naming every collection that will move and its owner. A claim recorded
+   without a descriptor cannot be copied by anything, so it is **named as left behind** rather than
+   skipped in silence - reading "transferred everything" over a collection that stayed put is the
+   failure worth preventing here.
+2. Everything is flushed, because the copy reads the **backend**: anything still dirty in memory would
+   be left behind.
+3. Each collection is claimed on the target and copied there.
+4. Cutover writes `network.storage-backend-id: <target>` into `storage.yml` and re-runs the core's
+   storage reload, so every family lands on exactly what was copied and plugin storage-reload callbacks
+   fire on the way through.
+
+If any step fails, the claims **this** transfer created on the target are released, the old binding
+stays exactly as it was, and the reason is reported. The source collections are never deleted (same
+discipline as the PDSection transfer), so undoing is a matter of pointing the config back. Only one
+network transfer runs at a time, process-wide. A maintenance window is recommended.
 
 ---
 
 ## See also
 
 - [PlayerData & PDSections](PlayerData-and-PDSections) - what gets stored and how cache policies map on.
-- [Inline Backends for Plugins](Inline-Stroage-Backends-for-Plugins) - a plugin routing its OWN data elsewhere.
+- [Inline Backends for Plugins](Inline-Stroage-Backends-for-Plugins) - a plugin routing its OWN data elsewhere, and reaching the shared network backend.
 - [Accounts](Accounts) - the shared account backend.
 - [Legacy Data Migration](Legacy-Data-Migration) - first-boot import and runtime transfer.
 - [Command Framework](Command-Framework) - how `/ecstorage` and other builtin commands are declared.

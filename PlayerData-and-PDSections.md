@@ -76,7 +76,7 @@ import br.com.finalcraft.evernifecore.playerdata.storage.SectionLifecycle;
 PlayerController.registerPDSectionCfg(
     PDSectionConfiguration.builder(ecPluginData, JobsSection.class, "jobs")
         .lifecycle(SectionLifecycle.ONLINE)    // when cells enter/leave memory (see below)
-        .defaultBackend("groupedfile")         // advises; the admin decides in storage.yml
+        .defaultBackend("playerdata")          // advises; the admin decides in storage.yml
         .description("Job level and progress") // documents the generated storage.yml entry
         .build());
 ```
@@ -206,6 +206,19 @@ backend query that never populates the cache to begin with.
 
 ---
 
+## Account keying is always on, and costs you nothing
+
+Every UUID resolves through the account layer, on every boot - there is no switch for it. That is not a
+behaviour change to plan around: a UUID that was never linked resolves to a **singleton account whose
+`accountId == uuid`**, so an account-scoped key is byte-for-byte the key plain UUID keying would have
+produced. Until an admin runs `/ecaccount link`, `ec_accounts` stays empty and nothing about your
+sections changes.
+
+A `PDSection` is keyed by the player's UUID either way - the account key only applies to an
+`AccountSection`. See [Accounts](Accounts).
+
+---
+
 ## Conflict resolution: ADOPT_WINNER
 
 When two writers race the same row, EveryDatabase's optimistic lock lets one win. EverNifeCore resolves
@@ -272,5 +285,5 @@ EntitySchema layer - the concepts and the eager-sweep option are documented on
 - [Accounts](Accounts) - account-wide sections shared across linked identities.
 - [Storage Backends](Storage-Backends) - where `storage.yml` sends PlayerData and each section.
 - [Cooldowns](Cooldowns) - built on per-player and account sections.
-- [Configuration](Configuration) - the YAML `Loadable`/`Salvable` layer (a different concern).
+- [Configuration](Configuration) - the YAML config layer and its shared type authority (a different concern).
 - [Legacy Data Migration](Legacy-Data-Migration) - importing pre-3.0 `PlayerData/*.yml` files.

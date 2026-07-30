@@ -1,8 +1,8 @@
 # Accounts
 
-The **account layer** is an opt-in identity system: it links platform identities that belong to the same
-human - Minecraft ⇄ Hytale ⇄ external providers (Discord, a website) - into **one account**, and lets a
-plugin store data that is **shared** by every linked identity.
+The **account layer** links platform identities that belong to the same human - Minecraft ⇄ Hytale ⇄
+external providers (Discord, a website) - into **one account**, and lets a plugin store data that is
+**shared** by every linked identity.
 
 It is the counterpart to [PlayerData & PDSections](PlayerData-and-PDSections): a `PDSection` belongs to
 one player (keyed by platform UUID); an **`AccountSection`** belongs to the account (keyed by a canonical
@@ -30,33 +30,45 @@ Accounts.get().account(playerUuid).thenAccept(account -> {
     account.getMembers().forEach(m -> { /* provider, providerUid, name */ });
 });
 
-boolean layerOn = Accounts.isEnabled();   // is Multi-Platform Accounts turned on?
+boolean layerUp = Accounts.isEnabled();   // has the layer bootstrapped yet?
 ```
 
 `PlayerData#getAccountId()` gives the same canonical id for an already-resolved player.
 
 ---
 
-## Enabling the layer
+## There is nothing to enable
 
-The layer bootstraps only when it is enabled in `storage.yml`:
+The layer bootstraps on every boot; there is **no switch** for it in `storage.yml`. A flag would have
+had nothing to control: without a link, every identity is its own singleton account and keys exactly as
+plain UUID keying would - so "on with no links" and "off" were the same server. Linking is not a
+setting, it is an **operation**: an account exists once an admin runs `/ecaccount link`.
+
+`Accounts.isEnabled()` survives with the narrower meaning it always had in practice: whether the layer
+has bootstrapped. It is `false` before the storage boot and in tests, where `Accounts.get()` returns a
+no-op facade resolving each UUID to its own singleton (mutating operations on that facade fail with a
+clear error). It is not an admin's answer to anything.
+
+What *is* configured is where the family lives - the one backend under
+[`network.storage-backend-id`](Storage-Backends#network), shared with the network cooldowns:
 
 ```yaml
-multi-platform-accounts:
-  enabled: true
-  storage-backend-id: ""      # empty = the default-backend
-  # idle-grace-seconds: 3600  # absent = follow playerdata.default-idle-grace-seconds
+network:
+  storage-backend-id: networkdata   # REQUIRED - no implicit fallback
+  # idle-grace-seconds: 3600        # absent = follow playerdata.default-idle-grace-seconds
 ```
 
-While disabled, every caller still goes through `Accounts.get()` (which returns a no-op facade resolving
-each UUID to its own singleton), so account-scoped keying degrades cleanly to plain UUID keying;
-**mutating** operations (`link`, `unlink`, …) fail with a clear error until it is enabled.
-
-> ⚠️ On a real network the account backend **must be a database shared by every instance**
+> ⚠️ On a real network that backend **must be a database shared by every instance**
 > (MariaDB/MongoDB/PostgreSQL/…), never a local-file backend - the account family lives on that one
 > backend and every server has to agree on it. This is a separate concern from multi-server cache-sync
 > (same platform, shared DB); accounts is about linking *different* identities and is meaningful even on
 > a single server (e.g. linking Discord).
+>
+> Note what the backend alone already buys you: two **Minecraft** servers pointed at one shared database
+> share account data with **no link at all**, because they already agree on a player's UUID. Linking is
+> what you need when the UUID itself differs - a Hytale server, a Discord identity. Moving the family
+> to that shared database later is one command:
+> [`/ecstorage transfernetwork`](Storage-Backends#moving-the-whole-network-ecstorage-transfernetwork-backend).
 
 ---
 
@@ -97,7 +109,7 @@ Register and read it through `PlayerController`:
 ```java
 // "netstats" is the stable section id, same contract as a PDSection's
 PlayerController.registerAccountSectionCfg(ecPluginData, NetworkStatsSection.class, "netstats");
-// on the database the collection will be 'pd_yourplugin_netstats'
+// on the database the collection will be 'acs_yourplugin_netstats'
 
 // keyed by the player's canonical accountId:
 PlayerController.getAccountSection(playerUuid, NetworkStatsSection.class);          // CompletableFuture<T>
@@ -105,9 +117,9 @@ PlayerController.getAccountSectionByAccountId(accountId, NetworkStatsSection.cla
 NetworkStatsSection cached = PlayerController.getLoadedAccountSection(uuid, NetworkStatsSection.class);
 ```
 
-The whole account family lives on the ONE `multi-platform-accounts` backend (no per-section routing), the
+The whole account family lives on the ONE `network` backend (no per-section routing), the
 cache lifecycle is fixed (resident while any member is online, released once none is - after the last
-member quits, or after `multi-platform-accounts.idle-grace-seconds` of nobody using a row that was read
+member quits, or after `network.idle-grace-seconds` of nobody using a row that was read
 for an offline account), and the row is always loaded at a member's login - so
 `AccountSectionConfiguration` is deliberately smaller than a `PDSectionConfiguration` (collection name,
 `description()`, `discardDirtyOnReload()` and schema migrations).

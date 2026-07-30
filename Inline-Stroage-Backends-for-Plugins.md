@@ -11,6 +11,10 @@ This is the *"store a pointer in PlayerData, the volume elsewhere"* pattern: kee
 index in a [PDSection](PlayerData-and-PDSections) (routed by the core's `storage.yml`) and put the fat
 data on a backend the plugin's config points at.
 
+For the other need - data that must look the same from **every** server of the network - the door is
+`ECNetworkStorage` rather than a backend of your own: see
+[The shared network backend](#the-shared-network-backend) below.
+
 ---
 
 ## The inline backend shape
@@ -154,6 +158,55 @@ field.
 
 ---
 
+## The shared network backend
+
+`ECStorage` is for data **this** plugin owns and this server reads. The opposite need - data that must
+look the same from **every** server of the network (a guild bank, a network leaderboard, a cross-server
+market) - has its own door: `ECNetworkStorage`, onto the one backend the admin declared under
+[`network.storage-backend-id`](Storage-Backends#network), alongside the account registry and the network
+cooldowns.
+
+```java
+import br.com.finalcraft.evernifecore.storage.ECNetworkStorage;
+
+// onEnable - opens no connection and reads no config of your own; the backend is already up.
+ECNetworkStorage network = ECNetworkStorage.of(getEcPluginData());
+CachingManager<UUID, GuildBank> banks = network.manager(BANKS, CachePolicy.always());
+
+// onDisable
+network.release();
+```
+
+**It is a facade, not a handle - and that is the whole point.** An `ECStorage` *captures* the `Storage`
+it opened. The network storage belongs to the core and is **rebuilt on every core reload**, so an
+`ECStorage` over it kept in a `static` field would be a closed storage after the first `/ecore reload`.
+`ECNetworkStorage` resolves the live storage on **every call** and captures nothing, which is why it
+also memoizes no manager: a memoized one would belong to the registry the reload replaced. Call
+`manager(...)` on every access - the registry memoizes per type anyway.
+
+Consequences worth knowing before you reach for it:
+
+| | |
+|---|---|
+| **No `close()`** | The handle does not own the storage; the core does. What you own is your registrations - that is what `release()` gives back. |
+| **`release()` is mandatory** | Not a convenience. The core's cleanup runs off your PDSection/AccountSection registrations, so a plugin using **only** this facade is never swept: without the call it leaks its type registrations and, through them, keeps its classloader alive. It also frees the collection claims, so a plugin disabled and not re-enabled does not leave those names locked against everyone else. Idempotent, and it touches only what **this** handle registered - your PDSections keep resolving. |
+| **Claims are mandatory** | `manager(...)` / `repository(...)` claim the descriptor's collection first, so two plugins reaching for one name fail deterministically instead of quietly writing into the same table. The owner is derived from your plugin **name**, never the `ECPluginData` instance, so a reload re-claims instead of colliding with itself. |
+| **No `storage.yml` entry** | The descriptor and the cache policy are yours, and a knob the framework cannot honour is worse than none. `/ecstorage status` lists the claim with its owner - that is the collection's visibility. |
+| **One home per entity type** | A `RefRegistry` holds one manager per type, and this facade shares your plugin's registry with your PDSections and your `ECStorage`. A type already registered through your `ECStorage` cannot be registered here too. |
+| **Only after the storage boot** | `of(...)` throws `StorageUnavailableException` before the core's `PlayerController` has bootstrapped - reach for it from your `onEnable`, never a static initializer. |
+
+`defaultCodec(Class)` here is **ref-aware by default** (unlike `ECStorage`'s, which is not): a `Ref`
+field in a network entity resolves against your plugin's registry, so it reaches your PDSections, your
+AccountSections and your `ECStorage` entities. Framework rows (`Account`, `ServerCooldownRow`) bind to
+the **global** registry instead, and resolution only walks **upward** - your entities reach theirs,
+never the other way around.
+
+When the admin later moves the network family to a shared database with
+[`/ecstorage transfernetwork`](Storage-Backends#moving-the-whole-network-ecstorage-transfernetwork-backend),
+your claimed collection travels with the framework's - nobody maintains a list.
+
+---
+
 ## The on-disk format comes from your codec
 
 > ⚠️ **Gotcha worth knowing.** For a plugin-owned backend opened this way, the file `format` field in
@@ -174,7 +227,8 @@ Define your entity and its codec the EveryDatabase way -
 
 ## See also
 
-- [Storage Backends](Storage-Backends) - the core's `storage.yml` and the shared backends.
+- [Storage Backends](Storage-Backends) - the core's `storage.yml`, the `network` block and the shared backends.
 - [PlayerData & PDSections](PlayerData-and-PDSections) - the "pointer" half of the pattern.
+- [Accounts](Accounts) - the other resident of the network backend.
 - [EveryDatabase: Quick Start](https://github.com/EverNife/EveryDatabase/wiki/Quick-Start) - the
   describe → open → use → close lifecycle in full.

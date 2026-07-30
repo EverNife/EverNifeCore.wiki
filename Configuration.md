@@ -140,3 +140,5 @@ config file also serializes into a player-data section unchanged - see
 - [Items and NBT](Items-and-NBT) - `ItemStack` is one of the registered config types.
 - [PlayerData and PDSections](PlayerData-and-PDSections) - the same Jackson type authority, persisted via
   EveryDatabase.
+- [Storage Backends](Storage-Backends) - `storage.yml`, the one config file the framework generates for
+  the admin rather than for a plugin.

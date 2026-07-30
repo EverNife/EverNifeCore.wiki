@@ -128,9 +128,16 @@ expiry could never answer.
 | Route | Lives in | Written | Convergence |
 |---|---|---|---|
 | `Cooldown.of` | this server's `Cooldowns.yml` | on mutation (async save) | none (single file) |
-| `Cooldown.network` | `ec_server_cooldowns` on the shared account backend | immediately on mutation | last-write-wins merge |
+| `Cooldown.network` | `ec_server_cooldowns` on the shared [`network`](Storage-Backends#network) backend | immediately on mutation | last-write-wins merge |
 | `PlayerCooldown.of` | `PlayerCooldownsLocal` PDSection (loaded at login) | on the flush tick, once dirtied | ADOPT_WINNER (per-player) |
 | `PlayerCooldown.network` | `PlayerCooldownsNetwork` account section | on the flush tick, once dirtied | last-write-wins merge |
+
+**The server-network collection is the admin's to rename.** `network.server-cooldowns.collection` in
+`storage.yml` is generated on first boot and exists so a name collision with another plugin has a way
+out; `cache: { policy: TTL, ttlSeconds: N }` next to it bounds how stale another server's write may look
+here when the backend has no change feed. `NOCACHE` is refused - the flush iterates the cached values,
+so a route without a cache would lose every write. See
+[Storage Backends](Storage-Backends#network).
 
 **Last-write-wins convergence.** Two servers mutating the same cooldown converge through
 `CooldownEntry.latest(a, b)`: newest `updatedAt` wins, with fixed tiebreakers (expiry, then start, then
@@ -148,7 +155,7 @@ id no row exists for yet or one a peer just wrote.
 ## Admin command: `/eccooldown`
 
 Aliases `/eccooldown`, `/eccooldowns`. Covers every quadrant of the matrix - `set`/`setplayer` take the
-network reach through a `--network`/`-n` [[Flags|flag]] instead of a separate subcommand:
+network reach through a `--network`/`-n` [[flag|Flags]] instead of a separate subcommand:
 
 | Subcommand | Reach |
 |---|---|

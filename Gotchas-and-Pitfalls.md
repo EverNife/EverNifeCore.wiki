@@ -99,7 +99,7 @@ A `PDSection` does not choose its own database. It is persisted on whichever bac
 configured in `storage.yml` (MySQL/MariaDB, PostgreSQL, H2, MongoDB, files, or in-memory). Your
 plugin code is backend-agnostic by design - do not assume a particular engine, a SQL dialect, or that
 two sections even share a backend. See [[Storage Backends]] and, for routing a plugin's own data,
-[[Inline Backends for Plugins|Inline-Backends-for-Plugins]].
+[[Inline Backends for Plugins|Inline-Stroage-Backends-for-Plugins]].
 
 > **On Hytale, MySQL/MariaDB is not available** (the GPL driver is excluded from the shadow jar and
 > there is no libby to fetch it). Use PostgreSQL/H2/MongoDB/files there. See [[Hytale Platform]].
@@ -149,6 +149,37 @@ never stops anything, because the previously loaded storage is still live. The s
 `Settings.Storage.STOP_SERVER_IF_STORAGE_IS_UNREACHABLE` in `plugins/EverNifeCore/config.yml`,
 default `true` - and turning it off does *not* make the server run without a database, it only trades
 a clean stop for EverNifeCore staying disabled. See [[Storage Backends|Storage-Backends]].
+
+---
+
+## Two file backends in one directory stop the boot - and that is the mild outcome
+
+Two **enabled** file backends (`groupedfile`/`localfile`) whose `path` resolves to the same directory,
+or one whose directory sits **inside** the other's, cancel the boot with a report naming both and the
+absolute path each resolved to. It costs one edited `path` to fix, and it is fatal rather than a warning
+because everything it prevents is **silent**:
+
+- a `groupedfile`'s per-key lock lives in a store **per Storage instance**, so two backends over one
+  directory are two independent lock maps over the same files. Mutual exclusion stops existing and two
+  concurrent writes to the same key overwrite each other with no error at all;
+- each backend lists every file in the directory carrying the resolved extension, so each starts trying
+  to decode the other's files as its own.
+
+A warning in a boot log nobody reads would not protect against that, and the data would already be
+corrupt by the time someone noticed. A **disabled** backend is exempt (it opens nothing), and an `h2`
+file sitting in such a directory is deliberately allowed: it does not match the extension a file backend
+lists, so it is neither read nor overwritten. See [[Storage Backends|Storage-Backends]].
+
+---
+
+## `network.storage-backend-id` is required, and never inherits
+
+The block that routes the account family and the network cooldowns names its backend **explicitly**.
+Absent, empty, naming an undeclared backend or a disabled one - each cancels the boot. There is no
+"empty means `default-backend`", on purpose: that implicit fallback is what would let an unrelated edit
+to `default-backend` silently migrate the whole network family to another database. A `storage.yml`
+still carrying the old `multi-platform-accounts` block is refused outright, with a message mapping each
+of its keys onto the replacement. See [[Storage Backends|Storage-Backends]].
 
 ---
 

@@ -68,7 +68,7 @@ network:
 > share account data with **no link at all**, because they already agree on a player's UUID. Linking is
 > what you need when the UUID itself differs - a Hytale server, a Discord identity. Moving the family
 > to that shared database later is one command:
-> [`/ecstorage transfernetwork`](Storage-Backends#moving-the-whole-network-ecstorage-transfernetwork-backend).
+> [`/ecstorage transfer network`](Storage-Backends#moving-the-whole-network-ecstorage-transfer-network-backend).
 
 ---
 

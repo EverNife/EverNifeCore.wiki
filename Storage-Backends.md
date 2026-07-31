@@ -347,8 +347,11 @@ Two things worth knowing before you flip it:
 | Subcommand | Permission node | What it does |
 |---|---|---|
 | `status` | `evernifecore.command.storage.status` | Prints the routing (which backend/collection each entity persists on), the **claimed collections per backend with their owner**, plus health counters - quit-flush retry backlog, adopted conflicts, last failed write. |
-| `transfer <plugin:section> <backend>` | `evernifecore.command.storage.transfer` | Migrates one PDSection's collection to another backend at runtime (see below). |
-| `transfernetwork <backend>` | `evernifecore.command.storage.transfer` | Moves the **whole** network family to another backend (see below). |
+| `transfer section <plugin:section> <backend>` | `evernifecore.command.storage.transfer` | Migrates one PDSection's collection to another backend at runtime (see below). |
+| `transfer network <backend>` | `evernifecore.command.storage.transfer` | Moves the **whole** network family to another backend (see below). |
+
+`transfer` is a branch, not a command: typing it alone lists the two migrations. The permission sits on
+the branch, so granting `evernifecore.command.storage.transfer` grants both.
 
 The claim listing in `status` is how a collection a plugin put on the network backend becomes visible
 at all: it gets no `storage.yml` entry, so the claim is its only registration.
@@ -359,12 +362,12 @@ at all: it gets no `storage.yml` entry, so the claim is its only registration.
 
 You are not locked in. A single PDSection's collection can be migrated to another backend at runtime
 without editing files by hand - see [Legacy Data Migration](Legacy-Data-Migration) for
-`/ecstorage transfer`. The underlying builder is EveryDatabase's
+`/ecstorage transfer section`. The underlying builder is EveryDatabase's
 [Moving Data Between Backends](https://github.com/EverNife/EveryDatabase/wiki/Moving-Data-Between-Backends).
 
-### Moving the whole network: `/ecstorage transfernetwork <backend>`
+### Moving the whole network: `/ecstorage transfer network <backend>`
 
-The day a second server joins, the network family has to leave that local folder. `transfernetwork`
+The day a second server joins, the network family has to leave that local folder. `transfer network`
 does it in one command - the day-one local `groupedfile` is a decision you can undo.
 
 **The unit is the whole network family, indivisibly.** A link absorbs an account's rows in one place, so

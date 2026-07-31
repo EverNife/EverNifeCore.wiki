@@ -65,7 +65,7 @@ PlayerController.registerPDSectionCfg(ecPluginData, JobsSection.class, "jobs");
 That id must match `[a-zA-Z0-9_]{1,32}` (it is lowercased for you) and be unique within your plugin;
 anything else is rejected at registration rather than quietly sanitised. Together with your plugin
 name it produces the collection (`pd_myplugin_jobs`), the `pdsections.myplugin.jobs` entry in
-`storage.yml` and the id admin commands take (`/ecstorage transfer myplugin:jobs <backend>`).
+`storage.yml` and the id admin commands take (`/ecstorage transfer section myplugin:jobs <backend>`).
 
 For anything beyond the defaults, build a `PDSectionConfiguration`:
 

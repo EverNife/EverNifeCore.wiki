@@ -94,13 +94,13 @@ reached the backend.
 
 ---
 
-## Runtime transfer: `/ecstorage transfer`
+## Runtime transfer: `/ecstorage transfer section`
 
 You can move a **single PDSection's** collection to another backend at runtime, without editing files by
 hand:
 
 ```
-/ecstorage transfer <plugin:section> <backend>
+/ecstorage transfer section <plugin:section> <backend>
 ```
 
 Permission node `evernifecore.command.storage.transfer`. It is a subcommand of [[Command

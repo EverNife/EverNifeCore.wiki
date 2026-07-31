@@ -34,8 +34,20 @@ is no other supported form - the old `-name:value` syntax is gone.
   positional argument, not a flag.
 - **A negative number is never a flag.** `-5` and `--5` are left as positional arguments (the check is
   "dash(es) followed by a non-digit").
-- **Flags can sit anywhere on the line** - before, between, or after the positional arguments. They are
-  stripped out before the positional parser ever sees the line.
+- **A flag token only counts after the command path is complete.** Anywhere in the executable's own
+  window is fine - before, between or after the positional arguments, and they are stripped out before
+  the positional parser ever sees the line. But a flag written *while the path is still being walked* is
+  an error that says where the flag belongs:
+
+  ```
+  Valid:  /home Steve info myhouse --details
+  Error:  /home --details Steve info myhouse
+  ```
+
+  The reason is mechanical, not stylistic: finding the leaf would need to know the arity of each flag,
+  and knowing the arity needs the leaf. Refusing the flag before the path ends breaks the circle and
+  keeps the traversal a single pass. Declaring is a different matter - a **node** may declare flags, and
+  the whole subtree below it recognizes them (see below).
 - **Lookup is dash-count- and case-insensitive**: `force`, `-force`, `--FORCE` and `--Force` all resolve
   the same flag.
 - **A quote glued directly onto the name** (no separating space, e.g. `--title'X'`) is part of the flag's
@@ -114,14 +126,35 @@ network one. `setPlayer` carries the same `--network`/`-n` flag alongside its ow
 
 ### Registration guards (fail fast, not at dispatch)
 
-Four things fail the command's *registration* outright (`ArgMountException`), so a bad `@FlagArg`
+Five things fail the command's *registration* outright (`ArgMountException`), so a bad `@FlagArg`
 never ships silently:
 
 1. A primitive parameter type.
 2. `name` not in the long form `--name` (no spaces, non-empty after the dashes).
 3. The same normalized spelling (name or alias, dashes stripped, case-insensitive) claimed twice on the
    same method - by two different flags, or a flag whose alias collides with another flag's name.
-4. Both `@Arg` and `@FlagArg` on the same parameter - a parameter is one or the other, never both.
+4. The same normalized spelling claimed twice along one **path** - a leaf and one of its ancestor nodes.
+   The whole path shares one namespace and one extraction pass, so the deeper declaration would quietly
+   win; the error names both declarations instead.
+5. Both `@Arg` and `@FlagArg` on the same parameter - a parameter is one or the other, never both.
+
+### A flag declared on a node
+
+A `@FinalCMD.Capture` may declare `@FlagArg` parameters, and every leaf below that node recognizes them:
+
+```java
+@FinalCMD.Node(subcmd = "duel")
+public static class DuelNode {
+    @FinalCMD.Capture
+    public DuelArena capture(@Arg(name = "<arena>") DuelArena arena,
+                             @FlagArg(name = "--dry", aliases = "-d", def = "false") Boolean dry) { ... }
+}
+// /arena duel Colosseum spawn set 2 --dry   -> the capture receives dry = true
+```
+
+One extraction pass over the tail feeds the whole path, root first, so a flag declared four levels up
+costs the leaf nothing and shows up on its usage line and tab-complete like its own. That single
+namespace is exactly why guard 4 above exists.
 
 ### Permission per flag
 
@@ -129,13 +162,12 @@ never ships silently:
 without the permission, the sender gets the standard permission message and the command aborts (the
 value, if any, is never parsed). Tab-complete additionally filters out flags the sender cannot use.
 
-### `isFlag()` on the parser context
+### `isFlagValue()` on the parse call
 
-`ArgParserCommandContext.isFlag()` tells a custom `ArgParser` whether it is currently resolving a
-flag's value (`true`, including its `def()`) or a positional/contextual value (`false`) - the same
-parser class serves both call sites, so this is the hook to branch on if a parser needs to behave
-differently for the two (e.g. a different tab-complete list). It is set once, at construction of the
-`ArgParserCommandContext` for that resolution, and never changes mid-parse.
+`ParseCall.isFlagValue()` tells a custom `ArgParser` whether it is currently resolving a flag's value
+(`true`, including its `def()`) or a positional value (`false`) - the same parser class serves both call
+sites, so this is the hook to branch on if a parser needs to behave differently for the two. It is
+fixed for the whole call and never changes mid-parse.
 
 ---
 
@@ -186,7 +218,7 @@ is `--`) makes the marker degrade to a presence flag instead of consuming it.
 ```java
 @FinalCMD.SubCMD(subcmd = "set")
 public void set(FCommandSender sender, MultiArgumentos argumentos, HelpLine helpLine) {
-    if (argumentos.emptyArgs(1)) { helpLine.sendTo(sender); return; }
+    if (argumentos.emptyArgs(0)) { helpLine.sendTo(sender); return; }
 
     FlagedArgumento force = argumentos.getFlag("force"); // same lookup as "-force"/"--force"
     if (force.isSet()) {

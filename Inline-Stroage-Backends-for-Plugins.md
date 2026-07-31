@@ -202,7 +202,7 @@ the **global** registry instead, and resolution only walks **upward** - your ent
 never the other way around.
 
 When the admin later moves the network family to a shared database with
-[`/ecstorage transfernetwork`](Storage-Backends#moving-the-whole-network-ecstorage-transfernetwork-backend),
+[`/ecstorage transfer network`](Storage-Backends#moving-the-whole-network-ecstorage-transfer-network-backend),
 your claimed collection travels with the framework's - nobody maintains a list.
 
 ---

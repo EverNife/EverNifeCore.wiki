@@ -222,6 +222,67 @@ scope, not the recipient.
 
 ---
 
+## Upgrading a command: the language file keeps the old entries, and they do nothing
+
+A help-line entry is filed under the **command path** (`lp.user.permission.SET`) and a static
+`LocaleMessage` field under the chain of enclosing simple names. Anything filed under the old scheme -
+or under a path you have since changed - is not read, is not deleted, and is not reported: the new key
+is simply created next to it with the annotation's default text.
+
+This is the one upgrade step that bites someone who never recompiles, only updates the jar. After a
+version that moves keys, diff the language file and move your translated text onto the new keys; the
+orphans are then safe to delete.
+
+---
+
+## Disabling a command moved to an opt-in file, and a disabled parent always wins
+
+The single `commands.yml` that used to gate every command of every plugin is **no longer read**
+(it is not migrated and not deleted either). Its replacement is off by default: set
+`Settings.Commands.REGISTRY_FILES_ENABLED: true` and rewrite the entries under
+`plugins/EverNifeCore/commands/<PluginName>.yml`, nested like the tree. A server that disabled a
+command through the old file gets that command **back** on the first boot after the upgrade.
+
+Inside the new file, a branch with `enabled: false` takes its whole subtree with it, and a child
+that says `enabled: true` underneath it does **not** come back - the parent wins, because a revived
+child would sit at the end of a path nobody can type. The console only reports how many entries
+changed; turn on the `COMMAND_REGISTRY` debug module to see which ones, and why each was ignored.
+
+---
+
+## `argumentos.get(0)` is the first token after the PATH, not after the label
+
+The `MultiArgumentos` a method receives is the window that executable owns. For a leaf under a node,
+`/mycmd user Steve set a b`, `getStringArg(0)` is `a` - the label, the literals and the captured tokens
+are all already gone. The same is true of `ArgInfo.getIndex()` inside a parser.
+
+This one compiles fine and reads the wrong token, which is the worst kind. Grep your commands for
+`argumentos.get` before assuming an upgrade was source-compatible.
+
+---
+
+## Tab-complete answers nothing rather than answering wrong
+
+Where the framework cannot say what a position holds, the answer is an **empty list**. There is no
+fallback to the platform's "list the online players", because that reply looks exactly like a correct
+one: a player learns to trust a tab that suggests a player name where a backend id was expected.
+
+And what tab hands your parser is the **raw token** an ancestor captured -
+`TabContext.getCaptureToken("user")` - never a resolved value. Tab runs once per keystroke; resolving
+a player, a region or a database row on every one of them is a cost the traversal never needed. If you
+want the object, resolve it yourself, with your own cache.
+
+---
+
+## `@Arg(fromSender = true)` only fires when its own position is empty
+
+An inferred argument does not hand the token back to the argument after it. In practice it has to be
+the **last** positional (or optional): put one in the middle and the tokens after it shift onto the
+wrong parameters. The parser also has to override `fromSender(ParseCall)` - one that does not is
+refused at registration rather than silently eating a token.
+
+---
+
 ## For contributors: the Java 8 API floor bites in the dual-target modules
 
 `common`, `minecraft`, `api-contracts`, and `libby` compile to **Java 8 bytecode with a Java 8 API
@@ -241,5 +302,7 @@ compiles cleanly there and then fails at runtime on a 1.7.10 server - only code 
 
 - [[PlayerData and PDSections|PlayerData-and-PDSections]] - the async section model in full.
 - [[Storage Backends]] - where data lives and how the admin picks a backend.
+- [[Command Framework]] - the tree, the five dispatch phases, and what each shape error refuses.
+- [[Argument Parsing]] - the window, `fromSender`, the variadic tail, the four `ArgParser` methods.
 - [[Architecture Overview|Architecture-Overview]] - startup order and the two abstraction seams.
 - [[Java Versions and Toolchains|Java-Versions-and-Toolchains]] - the bytecode/API-floor rules.

@@ -118,14 +118,16 @@ to it too:
 @Arg(name = "[page]", context = "[1:*]", def = "1") Integer page
 ```
 
-A value the player actually types always wins over `def()`. A `def()` that is not parseable for the
-argument's type behaves exactly like a bad **optional** value would: every built-in `ArgParser` only
-raises its error message when `argInfo.isRequired()` is true, and `def()` is exclusive to optional
-arguments, so an unparseable `def()` silently resolves to `null` instead of aborting - EXCEPT for a
-`context` bound/choice check, which always rejects regardless of required/optional (so a `def()`
-outside a declared numeric range still errors and aborts dispatch, same as a bad typed value would).
-`def()` also supports the `%placeholder%` mechanism `ICustomFinalCMD.customize()` resolves for the
-rest of `ArgData` (name, context, locales).
+A value the player actually types always wins over `def()`.
+
+A `def()` the parser cannot use is **the command's bug, never the sender's** - that text was written by
+whoever declared the argument, so it does not take the silent degradation an optional argument gives a
+token nobody recognized. Either way it can fail - unreadable for the type, or refused by a `context`
+bound or choice - the dispatch aborts, the stack and the offending default go to the owning plugin's log,
+and whoever typed the command gets a generic line instead of being told to fix a value they never typed.
+
+`def()` also supports the `%placeholder%` mechanism `ICustomFinalCMD.customize()` resolves for the rest
+of `ArgData` (name, context, locales).
 
 ### `context` - constraining an argument
 
@@ -224,14 +226,30 @@ constructor and **one method per job** - the framework decides which one runs, a
 
 | Method | Answers | Called when |
 |---|---|---|
-| `parse(ParseCall)` | the converted value, or `null` for "not recognized" | there is a token |
-| `reject(ParseCall)` | the message for a token `parse` did not recognize | `parse` returned null AND the argument was required |
+| `parse(ParseCall)` | what the token converted to, or why it did not | there is a token, or a `def()` stands in for one |
 | `absent(ParseCall)` | the value of an optional argument nobody typed | no token, optional, no `def()` |
 | `fromSender(ParseCall)` | the value read off the sender | no token, `@Arg(fromSender = true)` |
 
-Only `parse` is abstract. The point of the split is that **what a failure costs is the framework's
+Only `parse` is abstract, and all three return a **`ParseResult<T>`** - never a bare value, never `null`,
+and never a thrown "no". The point of the split is that **what a failure costs is the framework's
 decision, and only the text of it is the parser's** - a parser that had to ask `argInfo.isRequired()`
 was rewriting the framework's decision tree in every implementation.
+
+### `ParseResult` - the six things a parse can answer
+
+| Kind | Built with | What the framework does |
+|---|---|---|
+| `VALUE` | `ParseResult.of(value)` | hands it to the method. Refuses `null` - say `empty()` instead |
+| `EMPTY` | `ParseResult.empty()` | the parameter gets `null` and the invocation goes on |
+| `UNRECOGNIZED` | `unrecognized(reason...)` | fatal **only** if the argument is required; on an optional one it silently becomes `EMPTY` and nobody is told |
+| `DENIED` | `denied(reason...)` | **always** fatal, optional or not - a value that converted and was refused by a rule |
+| `INTERNAL_ERROR` | `ParseResult.internalError(cause)` | stack to the owning plugin's log, generic line to whoever typed it |
+| `MISSING` | (framework only) | a required argument nobody typed - no parser is ever consulted |
+
+`unrecognized` and `denied` are also available as protected shortcuts on `ArgParser` itself, which is
+what the example below uses. Each takes either the messages directly or a
+`Supplier<List<ILocaleMessageBase>>` for a reason that is expensive to build - the supplier only runs if
+somebody is actually going to read it.
 
 ```java
 public class ArgParserTemplateKit extends ArgParser<TemplateKit> {
@@ -240,18 +258,28 @@ public class ArgParserTemplateKit extends ArgParser<TemplateKit> {
     @FCLocale(lang = LocaleType.PT_BR, text = "&c Não existe nenhum kit chamado &e${name}&c.")
     public static LocaleMessage KIT_NOT_FOUND;
 
+    @FCLocale(lang = LocaleType.EN_US, text = "&c The kit &e${name}&c is not available in this world.")
+    @FCLocale(lang = LocaleType.PT_BR, text = "&c O kit &e${name}&c não está disponível neste mundo.")
+    public static LocaleMessage KIT_NOT_HERE;
+
     public ArgParserTemplateKit(ArgInfo argInfo) {
         super(argInfo);
     }
 
     @Override
-    public TemplateKit parse(ParseCall call) {
-        return TemplateKit.getByName(call.argumento().toString());   // null = not recognized
-    }
+    public ParseResult<TemplateKit> parse(ParseCall call) {
+        TemplateKit kit = TemplateKit.getByName(call.argumento().toString());
 
-    @Override
-    public ArgParseException reject(ParseCall call) {
-        return deny(call, KIT_NOT_FOUND.addPlaceholder("name", call.argumento()));
+        if (kit == null){
+            return unrecognized(KIT_NOT_FOUND.addPlaceholder("name", call.argumento()));
+        }
+
+        if (!kit.isAvailableTo(call.sender())){
+            //found it and refusing anyway: a rule, so it is fatal even on an [optional] argument
+            return denied(KIT_NOT_HERE.addPlaceholder("name", kit.getName()));
+        }
+
+        return ParseResult.of(kit);
     }
 
     @Override
@@ -266,24 +294,43 @@ public class ArgParserTemplateKit extends ArgParser<TemplateKit> {
 }
 ```
 
-> 📌 **Never check `isRequired()` to decide whether to complain.** `parse` returns `null` and stops
-> there; if that null was fatal, the framework asks `reject` for the message. Skipping `reject`
-> altogether is fine - the default sends a generic "invalid argument".
+> 📌 **Never check `isRequired()` to decide whether to complain.** Say which of the two refusals it is -
+> `unrecognized` for "that is not one of mine", `denied` for "it is mine and I refuse it" - and the
+> framework applies the cost. `unrecognized()` with no argument falls back to a generic "invalid
+> argument".
 
-There is a **third** case the old single method could not name: a value that converted perfectly and is
-refused anyway - a domain rule, not a parse failure. That one is always fatal, and it goes out through
-`deny`, which sends the message and hands back the exception to throw. This is `ArgParserNumber`
-enforcing a `context = "[1:*]"` bound on a number that parsed just fine:
+`MESSAGE` and `MESSAGE.addPlaceholder(...)` are interchangeable as a reason, because `addPlaceholder`
+hands back a **new** message instead of mutating the shared static field - two senders at once never read
+each other's text.
+
+### Building one parser on another
+
+`map`, `retype` and `asDenied` carry an outcome across types without rebuilding its reason, which is how
+a parser wraps another one:
 
 ```java
-throw deny(call, FCMessageUtil.NOT_BOUNDED_LOWER
-        .addPlaceholder("number", value)
-        .addPlaceholder("min", NumberWrapper.of(boundaries.getLeft())));
+@Override
+public ParseResult<NumberWrapper> parse(ParseCall call) {
+    return argParserNumber.parse(call).map(NumberWrapper::of);   // a failure retypes itself, untouched
+}
 ```
 
-Both `deny(call, MESSAGE)` and `deny(call, MESSAGE.addPlaceholder(...))` are the same call, because
-`addPlaceholder` hands back a **new** message instead of mutating the shared static field - two senders
-at once never read each other's text.
+`retype()` moves a failure to another `T` (it refuses a result that has a value), and `asDenied()`
+promotes an `UNRECOGNIZED` to `DENIED` for a token whose failure is fatal no matter how the argument was
+declared.
+
+### Aborting from deep inside a helper
+
+Returning is the contract, but a helper three frames down can throw instead, carrying the same outcome:
+
+```java
+throw new ArgParseException(denied(KIT_NOT_HERE.addPlaceholder("name", name)));
+```
+
+The engine adopts it exactly as it would a returned one - the shortcut buys no different policy. The
+exception has a single constructor (it always carries a failing `ParseResult`), no message of its own and
+no stack trace: it is control flow, not a bug report. Anything else a parser throws becomes
+`INTERNAL_ERROR`, so a broken parser stops one argument instead of the whole dispatch.
 
 `ParseCall` is one object instead of three parameters, so giving parsers more context later is an
 addition rather than a signature break in every third-party parser in existence. It carries
@@ -298,8 +345,10 @@ while resolving a flag's `def()`), if your parser needs to behave differently fo
 [[Flags]].
 
 For a contextual type, extend `ArgParserContextual<T>` instead: it takes an `(ArgContextualInfo)`
-constructor, a `parserArgument(ctx, sender)` returning the injected value, and
-`requiresToBeAPlayer()`. It gets no token and has no failure policy, so it kept the single method.
+constructor, a `parse(ContextualParseCall)` returning a `ParseResult<T>`, and `requiresToBeAPlayer()`. It
+answers with the same six kinds and has the same `unrecognized`/`denied` shortcuts, but nothing routes
+above it - there is no token to be optional about, so every failure it reports is fatal as it left the
+parser. `ContextualParseCall` carries `sender()` and `context()`, the surroundings of the invocation.
 
 ### What a parser is told while tab-completing
 

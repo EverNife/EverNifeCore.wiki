@@ -283,6 +283,41 @@ refused at registration rather than silently eating a token.
 
 ---
 
+## A contextual parameter resolves BEFORE the tokens, and that `null` is the contract
+
+A contextual parameter runs first by default (`ResolutionPhase.BEFORE_ARGUMENTS`), and that is what lets
+a positional's parser read what the invocation produced. The price is symmetric: inside such a parser,
+`previouslyParsed(...)` for anything a token, a flag or a capture produced answers **`null`** - those
+have not run yet. It is a contract, not a missing value, so there is nothing to null-check your way out
+of.
+
+If your parser needs a typed value, say so once, on the parser:
+
+```java
+@Override
+public ResolutionPhase defaultPhase() {
+    return ResolutionPhase.AFTER_ARGUMENTS;
+}
+```
+
+A single parameter can override it either way with `@Arg.Contextual(value = "...", phase = ...)`, and
+the annotation always wins. Answering `PARSER_DEFAULT` from `defaultPhase()` is refused at registration -
+that value is the question, not an answer to it.
+
+---
+
+## A contextual parser that does I/O should declare `AFTER_ARGUMENTS`
+
+The early phase runs for **every** dispatch of the method, before the framework knows whether the tokens
+are even parseable. A parser that hits a database, a web service or a world thread on the early phase
+pays that cost on every mistyped command - and then the dispatch aborts on a bad token anyway.
+
+Declaring `AFTER_ARGUMENTS` puts the expensive parameter behind the cheap refusals: the positionals have
+already parsed (or already aborted) by the time it runs. Keep the early default only for what is
+genuinely free - the sender, the label, the path, the help line.
+
+---
+
 ## For contributors: the Java 8 API floor bites in the dual-target modules
 
 `common`, `minecraft`, `api-contracts`, and `libby` compile to **Java 8 bytecode with a Java 8 API
@@ -303,6 +338,7 @@ compiles cleanly there and then fails at runtime on a 1.7.10 server - only code 
 - [[PlayerData and PDSections|PlayerData-and-PDSections]] - the async section model in full.
 - [[Storage Backends]] - where data lives and how the admin picks a backend.
 - [[Command Framework]] - the tree, the five dispatch phases, and what each shape error refuses.
-- [[Argument Parsing]] - the window, `fromSender`, the variadic tail, the four `ArgParser` methods.
+- [[Argument Parsing]] - the window, `fromSender`, the variadic tail, the four `ArgParser` methods,
+  and the `ResolutionPhase` that decides when a contextual parameter runs.
 - [[Architecture Overview|Architecture-Overview]] - startup order and the two abstraction seams.
 - [[Java Versions and Toolchains|Java-Versions-and-Toolchains]] - the bytecode/API-floor rules.

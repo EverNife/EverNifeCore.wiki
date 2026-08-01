@@ -51,7 +51,7 @@ public class GreetCommand {
       subcmd = "bonus",
       permission = "myplugin.greet.bonus"
     )
-    public void setBonus(FCommandSender sender, @Arg(name = "<amount>") Integer amount) {
+    public void setBonus(FCommandSender sender, @Arg("<amount>") Integer amount) {
         ConfigManager.joinBonus = amount;
         Messages.BONUS_SET
                 .addPlaceholder("amount", amount)

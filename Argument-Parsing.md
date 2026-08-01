@@ -10,15 +10,30 @@ companion to [[Command Framework]].
 
 ```java
 @FinalCMD.SubCMD(subcmd = "coins")
-public void coins(FCommandSender sender, @Arg(name = "<amount>") Integer amount) { ... }
+public void coins(FCommandSender sender, @Arg("<amount>") Integer amount) { ... }
 ```
+
+Every source of a parameter's value is spelled `@Arg...`, and the nesting is ergonomics rather than a
+hierarchy - four annotations, one place to look:
 
 | Form | Provenance |
 |---|---|
-| **no annotation** | the command context - the **caller** (sender, label, raw args, ...). It never consumes a typed token. |
-| `@Arg` | a token of the line, in this executable's window |
-| `@FlagArg` | a `--name value` flag, anywhere after the command path - see [[Flags]] |
-| `@FinalCMD.Captured` | what an ancestor **node** captured - see [[Command Framework]] |
+| **no annotation** | the invocation itself - the **caller** (sender, label, raw args, ...). It never consumes a typed token. Contextual, exactly like `@Arg.Contextual`, just unnamed. |
+| `@Arg("<name>")` | a token of the line, in this executable's window |
+| `@Arg.Flag("--name")` | a `--name value` flag, anywhere after the command path - see [[Flags]] |
+| `@Arg.Contextual("name")` | the invocation itself, with a name, a pinned parser or a chosen phase. Consumes no token. |
+| `@Arg.NodeCaptured` | what an ancestor **node** captured - see [[Command Framework]] |
+
+`@Arg`, `@Arg.Flag` and `@Arg.Contextual` name **themselves** with `value()`, so the short form
+`@Arg("<amount>")` is the usual spelling. Java only allows that short form while `value` is the **only**
+element: the moment you add `context`, `def`, `parser` or `aliases`, it has to be written out as
+`value = "..."`. (`@Arg.NodeCaptured` also carries a `value()`, but it names the **ancestor** to read
+from, not the parameter, and it defaults to empty - see [[Command Framework]].)
+
+```java
+@Arg("<amount>") Integer amount                        // value alone: short form
+@Arg(value = "[page]", context = "[1:*]", def = "1")   // anything else: value = "..."
+```
 
 So an unannotated `FPlayer` is always whoever typed the command, and a target is always annotated. That
 is what spares the framework a wrapper type whose only job would be telling the two apart.
@@ -29,7 +44,7 @@ is what spares the framework a wrapper type whose only job would be telling the 
 
 ```java
 public @interface Arg {
-    String name();                                    // display name incl. brackets, e.g. "<amount>"
+    String value();                                   // display name incl. brackets, e.g. "<amount>"
     String context() default "";                      // parser-specific constraint (see below)
     boolean fromSender() default false;               // resolve from the sender when no token was typed
     Class<? extends ArgParser> parser() default ArgParser.class; // override the type-based parser
@@ -38,10 +53,10 @@ public @interface Arg {
 }
 ```
 
-### Required vs nullable - the brackets in `name`
+### Required vs nullable - the brackets in `value`
 
 The **brackets around the name** decide whether the argument is required. This is parsed from the
-`name` string itself, and there are exactly two forms:
+`value` string itself, and there are exactly two forms:
 
 | Form | Meaning | If the player omits it |
 |---|---|---|
@@ -50,10 +65,10 @@ The **brackets around the name** decide whether the argument is required. This i
 
 ```java
 // Required: "/heal <target>" - target must be given.
-public void heal(FCommandSender s, @Arg(name = "<target>") FPlayer target) { ... }
+public void heal(FCommandSender s, @Arg("<target>") FPlayer target) { ... }
 
 // Optional: "/heal [target]" - null target means "heal myself".
-public void heal(FCommandSender s, @Arg(name = "[target]") FPlayer target) {
+public void heal(FCommandSender s, @Arg("[target]") FPlayer target) {
     FPlayer who = target != null ? target : (FPlayer) s;
     // ...
 }
@@ -71,8 +86,8 @@ empty, so one method serves both `/arena enable true` (the arena the admin is st
 
 ```java
 public void enable(FCommandSender s,
-                   @Arg(name = "<enabled>") Boolean enabled,
-                   @Arg(name = "<arena>", fromSender = true) Arena arena) { ... }
+                   @Arg("<enabled>") Boolean enabled,
+                   @Arg(value = "<arena>", fromSender = true) Arena arena) { ... }
 ```
 
 Two rules follow from it:
@@ -97,7 +112,7 @@ four ways of handing over the same tokens:
 
 ```java
 @FinalCMD.SubCMD(subcmd = "broadcast")
-public void broadcast(FCommandSender s, @Arg(name = "<message...>") String message) { ... }
+public void broadcast(FCommandSender s, @Arg("<message...>") String message) { ... }
 ```
 
 A required tail with zero tokens sends the help line; an optional `[rest...]` with zero tokens hands over
@@ -115,7 +130,7 @@ to it too:
 
 ```java
 // Omitted -> parsed as if the player had typed "1" - so it still respects the [1:*] bound.
-@Arg(name = "[page]", context = "[1:*]", def = "1") Integer page
+@Arg(value = "[page]", context = "[1:*]", def = "1") Integer page
 ```
 
 A value the player actually types always wins over `def()`.
@@ -144,13 +159,13 @@ shares the same small mini-DSL:
 
 ```java
 // A fixed option set (String parser): only these three tokens accepted, and tab-completed.
-@Arg(name = "<mode>", context = "add|remove|list") String mode
+@Arg(value = "<mode>", context = "add|remove|list") String mode
 
 // A numeric range (Number parser): page >= 1.
-@Arg(name = "[page]", context = "[1:*]") Integer page
+@Arg(value = "[page]", context = "[1:*]") Integer page
 ```
 
-The same DSL applies to a `@FlagArg`'s `context()`, applied to the flag's **value** parser - see
+The same DSL applies to a `@Arg.Flag`'s `context()`, applied to the flag's **value** parser - see
 [[Flags]].
 
 ---
@@ -180,8 +195,9 @@ On the **Minecraft platform** these are registered additionally (lazily, see bel
 
 ## Contextual parameters (auto-injected)
 
-A parameter with no `@Arg` is filled from the command context by an `ArgParserContextual`. The
-framework knows these types out of the box:
+A parameter with no `@Arg` is filled from the invocation by an `ArgParserContextual` - it consumes no
+token, so it changes neither the usage line nor which word lands on the next argument. The framework
+knows these types out of the box:
 
 | Type | Injected value |
 |---|---|
@@ -195,8 +211,9 @@ framework knows these types out of the box:
 | `PlayerData` | The sender's player data. |
 | `PDSection` | A specific [PlayerData section](PlayerData-and-PDSections) of the sender. |
 
-On Minecraft you can additionally inject the native `CommandSender`, `Player`, and `ItemStack` (the
-item in hand).
+On Minecraft you can additionally inject the native `CommandSender`, `Player`, and `ItemStack` (by
+default the item in hand - see [the equipment slots](#argcontextual---naming-a-contextual-parameter)).
+On Hytale, `ItemStack` is the Hytale one and reads the same way.
 
 > ⚠️ `HelpLine` is one render of a `HelpLineTemplate` - the template is the shared, path-less object
 > the framework builds at registration, and `sendTo` only exists on the render. Inject `HelpLine`.
@@ -215,7 +232,66 @@ public void set(FCommandSender sender, MultiArgumentos argumentos, HelpLine help
 ```
 
 The same holds for `ArgInfo.getIndex()` inside a parser: the index is local to the window, so a parser
-never has to know how deep its command sits.
+never has to know how deep its command sits. Asking a **non**-positional `ArgInfo` for its index throws
+instead of inventing a number - only a positional argument sits at a position, and `getSource()` is what
+tells the families apart.
+
+### `@Arg.Contextual` - naming a contextual parameter
+
+A parameter with **no annotation at all is already contextual**, and that stays the common case: an
+`FCommandSender sender` needs nothing written on it. Write `@Arg.Contextual` only when you need one of
+the three things a bare parameter cannot say:
+
+```java
+public @interface Contextual {
+    String value();                                   // how the value is addressed afterwards - unique per method
+    String context() default "";                      // parser-specific, e.g. the equipment slot below
+    Class<? extends ArgParserContextual> parser() default ArgParserContextual.class;
+    ResolutionPhase phase() default ResolutionPhase.PARSER_DEFAULT;   // see below
+}
+```
+
+| You need | Write |
+|---|---|
+| to **name** the value, so another parser can ask for it by name | `@Arg.Contextual("helmet")` |
+| a **parser** the manager would not pick for that type | `@Arg.Contextual(value = "kit", parser = MyParser.class)` |
+| to **move** the parameter across the tokens | `@Arg.Contextual(value = "late", phase = ResolutionPhase.AFTER_ARGUMENTS)` |
+
+The name is how the value is addressed once resolved, so **it is unique among every parameter of the
+method** - `@Arg`, `@Arg.Flag` and `@Arg.Contextual` share one namespace, and declaring a name twice is
+refused at registration. Names are compared exactly as written, so `--amount` and `<amount>` never
+collide: nobody types one meaning the other.
+
+#### The equipment slot: `context()` on an `ItemStack`
+
+The contextual `ItemStack` is the one built-in parser that reads `context()`. Empty means what it always
+meant - whatever the player is holding - and naming a slot reads that piece of equipment instead:
+
+```java
+@FinalCMD.SubCMD(subcmd = "repairhelmet")
+public void repairHelmet(FPlayer player,
+                         @Arg.Contextual(value = "helmet", context = "HELMET") ItemStack helmet) {
+    if (helmet == null) { /* bare-headed - a fact, not an error */ }
+}
+```
+
+| Platform | Accepted `context()` |
+|---|---|
+| Minecraft | `HELMET`, `CHESTPLATE`, `LEGGINGS`, `BOOTS`, `OFF_HAND` |
+| Hytale | `HEAD`, `CHEST`, `HANDS`, `LEGS` |
+
+Matching is case-insensitive, and the hand is deliberately not on either list - it is what an empty
+`context()` means. Three outcomes are worth telling apart:
+
+- **an empty slot is not a refusal**: not wearing a helmet is a fact the method may act on, so the
+  parameter simply arrives `null`;
+- **an empty hand still refuses**: a command asking for what you are holding has nothing to work with,
+  so the dispatch aborts with the standard "you need to be holding an item" message;
+- **a `context()` that names no slot is refused at registration** with an `ArgMountException` listing
+  the ones that do exist - it is a mistake in the command, not in anything a player could type.
+
+On Minecraft, `OFF_HAND` on a 1.8-or-older server resolves to `null` rather than exploding: the slot did
+not exist before 1.9.
 
 ---
 
@@ -244,7 +320,7 @@ was rewriting the framework's decision tree in every implementation.
 | `UNRECOGNIZED` | `unrecognized(reason...)` | fatal **only** if the argument is required; on an optional one it silently becomes `EMPTY` and nobody is told |
 | `DENIED` | `denied(reason...)` | **always** fatal, optional or not - a value that converted and was refused by a rule |
 | `INTERNAL_ERROR` | `ParseResult.internalError(cause)` | stack to the owning plugin's log, generic line to whoever typed it |
-| `MISSING` | (framework only) | a required argument nobody typed - no parser is ever consulted |
+| `MISSING` | (framework) or `missing()` on a contextual parser | the command's own **usage line** is sent and the invocation stops. A required token nobody typed produces it without consulting any parser |
 
 `unrecognized` and `denied` are also available as protected shortcuts on `ArgParser` itself, which is
 what the example below uses. Each takes either the messages directly or a
@@ -268,13 +344,13 @@ public class ArgParserTemplateKit extends ArgParser<TemplateKit> {
 
     @Override
     public ParseResult<TemplateKit> parse(ParseCall call) {
-        TemplateKit kit = TemplateKit.getByName(call.argumento().toString());
+        TemplateKit kit = TemplateKit.getByName(call.getArgumento().toString());
 
         if (kit == null){
-            return unrecognized(KIT_NOT_FOUND.addPlaceholder("name", call.argumento()));
+            return unrecognized(KIT_NOT_FOUND.addPlaceholder("name", call.getArgumento()));
         }
 
-        if (!kit.isAvailableTo(call.sender())){
+        if (!kit.isAvailableTo(call.getSender())){
             //found it and refusing anyway: a rule, so it is fatal even on an [optional] argument
             return denied(KIT_NOT_HERE.addPlaceholder("name", kit.getName()));
         }
@@ -332,23 +408,151 @@ exception has a single constructor (it always carries a failing `ParseResult`), 
 no stack trace: it is control flow, not a bug report. Anything else a parser throws becomes
 `INTERNAL_ERROR`, so a broken parser stops one argument instead of the whole dispatch.
 
-`ParseCall` is one object instead of three parameters, so giving parsers more context later is an
-addition rather than a signature break in every third-party parser in existence. It carries
-`sender()`, `argumento()` (EMPTY when the parser is answering without a token), `argInfo()`, `path()`,
-`previouslyParsed(Class)` - a value an earlier `@Arg` of the same method produced - and
-`captured(nodePath, Class)`, which reads what an ancestor node captured, **keyed by node path** because
-a path may capture the same type twice.
+### What a parse call answers
 
-The **same** `ArgParser` class resolves both a positional `@Arg` and a `@FlagArg`'s value - there is no
+`ParseCall` is one object instead of three parameters, so giving parsers more context later is an
+addition rather than a signature break in every third-party parser in existence. Both parser families
+answer the same questions under the same names - the shared half is the `IParseCall` interface:
+
+| Call | What it gives |
+|---|---|
+| `getSender()` | who ran the command |
+| `getArgInfo()` | what the framework knows about the argument being resolved |
+| `getPath()` | the concrete path this dispatch walked |
+| `describeArgument()` | how this argument is named in a message or a log |
+| `previouslyParsed(Class)` | the most recent value of that type this invocation resolved, from any family |
+| `previouslyParsed(name, Class)` | the value of the parameter that declared exactly that name |
+| `captured(nodePath, Class)` | what an ancestor node captured, **keyed by node path** because a path may capture the same type twice |
+
+`ParseCall` adds `getArgumento()` (EMPTY when the parser is answering without a token) and
+`isFlagValue()`. `ContextualParseCall` adds the three things only a command invocation has:
+`getArgumentos()`, `getHelpContext()` and `getHelpLine()`. Those three are deliberately **not** on the
+shared interface - the same engine also serves a config file, where none of them exists.
+
+The **same** `ArgParser` class resolves both a positional `@Arg` and a `@Arg.Flag`'s value - there is no
 separate parser type for flags. `ParseCall.isFlagValue()` tells you which one you are in (also true
 while resolving a flag's `def()`), if your parser needs to behave differently for the two - see
 [[Flags]].
 
-For a contextual type, extend `ArgParserContextual<T>` instead: it takes an `(ArgContextualInfo)`
-constructor, a `parse(ContextualParseCall)` returning a `ParseResult<T>`, and `requiresToBeAPlayer()`. It
-answers with the same six kinds and has the same `unrecognized`/`denied` shortcuts, but nothing routes
-above it - there is no token to be optional about, so every failure it reports is fatal as it left the
-parser. `ContextualParseCall` carries `sender()` and `context()`, the surroundings of the invocation.
+#### `previouslyParsed` - reading what the invocation already resolved
+
+Everything one invocation resolves lands in a single bag: a token, a flag, an ancestor's capture and a
+contextual parameter alike. There are two ways to read it back, and they answer different questions:
+
+- **by type** - `previouslyParsed(Ticket.class)` - answers what was filed under exactly that class and,
+  failing that, the **most recently resolved** value the class accepts. Base types and interfaces work
+  (`previouslyParsed(CharSequence.class)` finds a `String`), and an exact match wins even when a subtype
+  resolved later. It is a convenience, and it admits ties;
+- **by declared name** - `previouslyParsed("<from>", String.class)` - answers exactly, and answers
+  `null` when the name resolved to some other type entirely.
+
+Prefer the name whenever it matters *which* one you get. That is the recipe for two parameters of the
+same type: they cannot share a name, so the name always tells them apart.
+
+```java
+public void move(FCommandSender sender,
+                 @Arg("<from>") String from,
+                 @Arg("<to>") String to,
+                 @Arg.Contextual(value = "report", parser = ReportingParser.class,
+                         phase = ResolutionPhase.AFTER_ARGUMENTS) Report report) { }
+
+// inside ReportingParser.parse(ContextualParseCall call):
+call.previouslyParsed(String.class);            // "the most recent String" - the <to> one
+call.previouslyParsed("<from>", String.class);  // exactly the <from> one
+```
+
+The name a value is filed under is the one the annotation spells, brackets and dashes included:
+`<from>`, `--network`. A parameter with no annotation declares no name and is only reachable by type;
+an `@Arg.NodeCaptured` is addressed by the ancestor's node path through `captured(...)` instead.
+
+### Writing a custom `ArgParserContextual`
+
+For a value read off the invocation rather than off a token, extend `ArgParserContextual<T>`. Both
+families share the root `AbstractArgParser<T, C extends IParseCall>`, so the shape is the one you
+already know - an `(ArgInfo)` constructor, a `parse` returning a `ParseResult<T>`, and the same
+`unrecognized`/`denied` shortcuts:
+
+| Member | Purpose |
+|---|---|
+| `parse(ContextualParseCall)` | resolves the parameter, or says why it could not *(abstract)* |
+| `requiresToBeAPlayer()` | *(abstract)* whether the parameter forces the command to be player-only - it gates help and tab visibility too, not just the dispatch |
+| `defaultPhase()` | when this parser runs, for every parameter that does not override it. Defaults to `BEFORE_ARGUMENTS` |
+| `missing()` | *(protected)* abort and send the command's own usage line |
+
+```java
+public class ArgParserContextualActiveKit extends ArgParserContextual<TemplateKit> {
+
+    public ArgParserContextualActiveKit(ArgInfo argInfo) {
+        super(argInfo);
+    }
+
+    @Override
+    public ParseResult<TemplateKit> parse(ContextualParseCall call) {
+        TemplateKit kit = KitService.activeKitOf(call.getSender());
+
+        //nothing to give, and the shape of the command is the honest answer
+        return kit != null ? ParseResult.of(kit) : missing();
+    }
+
+    @Override
+    public boolean requiresToBeAPlayer() {
+        return true;
+    }
+}
+```
+
+Nothing routes above a contextual parameter - there is no token to be optional about - so every failure
+it reports is fatal exactly as it left the parser. `missing()` is the one to reach for when the honest
+answer is the shape of the command itself: it sends the usage line and stops the invocation, the same
+thing a required token nobody typed gets. Inside a `@FinalCMD.Capture`, the line sent is the **node's**.
+
+`requiresToBeAPlayer()` stays abstract on purpose. It does not only gate the dispatch - it gates whether
+the sub-command shows up in help and in tab-complete at all, so a `false` written without thinking leaks
+a player-only branch to the console.
+
+### When a contextual parameter resolves - `ResolutionPhase`
+
+A contextual parameter resolves **before the tokens by default**. That is what lets the parser of a
+token read what the invocation produced, and it is the reason the default is the early one:
+
+```java
+public enum ResolutionPhase {
+    PARSER_DEFAULT,     // no opinion - leave the choice to the parser. Never an effective phase
+    BEFORE_ARGUMENTS,   // before any token: flags, captures and positionals all see what this resolved
+    AFTER_ARGUMENTS     // after every token: this parser sees the flags, the captures and the positionals
+}
+```
+
+One `invoke()` resolves a method's parameters in **five steps**, always in this order:
+
+1. **contextual parameters whose phase is `BEFORE_ARGUMENTS`** (the default);
+2. **flags** - `@Arg.Flag`, pulled out of the tail once for the whole path;
+3. **captures** - what each ancestor `@FinalCMD.Capture` returned, handed to `@Arg.NodeCaptured`;
+4. **positionals** - `@Arg`, in the window the path left behind;
+5. **contextual parameters whose phase is `AFTER_ARGUMENTS`**.
+
+Step 3 consults no parser of its own, so it leaves no trace in a log; what pins it there is that a
+positional's parser can already read the captured value through `previouslyParsed`.
+
+**The lever lives on the parser, and the parameter overrides it.** Most contextual parameters carry no
+annotation at all - a bare `FCommandSender sender` has nowhere to declare anything - so a parser that is
+expensive, or that depends on a typed token, says so once in `defaultPhase()`:
+
+```java
+@Override
+public ResolutionPhase defaultPhase() {
+    return ResolutionPhase.AFTER_ARGUMENTS;   // this parser wants to see the tokens
+}
+```
+
+An individual parameter can still drag that parser to the other side with
+`@Arg.Contextual(value = "...", phase = ResolutionPhase.BEFORE_ARGUMENTS)`, and the annotation always
+wins. A parser whose `defaultPhase()` answers `PARSER_DEFAULT` is **refused at registration**: that
+value is the question, not an answer to it.
+
+> ⚠️ A `BEFORE_ARGUMENTS` parser sees **no token at all** - `previouslyParsed` for anything a token or a
+> capture produced answers `null`, and that is the contract, not a bug. If your parser needs a typed
+> value, declare `AFTER_ARGUMENTS`.
 
 ### What a parser is told while tab-completing
 
@@ -383,7 +587,7 @@ Three ways, from most local to most global:
 
 ```java
 // 1. Per parameter - only this argument uses it.
-public void kit(FCommandSender s, @Arg(name = "<kit>", parser = ArgParserTemplateKit.class) TemplateKit kit) { }
+public void kit(FCommandSender s, @Arg(value = "<kit>", parser = ArgParserTemplateKit.class) TemplateKit kit) { }
 
 // 2. Per plugin - every TemplateKit parameter in THIS plugin's commands resolves through it.
 ArgParserManager.addPluginParser(ecPluginData, TemplateKit.class, ArgParserTemplateKit.class);
@@ -420,7 +624,7 @@ this yourself; it's part of the [[Platform Abstraction]] wiring.
 ## See also
 
 - [[Command Framework]] - `@FinalCMD`, sub-commands, help, permissions, registration.
-- [[Flags]] - `@FlagArg`, the `--name value` syntax, and the manual `MultiArgumentos` flag API.
+- [[Flags]] - `@Arg.Flag`, the `--name value` syntax, and the manual `MultiArgumentos` flag API.
 - [[Localization]] - the `@FCLocale` error messages a parser sends.
 - [[PlayerData and PDSections|PlayerData-and-PDSections]] - the `PlayerData`/`PDSection` types you can inject.
 - [[Platform Abstraction]] - `IPlatform.registerArgParsers()` and the `FPlayer`/`FCommandSender` types.

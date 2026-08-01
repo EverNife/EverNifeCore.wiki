@@ -34,7 +34,7 @@ public class TemplateCommand {
     }
 
     @FinalCMD.SubCMD(subcmd = "coins")
-    public void coins(FCommandSender sender, @Arg(name = "<amount>") Integer amount) {
+    public void coins(FCommandSender sender, @Arg("<amount>") Integer amount) {
         sender.sendMessage("&aYou asked for &6" + amount + " &acoins.");
     }
 }
@@ -85,7 +85,7 @@ Each method annotated with `@FinalCMD.SubCMD` becomes a sub-command of the class
         permission = "myplugin.command.coins",
         validation = {MustBePlayerValidation.class}
 )
-public void coins(FCommandSender sender, @Arg(name = "<amount>") Integer amount) { ... }
+public void coins(FCommandSender sender, @Arg("<amount>") Integer amount) { ... }
 ```
 
 `@FinalCMD.SubCMD` carries `subcmd` (its names/aliases), plus `usage`, `permission`, `validation`, and
@@ -142,9 +142,14 @@ Three annotations carry it, and one more reads it back:
 | Annotation | Where | What it does |
 |---|---|---|
 | `@FinalCMD.Node` | class or field | declares a branch: `subcmd`, `permission`, `context`, `validation`, `locales`. No `usage`. |
-| `@FinalCMD.Capture` | method of a node class | the tokens the branch eats right after its own label |
+| `@FinalCMD.Capture` | method of a node class | **produces**: the tokens the branch eats right after its own label |
 | `@FinalCMD.Execute` | method of a node class | makes the branch itself runnable |
-| `@FinalCMD.Captured` | parameter of any descendant | hands that branch's captured value to a leaf |
+| `@Arg.NodeCaptured` | parameter of any descendant | **consumes**: hands that branch's captured value to a leaf |
+
+`@FinalCMD.Capture` **produces** and `@Arg.NodeCaptured` **consumes** - that pairing is why the consumer
+carries `Node` in its name. They sit in different annotations because they describe different things:
+`Capture` declares a node, so it stays on `@FinalCMD`; `NodeCaptured` is one of the four sources of a
+**parameter's** value, so it lives with the other three under `@Arg` (see [[Argument Parsing]]).
 
 ```java
 @FinalCMD(aliases = {"arena"}, permission = "theduel.use")
@@ -157,23 +162,23 @@ public class CMDArena {
     public static class DuelNode {
 
         @FinalCMD.Capture
-        public DuelArena capture(FCommandSender sender, @Arg(name = "<arena>") DuelArena arena) {
+        public DuelArena capture(FCommandSender sender, @Arg("<arena>") DuelArena arena) {
             return arena;
         }
 
         @FinalCMD.Execute   // /arena duel Colosseum - the node IS the label, it has no name of its own
-        public void show(FCommandSender sender, @FinalCMD.Captured DuelArena arena) { }
+        public void show(FCommandSender sender, @Arg.NodeCaptured DuelArena arena) { }
 
         @FinalCMD.SubCMD(subcmd = "info")
-        public void info(FCommandSender sender, @FinalCMD.Captured DuelArena arena) { }
+        public void info(FCommandSender sender, @Arg.NodeCaptured DuelArena arena) { }
 
         @FinalCMD.Node(subcmd = "spawn")
         public static class SpawnNode {
             @FinalCMD.SubCMD(subcmd = "set")
             public void set(FCommandSender sender,
-                            @FinalCMD.Captured DuelArena arena,
-                            @Arg(name = "<index>") Integer index,
-                            @Arg(name = "[force]", def = "true") Boolean force) { }
+                            @Arg.NodeCaptured DuelArena arena,
+                            @Arg("<index>") Integer index,
+                            @Arg(value = "[force]", def = "true") Boolean force) { }
         }
     }
 }
@@ -219,22 +224,22 @@ More than one token is fine:
 
 ```java
 @FinalCMD.Capture
-public ArenaInWorld capture(@Arg(name = "<world>") String world,
-                            @Arg(name = "<arena>") DuelArena arena) {
+public ArenaInWorld capture(@Arg("<world>") String world,
+                            @Arg("<arena>") DuelArena arena) {
     return new ArenaInWorld(world, arena);
 }
 // /arena duel nether Colosseum spawn set 2
 ```
 
-### `@FinalCMD.Captured` - reading it back
+### `@Arg.NodeCaptured` - reading it back
 
 The framework's rule is that an **unannotated parameter is the caller** and an annotated one comes from
 outside. So the captured value is explicit, and no wrapper type has to exist just to tell the target
 apart from the sender:
 
 ```java
-public void info(FCommandSender sender,                   // contextual: whoever typed it
-                 @FinalCMD.Captured DuelArena arena) { }  // captured: what it is about
+public void info(FCommandSender sender,                  // contextual: whoever typed it
+                 @Arg.NodeCaptured DuelArena arena) { }  // captured: what it is about
 ```
 
 Left empty, it resolves to the **only** compatible capture on the path. When more than one fits, naming
@@ -242,8 +247,8 @@ the branch is mandatory, and the registration error says exactly which names exi
 
 ```java
 public void diff(FCommandSender sender,
-                 @FinalCMD.Captured("duel")         DuelArena a,
-                 @FinalCMD.Captured("duel.against") DuelArena b) { }
+                 @Arg.NodeCaptured("duel")         DuelArena a,
+                 @Arg.NodeCaptured("duel.against") DuelArena b) { }
 ```
 
 The name is a **node path** - primary labels, dot joined - and it hands over what that node's `@Capture`
@@ -252,13 +257,13 @@ as the capture declared it:
 
 ```java
 @FinalCMD.Capture
-public ArenaInWorld capture(@Arg(name = "<world>") String world,
-                            @Arg(name = "<arena>") DuelArena arena) { ... }
+public ArenaInWorld capture(@Arg("<world>") String world,
+                            @Arg("<arena>") DuelArena arena) { ... }
 
 @FinalCMD.SubCMD(subcmd = "four")
 public void four(FCommandSender sender,
-                 @FinalCMD.Captured("duel")         ArenaInWorld ctx,    // the @Capture's return
-                 @FinalCMD.Captured("duel:<world>") String world) { }    // one token of it
+                 @Arg.NodeCaptured("duel")         ArenaInWorld ctx,    // the @Capture's return
+                 @Arg.NodeCaptured("duel:<world>") String world) { }    // one token of it
 ```
 
 Both forms live in the same method, and the second works for a one-token capture too. The consequence is
@@ -268,9 +273,11 @@ boot, listing the names that do exist - never silently, in a leaf three levels a
 ### An executable node
 
 `@FinalCMD.Execute` makes the branch itself runnable: `/arena duel Colosseum` runs the method instead of
-printing the branch's help. It cannot declare `@Arg` - only contextual parameters, `@FinalCMD.Captured`
-and `@FlagArg`. That restriction is the whole reason the traversal stays unambiguous: with no positional
-of its own, **every token after a node still has to be a child's label**.
+printing the branch's help. It cannot declare a **positional** `@Arg`, and that restriction is the whole
+reason the traversal stays unambiguous: with no positional of its own, **every bare token after a node
+still has to be a child's label**. The other three sources are fine, precisely because none of them
+claims a bare token - a contextual parameter and an `@Arg.NodeCaptured` read no token at all, and an
+`@Arg.Flag` is addressed by its own `--name`.
 
 Without an `@Execute`, typing the branch prints its help.
 
@@ -295,10 +302,15 @@ the arity of the flags needs the leaf:
              No @Capture runs. No parser runs.
              A flag token before the path ends is an error (see Flags, rule L).
 2. EXTRACT   pull every declared flag out of what is left, with the bindings accumulated root..leaf.
-3. CAPTURE   run each @Capture, root -> leaf, each parsing its own @Arg and receiving its @FlagArg.
-4. PARSE     parse the leaf's positionals, in the window the path left behind.
+3. CAPTURE   run each @Capture, root -> leaf, each parsing its own @Arg and receiving its @Arg.Flag.
+4. PARSE     resolve the leaf's parameters, in the window the path left behind.
 5. INVOKE    call the method.
 ```
+
+Phase 4 is itself ordered, and the order is what lets a positional's parser read a value the invocation
+already produced: early contextuals, then flags, then captures, then positionals, then late contextuals.
+The five steps and the `ResolutionPhase` lever that moves a parameter between the first and the last are
+on [[Argument Parsing]].
 
 Tab-completion runs **only phase 1** - it counts tokens and never resolves a value, because it runs once
 per keystroke. See [[Argument Parsing]] for what a parser is handed while completing.
@@ -309,7 +321,7 @@ A malformed tree is refused while the server is still opening, with a message th
 member, the node path and the call that fixes it. The command is then simply not registered - the reason
 is in the log and the rest of the plugin loads. What is refused: a node with no children, two captures on
 one node, a capture that eats nothing, an optional/variadic/`fromSender` capture argument, an ambiguous or
-unresolvable `@FinalCMD.Captured`, two children claiming one word, a label written with brackets, a node
+unresolvable `@Arg.NodeCaptured`, two children claiming one word, a label written with brackets, a node
 class also carrying `@FinalCMD`, a mount cycle, an `@Execute` with an `@Arg`, and a flag spelling an
 ancestor already claims.
 
@@ -470,7 +482,7 @@ public void set(FCommandSender sender, MultiArgumentos argumentos, HelpLine help
 }
 ```
 
-> ⚠️ **`usage` is only legal when the method declares NO `@Arg` and no `@FlagArg`.** The help line of
+> ⚠️ **`usage` is only legal when the method declares NO `@Arg` and no `@Arg.Flag`.** The help line of
 > an annotated method is always built from those names, so a `usage` written next to them would be dead
 > text - declaring both is refused at registration. Whatever you put in `usage` is rendered **exactly as
 > written**: nothing inside it is a placeholder and nothing is stripped out of it. The framework already
@@ -481,22 +493,22 @@ public void set(FCommandSender sender, MultiArgumentos argumentos, HelpLine help
 
 ## Flags
 
-Beyond positional `@Arg` parameters, a method can declare `@FlagArg` parameters for `--name value`
+Beyond positional `@Arg` parameters, a method can declare `@Arg.Flag` parameters for `--name value`
 style options that can appear anywhere on the command line (`/eccooldown set myid 5m --network`):
 
 ```java
 @FinalCMD.SubCMD(subcmd = "set")
 public void set(FCommandSender sender,
-                 @Arg(name = "<CooldownID>") String cooldownId,
-                 @Arg(name = "<duration>") String duration,
-                 @FlagArg(name = "--network", aliases = "-n", def = "false") Boolean network) {
+                 @Arg("<CooldownID>") String cooldownId,
+                 @Arg("<duration>") String duration,
+                 @Arg.Flag(value = "--network", aliases = "-n", def = "false") Boolean network) {
     Cooldown cooldown = network ? Cooldown.network(cooldownId) : Cooldown.of(cooldownId);
     // ...
 }
 ```
 
 A visible flag gets a compact `[--network | -n]` token on the usage line and its own hover block. Full
-syntax rules (quoting, `--` end-of-flags, negative numbers), the `@FlagArg` attributes, permission-per-
+syntax rules (quoting, `--` end-of-flags, negative numbers), the `@Arg.Flag` attributes, permission-per-
 flag, and the manual `MultiArgumentos.getFlags()` escape hatch are on the dedicated [[Flags]] page.
 
 ---
@@ -576,7 +588,7 @@ Full details, language files, and the `${placeholder}` mechanism are on [[Locali
 ## See also
 
 - [[Argument Parsing]] - `@Arg`, `<required>` vs `[nullable]`, built-in types, `def()`, custom `ArgParser`s.
-- [[Flags]] - `@FlagArg`, the `--name value` syntax, help/tab rendering, the manual flag API.
+- [[Flags]] - `@Arg.Flag`, the `--name value` syntax, help/tab rendering, the manual flag API.
 - [[Localization]] - `@FCLocale`, `LocaleMessage`, language files, placeholders.
 - [[FancyText]] - hover/click text you can build inside a command (as `/eclocale list` does).
 - [[Quick Start]] - a minimal plugin wiring a command, a config, and a locale end to end.

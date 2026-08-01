@@ -1,7 +1,7 @@
 # Flags
 
 **What this page covers:** the `--name value` flag syntax on `FinalCMD` commands - the syntax a player
-or admin types, the declarative `@FlagArg` pipeline a command author uses to bind it to a method
+or admin types, the declarative `@Arg.Flag` pipeline a command author uses to bind it to a method
 parameter, and the lower-level manual API (`MultiArgumentos.getFlags()`/`getFlag(...)`) for commands
 that parse their own raw tokens. Companion pages: [[Command Framework]] (the command itself) and
 [[Argument Parsing]] (`@Arg`, the `context` mini-DSL, custom `ArgParser`s - flags reuse all of it).
@@ -28,7 +28,7 @@ is no other supported form - the old `-name:value` syntax is gone.
   ```
 
 - **A flag with nothing after it (or followed by another flag/`--`) is a presence flag**: its value is
-  the literal string `"true"`. A `Boolean`-typed `@FlagArg` never looks past this - see below.
+  the literal string `"true"`. A `Boolean`-typed `@Arg.Flag` never looks past this - see below.
 - **`--` alone ends flag scanning.** It is removed from the input, and every token after it stays
   positional literally, even one that looks like a flag: `set -- --force` treats `--force` as a plain
   positional argument, not a flag.
@@ -54,30 +54,41 @@ is no other supported form - the old `-name:value` syntax is gone.
   *name*, not the start of a quoted value - it is a flag literally called `title'X'`. Always put a space
   before an opening quote.
 
-An unrecognized flag on a command that declares `@FlagArg` parameters aborts the command with a message
+An unrecognized flag on a command that declares `@Arg.Flag` parameters aborts the command with a message
 listing the flags that *are* available (filtered to the ones the sender has permission for):
 
 > Unknown flag `[--froce]`! Available flags: `--force`
 
 ---
 
-## `@FlagArg` - the declarative pipeline
+## `@Arg.Flag` - the declarative pipeline
 
-Put `@FlagArg` on a method parameter exactly like `@Arg`, except a flag parameter is never positional -
-it can appear anywhere on the command line, and its presence is always optional.
+Put `@Arg.Flag` on a method parameter exactly like `@Arg`, except a flag parameter is never positional -
+it can appear anywhere on the command line, and its presence is always optional. It nests under `@Arg`
+because every source of a parameter's value does; a flag really does eat a word off the line, and its
+value goes through the very same `ArgParser` a positional would.
 
 ```java
-public @interface FlagArg {
-    String name();                          // canonical spelling, always long form: "--force"
+public @interface Flag {                     // nested: br...annotations.Arg.Flag
+    String value();                          // canonical spelling, always long form: "--force"
     String[] aliases() default {};           // extra spellings, short or long: {"-f"}
     String context() default "";             // same mini-DSL as @Arg, applied to the VALUE parser
     Class<? extends ArgParser> parser() default ArgParser.class;
     FCLocale[] locales() default {};         // hover description, same mechanism as @Arg
     String def() default "";                 // parsed by the value parser when the flag is absent
     String permission() default "";          // required to USE the flag (not to see the command)
+    String usageName() default "";           // which declared spelling shows on the usage line
     boolean showOnUsage() default true;      // false hides it from usage+hover; tab/dispatch unaffected
 }
 ```
+
+`value()` names the flag, so `@Arg.Flag("--force")` is the short spelling. Java allows it only while
+`value` is the **only** element - add `aliases`, `def` or anything else and it becomes
+`@Arg.Flag(value = "--force", ...)`.
+
+`usageName()` picks which of the declared spellings renders on the usage line; empty means the long
+`value()`. The hover always lists every spelling, so the long form stays discoverable even when the line
+shows a short one.
 
 ### The real example: `CMDECCooldown`
 
@@ -87,9 +98,9 @@ that collapsed the old 4-command matrix (`set`/`setnetwork`/`setplayer`/`setplay
 ```java
 @FinalCMD.SubCMD(subcmd = "set")
 public void set(FCommandSender sender,
-                 @Arg(name = "<CooldownID>") String cooldownId,
-                 @Arg(name = "<duration>") String duration,
-                 @FlagArg(name = "--network", aliases = "-n", def = "false", locales = {
+                 @Arg("<CooldownID>") String cooldownId,
+                 @Arg("<duration>") String duration,
+                 @Arg.Flag(value = "--network", aliases = "-n", def = "false", locales = {
                          @FCLocale(lang = LocaleType.EN_US, text = "Apply network-wide (follows the account across servers)."),
                          @FCLocale(lang = LocaleType.PT_BR, text = "Aplica na rede inteira (segue a conta entre servidores).")
                  })
@@ -126,28 +137,35 @@ network one. `setPlayer` carries the same `--network`/`-n` flag alongside its ow
 
 ### Registration guards (fail fast, not at dispatch)
 
-Five things fail the command's *registration* outright (`ArgMountException`), so a bad `@FlagArg`
-never ships silently:
+These fail the command's *registration* outright (`ArgMountException`), so a bad `@Arg.Flag` never ships
+silently:
 
 1. A primitive parameter type.
-2. `name` not in the long form `--name` (no spaces, non-empty after the dashes).
-3. The same normalized spelling (name or alias, dashes stripped, case-insensitive) claimed twice on the
+2. `value` not in the long form `--name` (no spaces, non-empty after the dashes).
+3. An alias that does not start with at least one `-`.
+4. A `usageName` that is neither the flag's own name nor one of its aliases - the usage line can only
+   show a spelling the sender may actually type.
+5. The same normalized spelling (name or alias, dashes stripped, case-insensitive) claimed twice on the
    same method - by two different flags, or a flag whose alias collides with another flag's name.
-4. The same normalized spelling claimed twice along one **path** - a leaf and one of its ancestor nodes.
+6. The same normalized spelling claimed twice along one **path** - a leaf and one of its ancestor nodes.
    The whole path shares one namespace and one extraction pass, so the deeper declaration would quietly
    win; the error names both declarations instead.
-5. Both `@Arg` and `@FlagArg` on the same parameter - a parameter is one or the other, never both.
+7. Both `@Arg` and `@Arg.Flag` on the same parameter - a parameter is one or the other, never both.
+8. The **declared name** claimed twice on one method, across the three naming families (`@Arg`,
+   `@Arg.Flag`, `@Arg.Contextual`). A name is how a value is addressed once resolved, so two parameters
+   cannot answer to one. Names are compared exactly as written, which is why `--amount` and `<amount>`
+   never collide - nobody would type one meaning the other.
 
 ### A flag declared on a node
 
-A `@FinalCMD.Capture` may declare `@FlagArg` parameters, and every leaf below that node recognizes them:
+A `@FinalCMD.Capture` may declare `@Arg.Flag` parameters, and every leaf below that node recognizes them:
 
 ```java
 @FinalCMD.Node(subcmd = "duel")
 public static class DuelNode {
     @FinalCMD.Capture
-    public DuelArena capture(@Arg(name = "<arena>") DuelArena arena,
-                             @FlagArg(name = "--dry", aliases = "-d", def = "false") Boolean dry) { ... }
+    public DuelArena capture(@Arg("<arena>") DuelArena arena,
+                             @Arg.Flag(value = "--dry", aliases = "-d", def = "false") Boolean dry) { ... }
 }
 // /arena duel Colosseum spawn set 2 --dry   -> the capture receives dry = true
 ```
@@ -210,7 +228,7 @@ A token after a literal `--` is never treated as a flag by tab-complete either, 
 
 ## The manual path: `MultiArgumentos.getFlags()` / `getFlag(...)`
 
-Some commands parse their own raw tokens instead of declaring `@Arg`/`@FlagArg` - the escape hatch is
+Some commands parse their own raw tokens instead of declaring `@Arg`/`@Arg.Flag` - the escape hatch is
 `MultiArgumentos`, injected as a contextual parameter. It understands the same `--name value` syntax,
 but in **sniffed** mode: there is no declared arity, so a value token that itself looks like a flag (or
 is `--`) makes the marker degrade to a presence flag instead of consuming it.
@@ -232,7 +250,7 @@ called - a plain positional-only command that never touches them pays nothing fo
 returns `FlagedArgumento.EMPTY_ARG` (`isSet() == false`), never `null`.
 
 A single `MultiArgumentos` instance is flagified in exactly one mode: calling the declarative
-`extractDeclaredFlags(...)` (what `@FlagArg` uses internally) on an instance and then calling
+`extractDeclaredFlags(...)` (what `@Arg.Flag` uses internally) on an instance and then calling
 `getFlags()`/`getFlag(...)` on the SAME instance sees exactly what was already extracted - the two
 modes are mutually exclusive per instance, not something you mix by hand.
 
@@ -242,10 +260,10 @@ modes are mutually exclusive per instance, not something you mix by hand.
 
 A token starting with `-` is **only** ever treated as a flag when:
 
-1. The method declares at least one `@FlagArg` parameter (the declarative pipeline), or
+1. The method declares at least one `@Arg.Flag` parameter (the declarative pipeline), or
 2. The command calls `MultiArgumentos.getFlags()`/`getFlag(...)` itself (the manual path).
 
-A method with `@Arg` parameters and **no** `@FlagArg` never enters flag mode at all - a token like
+A method with `@Arg` parameters and **no** `@Arg.Flag` never enters flag mode at all - a token like
 `--anything` stays a plain positional argument, parsed like any other token would be. This is
 deliberate: adding a flag to one sub-command can never change how an unrelated sub-command interprets
 a dash-prefixed positional value.

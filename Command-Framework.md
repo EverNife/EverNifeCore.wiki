@@ -569,6 +569,22 @@ public class MustBePlayerValidation extends CMDAccessValidation {
 you send an explanation); returning `false` from `onPreTabValidation` simply hides the entry from
 tab-completion. A validation class with its own `@FCLocale` fields has them loaded automatically.
 
+### One contract, every surface
+
+Permission and validation are evaluated by the *same* code for dispatch, tab and help - the only
+difference is that a dispatch speaks (permission message, or the validation's own warning) and a
+listing stays silent. The chain is always the whole one:
+
+- **every node from the root down to the target**, whether or not it has a method of its own. A
+  `@FinalCMD.Node` that exists only to hold children still validates the paths that pass through it,
+  and a validation declared on the `@FinalCMD` root guards the entire tree, not only its own method;
+- **plus the `@FinalCMD.Execute` declaration** of the node that runs, which carries a permission and
+  validations the node it hangs on knows nothing about. A `@SubCMD` leaf and its node are one
+  declaration, so there is nothing extra to ask there - and nothing runs twice.
+
+That is what makes "hidden" mean hidden: a subcommand the tab does not offer is a subcommand the
+dispatch does not run. `playerOnly` is decided separately, by the parsers a method declares.
+
 ---
 
 ## Locales in commands

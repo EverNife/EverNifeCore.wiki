@@ -206,7 +206,7 @@ knows these types out of the box:
 | `String` | The command **label** the player typed. |
 | `MultiArgumentos` | The raw arguments of THIS method's window (see below). |
 | `HelpLine` | This sub-command's help line, already rendered for the path typed, to `sendTo(sender)` on bad input. |
-| `HelpContext` | The command's full help context. |
+| `HelpContext` | The help of the node this dispatch reached (the nearest one that has children), not the root's. Walk `getNode().getParent()` to go up. |
 | `CommandPath` | The concrete path this dispatch walked - label, literals and captured tokens. |
 | `PlayerData` | The sender's player data. |
 | `PDSection` | A specific [PlayerData section](PlayerData-and-PDSections) of the sender. |

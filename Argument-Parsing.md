@@ -151,8 +151,8 @@ shares the same small mini-DSL:
 
 | Type | Form | Meaning |
 |---|---|---|
-| `Integer`/`Float`/`Double` | `"min:max"` (e.g. `"1:10"`, `"[1:*]"`) | An inclusive numeric range. `*` on either side means unbounded in that direction. Wrapping the whole thing in the arg's own `<...>`/`[...]` brackets is conventional but not required - the parser strips a leading/trailing bracket pair if present, and reads the value unchanged either way. |
-| `Integer`/`Float`/`Double` | `"a\|b\|c"` (e.g. `"1\|5\|10"`) | A fixed set of accepted numeric values. |
+| any number type | `"min:max"` (e.g. `"1:10"`, `"[1:*]"`, `"[*:10]"`) | An inclusive numeric range. A bare `*` means "no limit on this side", and which side it is written on decides the direction, so `[*:10]` reads as "up to 10"; `-*`/`+*` stay available as the explicit spelling. A floor above the ceiling (`[5:1]`) is refused at registration, and so is a fractional bound on an integral type (`[0:2.5]` on an `Integer`), which could only ever mean `[0:2]`. Wrapping the whole thing in the arg's own `<...>`/`[...]` brackets is conventional but not required - the parser strips a leading/trailing bracket pair if present, and reads the value unchanged either way. |
+| any number type | `"a\|b\|c"` (e.g. `"1\|5\|10"`) | A fixed set of accepted numeric values. |
 | `String` | `"a\|b\|c"` (e.g. `"add\|remove\|list"`) | A fixed, case-insensitive option set, also used for tab-complete. Empty `context` falls back to the arg's own `name` (so a plain `<mode>` with no `context` just means "any single token"). |
 | `Enum` (any) | `"A\|B\|C"` | A subset of the enum's constants (matched case-insensitively by their `name()`). Empty `context` means every constant (capped at 50 - `ArgParserEnum` throws past that, by design: that many choices belongs in a different UI). |
 | `Boolean` | `"yes\|no"` (exactly 2 options) | A custom true/false pair instead of the default `true`/`false` tokens (first option = true, second = false). A custom-context Boolean **must** have exactly 2 options - it fails at registration otherwise. |
@@ -177,7 +177,7 @@ These types resolve out of the box - just declare the parameter type (positional
 | Type | Notes |
 |---|---|
 | `String` | Free text, or a fixed option set via `context`. |
-| `Integer`, `Float`, `Double` | Numbers, with optional `[min:max]` range `context`. |
+| `Integer`, `Long`, `Short`, `Byte`, `Float`, `Double` | Numbers, with optional `[min:max]` range `context`. The parameter gets back **its own type**, and a value that type cannot hold is refused with the range it missed - never clamped to `MAX_VALUE`. |
 | `Boolean` | `true`/`false` (and locale-aware variants). |
 | `Enum` (any) | Any enum; defaults to all constants as options. |
 | `UUID` | Parsed UUID. |

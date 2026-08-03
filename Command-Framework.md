@@ -587,9 +587,10 @@ tab-completion. A validation class with its own `@FCLocale` fields has them load
 
 ### One contract, every surface
 
-Permission and validation are evaluated by the *same* code for dispatch, tab and help - the only
-difference is that a dispatch speaks (permission message, or the validation's own warning) and a
-listing stays silent. The chain is always the whole one:
+Permission and validation are evaluated by the *same* code for dispatch, tab, help and the
+"available subcommands" list a mistyped word gets - the only difference is that a dispatch speaks
+(permission message, or the validation's own warning) and a listing stays silent. The chain is always
+the whole one:
 
 - **every node from the root down to the target**, whether or not it has a method of its own. A
   `@FinalCMD.Node` that exists only to hold children still validates the paths that pass through it,
@@ -599,7 +600,12 @@ listing stays silent. The chain is always the whole one:
   declaration, so there is nothing extra to ask there - and nothing runs twice.
 
 That is what makes "hidden" mean hidden: a subcommand the tab does not offer is a subcommand the
-dispatch does not run. `playerOnly` is decided separately, by the parsers a method declares.
+dispatch does not run, and a typo does not list it either.
+
+`playerOnly` is decided separately, by the parsers a method declares, and it gets its own sentence:
+a console that runs (or asks the help of) a player-only command is told **"Only a player can use
+this"**, never "you do not have the permission". No permission node would have opened it, and sending
+an admin to look for one is worse than saying nothing - which is what this used to do.
 
 ---
 

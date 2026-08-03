@@ -47,7 +47,8 @@ is no other supported form - the old `-name:value` syntax is gone.
 - **`--` alone ends flag scanning.** It is removed from the input, and every token after it stays
   positional literally, even one that looks like a flag: `set -- --force` treats `--force` as a plain
   positional argument, not a flag. This holds on every command, including one that declares no flag at
-  all - the escape is not something a declaration switches on.
+  all - the escape is not something a declaration switches on. Inside a variadic tail it is not needed
+  and not consumed: the scan already stopped there, so a bare `--` is text like everything else.
 - **A negative number is never a flag.** `-5` and `--5` are left as positional arguments (the check is
   "dash(es) followed by a non-digit").
 - **A flag token only counts once something that reads it has been reached.** Anywhere in the
@@ -169,6 +170,23 @@ network one. `setPlayer` carries the same `--network`/`-n` flag alongside its ow
   bad value on a required positional - the command never runs with a bogus flag value. If the parser
   answers that the value is *missing* (an explicitly empty `--title ''`, say), the answer is the
   command's own usage line, exactly as for a positional - never a silent abort.
+- **A flag written twice is refused, not resolved.** A flag holds one value, so `--page 1 --page 2` is
+  two answers to one question - and an alias counts as the same flag, so `--page 1 -p 2` is too. Neither
+  value is taken:
+
+  > The flag `[--page]` was written twice - it holds one value, so keep the one you meant
+
+- **The scan stops where a variadic tail begins.** Everything from the tail's first token on is text -
+  a flag marker inside it is the sender's own word, and so is the bare `--`:
+
+  ```
+  /report Steve --force he said --force and left
+                 ^^^^^^^ the flag    ^^^^^^^ part of the reason
+  ```
+
+  So a flag written for a command that ends in `<reason...>` goes **before** the reason, exactly as in
+  every CLI with trailing text. The upside is that the tail is handed to the method exactly as typed:
+  nothing is ever removed from it, so nothing in it ever needs escaping.
 
 ### Registration guards (fail fast, not at dispatch)
 

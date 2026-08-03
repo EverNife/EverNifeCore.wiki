@@ -153,13 +153,17 @@ shares the same small mini-DSL:
 |---|---|---|
 | any number type | `"min:max"` (e.g. `"1:10"`, `"[1:*]"`, `"[*:10]"`) | An inclusive numeric range. A bare `*` means "no limit on this side", and which side it is written on decides the direction, so `[*:10]` reads as "up to 10"; `-*`/`+*` stay available as the explicit spelling. A floor above the ceiling (`[5:1]`) is refused at registration, and so is a fractional bound on an integral type (`[0:2.5]` on an `Integer`), which could only ever mean `[0:2]`. Wrapping the whole thing in the arg's own `<...>`/`[...]` brackets is conventional but not required - the parser strips a leading/trailing bracket pair if present, and reads the value unchanged either way. |
 | any number type | `"a\|b\|c"` (e.g. `"1\|5\|10"`) | A fixed set of accepted numeric values. |
-| `String` | `"a\|b\|c"` (e.g. `"add\|remove\|list"`) | A fixed, case-insensitive option set, also used for tab-complete. Empty `context` falls back to the arg's own `name` (so a plain `<mode>` with no `context` just means "any single token"). |
-| `Enum` (any) | `"A\|B\|C"` | A subset of the enum's constants (matched case-insensitively by their `name()`). Empty `context` means every constant (capped at 50 - `ArgParserEnum` throws past that, by design: that many choices belongs in a different UI). |
-| `Boolean` | `"yes\|no"` (exactly 2 options) | A custom true/false pair instead of the default `true`/`false` tokens (first option = true, second = false). A custom-context Boolean **must** have exactly 2 options - it fails at registration otherwise. |
+| `String`, `Argumento` | `"a\|b\|c"` (e.g. `"add\|remove\|list"`) | A fixed, case-insensitive option set, also used for tab-complete. A `context` you wrote is **always** a choice, a single option included (`context = "admin"` accepts that word and nothing else). Only an EMPTY `context` falls back to the arg's own `name`, and a name of one word (`<mode>`) then means "any single token". |
+| `Enum` (any) | `"A\|B\|C"` | A subset of the enum's constants (matched case-insensitively by their `name()`). An option naming no constant is refused at **registration**, with the constants that do exist - an unsatisfiable argument is never worth booting. Empty `context` means every constant (capped at 50 - `ArgParserEnum` throws past that, by design: that many choices belongs in a different UI). |
+| `Boolean` | `"yes\|no"` (exactly 2 options) | A custom true/false pair **instead of** the built-in vocabulary, not on top of it: with a declared pair, `[buy\|sell]` accepts `buy` and `sell` and nothing else - `sim`/`yes`/`on` stop being accepted, which is what the refusal message already claimed. The pair reads by position (first = true), so a pair the words already contradict (`[off\|on]`) is refused at registration. A custom-context Boolean **must** have exactly 2 options - it fails at registration otherwise. |
 
 ```java
 // A fixed option set (String parser): only these three tokens accepted, and tab-completed.
 @Arg(value = "<mode>", context = "add|remove|list") String mode
+
+// Matching ignores case, but the value handed to the method is the DECLARED spelling:
+// typing "add" delivers "Add", so a switch over the declared constants always hits.
+@Arg(value = "<action>", context = "[Add|Remove]") String action
 
 // A numeric range (Number parser): page >= 1.
 @Arg(value = "[page]", context = "[1:*]") Integer page

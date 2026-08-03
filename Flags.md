@@ -46,7 +46,8 @@ is no other supported form - the old `-name:value` syntax is gone.
   string `"true"` in these cases: there is no declaration there to hold the spelling to.
 - **`--` alone ends flag scanning.** It is removed from the input, and every token after it stays
   positional literally, even one that looks like a flag: `set -- --force` treats `--force` as a plain
-  positional argument, not a flag.
+  positional argument, not a flag. This holds on every command, including one that declares no flag at
+  all - the escape is not something a declaration switches on.
 - **A negative number is never a flag.** `-5` and `--5` are left as positional arguments (the check is
   "dash(es) followed by a non-digit").
 - **A flag token only counts once something that reads it has been reached.** Anywhere in the
@@ -75,10 +76,20 @@ is no other supported form - the old `-name:value` syntax is gone.
   *name*, not the start of a quoted value - it is a flag literally called `title'X'`. Put a space or an
   `=` before an opening quote.
 
-An unrecognized flag on a command that declares `@Arg.Flag` parameters aborts the command with a message
-listing the flags that *are* available (filtered to the ones the sender has permission for):
+An unrecognized flag aborts the command. The message lists the flags that *are* available - all of the
+mistyped markers at once, so one round of corrections is enough - filtered to the ones the sender could
+have discovered anywhere else (permission granted, `showOnUsage` not turned off):
 
-> Unknown flag `[--froce]`! Available flags: `--force`
+> Unknown flag `[--froce, --paeg]`! Available flags: `--force, --page`
+
+**The marker syntax belongs to the line, not to the declaration.** The scan runs on every command,
+including one that declares no `@Arg.Flag` at all - so `--` is always consumed there too, and a marker
+nothing reads is answered instead of quietly becoming a positional argument:
+
+> The flag `[--qualquer]` means nothing here - write `--` before it to keep it as plain text
+
+That is what the escape is for: `/note -- --qualquer` hands `--qualquer` to the positional argument
+verbatim, whether or not the command has flags.
 
 ---
 

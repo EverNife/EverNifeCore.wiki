@@ -2,8 +2,8 @@
 
 **What this page covers:** the `--name value` flag syntax on `FinalCMD` commands - the syntax a player
 or admin types, the declarative `@Arg.Flag` pipeline a command author uses to bind it to a method
-parameter, and the lower-level manual API (`MultiArgumentos.getFlags()`/`getFlag(...)`) for commands
-that parse their own raw tokens. Companion pages: [[Command Framework]] (the command itself) and
+parameter, and the lower-level manual API (`MultiArgumentos.getFlags()`/`getFlag(...)`) for tokens no
+declaration covers. Companion pages: [[Command Framework]] (the command itself) and
 [[Argument Parsing]] (`@Arg`, the `context` mini-DSL, custom `ArgParser`s - flags reuse all of it).
 
 ---
@@ -51,6 +51,9 @@ is no other supported form - the old `-name:value` syntax is gone.
   and not consumed: the scan already stopped there, so a bare `--` is text like everything else.
 - **A negative number is never a flag.** `-5` and `--5` are left as positional arguments (the check is
   "dash(es) followed by a non-digit").
+- **There is no short-flag stacking.** `-fv` is one flag named `fv`, not `-f` plus `-v`. Grouping would
+  collide with the single-dash multi-character aliases that already exist (`-fo`), and in a chat box the
+  saving is a keystroke - so this is settled, not pending.
 - **A flag token only counts once something that reads it has been reached.** Anywhere in the
   executable's own window is fine - before, between or after the positional arguments, and they are
   stripped out before the positional parser ever sees the line. A flag written *while the path is still
@@ -230,7 +233,7 @@ public static class DuelNode {
 
 One extraction pass over the tail feeds the whole path, root first, so a flag declared four levels up
 costs the leaf nothing and shows up on its usage line and tab-complete like its own. That single
-namespace is exactly why guard 4 above exists.
+namespace is exactly why guard 6 above exists.
 
 ### Permission per flag
 
@@ -257,7 +260,7 @@ Unlike a plain `@Arg`, a flag with **no** `locales()` still gets its own hover b
 (with its aliases) is where a player reads every spelling at once:
 
 ```
-[--network | -n]        <- usage line: name plus every alias, pipe-separated, when present
+[--network]             <- usage line: ONE spelling - usageName(), or the long name
 ```
 
 ```
@@ -270,36 +273,51 @@ it keeps working normally: it still tab-completes and still dispatches. Use `per
 `showOnUsage`, to hide a flag from players who should not even know it exists (a `showOnUsage=false`
 flag with no `permission()` is still suggested to everyone on tab).
 
-Tab-complete understands flags in three situations:
+Tab-complete understands flags in four situations:
 
 - **The word being typed looks like a flag** (`--`, `--ne`, ...): suggests the declared names,
   filtered by permission, prefix, and flags already used earlier on the line. Each flag answers with
   ONE spelling: its long name when that matches what was typed, otherwise the first alias that does -
   so `-n<TAB>` completes to `-n`, which is the only moment a short alias can be discovered by typing.
+- **The word being typed already carries an `=`** (`--page=<TAB>`): the flag's own value parser
+  answers, exactly as it would for the spaced form, and every suggestion comes back with the marker
+  glued in front (`--page=1`). A completion replaces the whole word, so a bare value would have
+  replaced the flag with it.
 - **The previous token is a declared value-flag**: delegates to that flag's own value parser (so
-  `--page <TAB>` suggests that argument's own choices, exactly like a positional would).
+  `--page <TAB>` suggests that argument's own choices, exactly like a positional would). A marker that
+  already took its value inline (`--page=3`) is not that: what follows it is a positional.
 - **Otherwise**: the raw token index is corrected for whatever flags (and their consumed values) sit
   earlier on the line, then falls through to the normal positional tab-complete - so a flag typed before
-  a positional argument never throws off which positional is being completed.
+  a positional argument never throws off which positional is being completed. A marker the extraction
+  could not take (a name nobody declared, a value flag with nothing to consume) stays on the line but
+  is never counted as a positional either.
 
-A token after a literal `--` is never treated as a flag by tab-complete either, matching dispatch.
+A token after a literal `--` is never treated as a flag by tab-complete either, matching dispatch - and
+so is every word from a variadic tail's first token on: once the tail has opened, flag names stop being
+offered, because the dispatch is about to hand them over as plain text.
 
 ---
 
 ## The manual path: `MultiArgumentos.getFlags()` / `getFlag(...)`
 
-Some commands parse their own raw tokens instead of declaring `@Arg`/`@Arg.Flag` - the escape hatch is
-`MultiArgumentos`, injected as a contextual parameter. It understands the same `--name value` and
-`--name=value` syntax, but in **sniffed** mode: there is no declared arity, so a value token that itself
-looks like a flag (or is `--`) makes the marker degrade to a presence flag instead of consuming it, and
-nothing is ever reported back as an error - there is no declaration to check the spelling against.
+`MultiArgumentos` carries a flag API of its own, for tokens no declaration covers. It understands the
+same `--name value` and `--name=value` syntax, but in **sniffed** mode: there is no declared arity, so a
+value token that itself looks like a flag (or is `--`) makes the marker degrade to a presence flag
+instead of consuming it, and nothing is ever reported back as an error - there is no declaration to
+check the spelling against.
+
+**The window injected into a `@FinalCMD` method is not in that mode.** The dispatch runs the declared
+extraction over it on every command, so it is already flagified when the method receives it and
+`getFlags()`/`getFlag(...)` answer exactly what the path declared - nothing more, because a marker
+nobody declared never got that far: it was refused, with the `--` escape offered. Sniffed mode is what
+an instance nothing has scanned does - one you build yourself, the one `sliceFrom(...)` hands back, and
+the one a variadic `<rest...>` delivers, since the scan stops where the tail begins and those tokens
+arrive exactly as typed:
 
 ```java
-@FinalCMD.SubCMD(subcmd = "set")
-public void set(FCommandSender sender, MultiArgumentos argumentos, HelpLine helpLine) {
-    if (argumentos.emptyArgs(0)) { helpLine.sendTo(sender); return; }
-
-    FlagedArgumento force = argumentos.getFlag("force"); // same lookup as "-force"/"--force"
+@FinalCMD.SubCMD(subcmd = "broadcast")
+public void broadcast(FCommandSender sender, @Arg("<rest...>") MultiArgumentos rest) {
+    FlagedArgumento force = rest.getFlag("force"); // same lookup as "-force"/"--force"
     if (force.isSet()) {
         // ...
     }
@@ -307,8 +325,8 @@ public void set(FCommandSender sender, MultiArgumentos argumentos, HelpLine help
 ```
 
 `getFlags()`/`getFlag(name)` trigger flagification lazily (and idempotently) the first time either is
-called - a plain positional-only command that never touches them pays nothing for it. A missing flag
-returns `FlagedArgumento.EMPTY_ARG` (`isSet() == false`), never `null`.
+called - an instance nobody ever asks pays nothing for it. A missing flag returns
+`FlagedArgumento.EMPTY_ARG` (`isSet() == false`), never `null`.
 
 A single `MultiArgumentos` instance is flagified in exactly one mode: calling the declarative
 `extractDeclaredFlags(...)` (what `@Arg.Flag` uses internally) on an instance and then calling
@@ -319,15 +337,14 @@ modes are mutually exclusive per instance, not something you mix by hand.
 
 ## Anti-false-positive: when does `--x` become a flag at all?
 
-A token starting with `-` is **only** ever treated as a flag when:
+The **shape of the token** decides it, and nothing else: one or more leading `-`, then a name whose
+first character is not a digit. So `-5` and `--5` are numbers, and a token of dashes alone names nothing
+at all (the bare `--` is the escape, not a flag). No declaration switches that recognition on or off.
 
-1. The method declares at least one `@Arg.Flag` parameter (the declarative pipeline), or
-2. The command calls `MultiArgumentos.getFlags()`/`getFlag(...)` itself (the manual path).
-
-A method with `@Arg` parameters and **no** `@Arg.Flag` never enters flag mode at all - a token like
-`--anything` stays a plain positional argument, parsed like any other token would be. This is
-deliberate: adding a flag to one sub-command can never change how an unrelated sub-command interprets
-a dash-prefixed positional value.
+What the marker then *means* is the path's business: a spelling something between the root and the
+target declared becomes that flag, and any other marker is refused. So an `@Arg.Flag` added to one
+sub-command still cannot change how a sibling reads a dash-prefixed word - only a flag declared on a
+**node** reaches further, and it reaches exactly its own subtree.
 
 ---
 

@@ -165,7 +165,7 @@ shares the same small mini-DSL:
 |---|---|---|
 | any number type | `"min:max"` (e.g. `"1:10"`, `"[1:*]"`, `"[*:10]"`) | An inclusive numeric range. A bare `*` means "no limit on this side", and which side it is written on decides the direction, so `[*:10]` reads as "up to 10"; `-*`/`+*` stay available as the explicit spelling. A floor above the ceiling (`[5:1]`) is refused at registration, and so is a fractional bound on an integral type (`[0:2.5]` on an `Integer`), which could only ever mean `[0:2]`. Wrapping the whole thing in the arg's own `<...>`/`[...]` brackets is conventional but not required - the parser strips a leading/trailing bracket pair if present, and reads the value unchanged either way. |
 | any number type | `"a\|b\|c"` (e.g. `"1\|5\|10"`) | A fixed set of accepted numeric values. |
-| `String`, `Argumento` | `"a\|b\|c"` (e.g. `"add\|remove\|list"`) | A fixed, case-insensitive option set, also used for tab-complete. A `context` you wrote is **always** a choice, a single option included (`context = "admin"` accepts that word and nothing else). Only an EMPTY `context` falls back to the arg's own `name`, and a name of one word (`<mode>`) then means "any single token". |
+| `String`, `Argumento` | `"a\|b\|c"` (e.g. `"add\|remove\|list"`) | A fixed, case-insensitive option set, also used for tab-complete. A `context` you wrote is **always** a choice, a single option included (`context = "admin"` accepts that word and nothing else). Only an EMPTY `context` falls back to the arg's own `name`, and a name of one word (`<mode>`) then means "any single token" - an `Argumento` with no `context` takes any token whatever its name says, since the raw token type is what it is for, and the name's options then only feed tab-complete. |
 | `Enum` (any) | `"A\|B\|C"` | A subset of the enum's constants (matched case-insensitively by their `name()`). An option naming no constant is refused at **registration**, with the constants that do exist - an unsatisfiable argument is never worth booting. Empty `context` means every constant (capped at 50 - `ArgParserEnum` throws past that, by design: that many choices belongs in a different UI). |
 | `Boolean` | `"yes\|no"` (exactly 2 options) | A custom true/false pair **instead of** the built-in vocabulary, not on top of it: with a declared pair, `[buy\|sell]` accepts `buy` and `sell` and nothing else - `sim`/`yes`/`on` stop being accepted, which is what the refusal message already claimed. The pair reads by position (first = true), so a pair the words already contradict (`[off\|on]`) is refused at registration. A custom-context Boolean **must** have exactly 2 options - it fails at registration otherwise. |
 
@@ -220,7 +220,7 @@ knows these types out of the box:
 | `FCommandSender` | The command sender (portable). |
 | `FPlayer` | The sender **as a player** (command becomes player-only). |
 | `String` | The command **label** the player typed. |
-| `MultiArgumentos` | The raw arguments of THIS method's window (see below). |
+| `MultiArgumentos` | The tokens of THIS method's window, flags already extracted (see below). |
 | `HelpLine` | This sub-command's help line, already rendered for the path typed, to `sendTo(sender)` on bad input. |
 | `HelpContext` | The help of the node this dispatch reached (the nearest one that has children), not the root's, already bound to the path typed - `sendTo(sender)`. Walk `getNode().getParent()` to go up. |
 | `CommandPath` | The concrete path this dispatch walked - label, literals and captured tokens. |
@@ -237,9 +237,11 @@ On Hytale, `ItemStack` is the Hytale one and reads the same way.
 > receives is the render, which already knows the line it was reached by, so it sends with
 > `helpContext.sendTo(sender)` (or `sendTo(sender, page)`) and takes no path.
 
-`MultiArgumentos` is the escape hatch when you want to parse the raw tokens yourself. It is **the
-window this executable owns**: index `0` is the first token after the command path, not after the label.
-For a leaf three levels down, `/mycmd user Steve set a b`, `getStringArg(0)` is `a`:
+`MultiArgumentos` is the escape hatch when you want to walk the tokens yourself. It is **the window this
+executable owns**: index `0` is the first token after the command path, not after the label. For a leaf
+three levels down, `/mycmd user Steve set a b`, `getStringArg(0)` is `a`. It is the window the framework
+itself read the positionals from, so the flag tokens (and the bare `--`) are already gone from it - see
+[[Flags]]:
 
 ```java
 @FinalCMD.SubCMD(subcmd = "set", usage = "<PluginName> <LocaleName>")

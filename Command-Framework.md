@@ -62,7 +62,7 @@ Put `@FinalCMD` on the class (as above) or on a single method. Its attributes:
 |---|---|---|---|
 | `aliases` | `String[]` | *(required)* | Command names. First is primary, the rest are aliases. |
 | `permission` | `String` | `""` | Permission node required to run/see the command. Empty = no permission. |
-| `usage` | `String` | `""` | Usage line shown in help, but **only used when the method has no `@Arg`** (see [Automatic help](#automatic-help)). |
+| `usage` | `String` | `""` | Usage line shown in help, but **only legal when the method declares no `@Arg` and no `@Arg.Flag`** (see [Automatic help](#automatic-help)). |
 | `helpHeader` | `String` | `""` | Header text for the auto-help screen (rendered centered with a rule). |
 | `useDefaultHelp` | `CMDHelpType` | `FULL` | Controls the automatic help sub-command (see below). |
 | `validation` | `Class<? extends CMDAccessValidation>[]` | `{}` | Access gates evaluated before the command runs (see [Access validation](#access-validation)). |
@@ -308,8 +308,9 @@ the arity of the flags needs the leaf:
 ```
 1. WALK      match literals, COUNT capture tokens, resolve the leaf.
              No @Capture runs. No parser runs.
-             A flag token before the path ends is an error (see Flags, rule L).
+             A flag token before the path ends is an error (see the Flags page).
 2. EXTRACT   pull every declared flag out of what is left, with the bindings accumulated root..leaf.
+             Runs on every command, and stops where a variadic tail begins.
 3. CAPTURE   run each @Capture, root -> leaf, each parsing its own @Arg and receiving its @Arg.Flag.
 4. PARSE     resolve the leaf's parameters, in the window the path left behind.
 5. INVOKE    call the method.
@@ -324,6 +325,11 @@ the second and the last are on [[Argument Parsing]].
 Tab-completion runs **only phase 1** - it counts tokens and never resolves a value, because it runs once
 per keystroke. See [[Argument Parsing]] for what a parser is handed while completing.
 
+Nothing thrown by phase 5 escapes the framework: an exception out of your method's body is logged with
+its stack on the owning plugin's log, the sender gets a generic localized "something went wrong running
+this command", and the platform never sees it. Handle what you can explain; the rest is a bug report,
+not a message.
+
 ### Depth costs nothing at registration, and everything is refused early
 
 A malformed tree is refused while the server is still opening, with a message that names the class, the
@@ -334,6 +340,11 @@ unresolvable `@Arg.NodeCaptured`, two children claiming one word, a label writte
 class also carrying `@FinalCMD`, a mount cycle, an `@Execute` with an `@Arg`, a flag spelling an
 ancestor already claims, a parameter carrying two of the four `@Arg...` families, and a primitive
 parameter on an argument that may resolve to nothing.
+
+Every one of them arrives as an `ArgMountException`, including the ones a parser raises about its own
+declaration - the parser's sentence travels, with the parameter it was about added to it. One type for
+the whole catalog, so a caller can tell "this declaration is wrong" from "somebody typed something
+wrong" by the exception alone.
 
 > 📌 The `evernifecore-common-tests` artifact publishes that whole battery as
 > `CommandShapeErrors.check(harness)`, plus a four-level `Commands.referenceTree()` and
@@ -367,7 +378,8 @@ FinalCMDManager.unregisterCommand("template");
 ```
 
 > ⚠️ **Gotcha** - the command class must have a public no-arg constructor when you register it by
-> `.class`. If it doesn't, registration logs a warning and the command is skipped.
+> `.class`. If it doesn't, registration logs the failure at SEVERE on your plugin's log, with the
+> cause, and the command is skipped - the boot never stops for it.
 
 ---
 
@@ -483,8 +495,11 @@ words come back.
 
 A branch's help lists only its own children (one level, not the whole subtree - four levels rendered at
 once overflow a chat screen), and every line carries the **whole path** the sender has to type,
-click-suggest included. A branch the sender cannot reach never shows up, and neither does one whose
-every leaf is denied.
+click-suggest included. A child the sender cannot reach never shows up - its own permission, its own
+validations and its own `playerOnly` all filter the line out, and a sender left with no line at all is
+told which of the two it was. It is the child's **own** declaration that decides: walking the subtree to
+ask whether anything further down is still reachable is what the tab and the mistyped-word list do, and
+the help stops at the level it prints.
 
 A branch with more children than `Settings.Commands.HELP_PAGE_SIZE` (8 by default) is **paged**: the
 page is the token right after the help word (`/arena duel help 2`), a footer says where the sender is
@@ -530,9 +545,10 @@ public void set(FCommandSender sender,
 }
 ```
 
-A visible flag gets a compact `[--network | -n]` token on the usage line and its own hover block. Full
-syntax rules (quoting, `--` end-of-flags, negative numbers), the `@Arg.Flag` attributes, permission-per-
-flag, and the manual `MultiArgumentos.getFlags()` escape hatch are on the dedicated [[Flags]] page.
+A visible flag gets a compact `[--network]` token on the usage line - one spelling, the one `usageName()`
+picked - and its own hover block, which is where every spelling is listed. Full syntax rules (quoting,
+`--` end-of-flags, negative numbers), the `@Arg.Flag` attributes, permission-per-flag, and the manual
+`MultiArgumentos.getFlags()` escape hatch are on the dedicated [[Flags]] page.
 
 ---
 

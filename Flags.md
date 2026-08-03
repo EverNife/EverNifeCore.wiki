@@ -14,8 +14,12 @@ A flag is a token starting with one or more `-`, followed by a name: `--force`, 
 is no other supported form - the old `-name:value` syntax is gone.
 
 - **A value flag consumes exactly the next token**: `--page 2` sets `page` to `"2"`.
+- **`--name=value` is the same thing**, spelled with the value glued on: `--page=2` and `--page 2` are
+  the identical flag with the identical value. The split happens at the FIRST `=`, so `--title=a=b`
+  is the flag `title` with value `a=b`.
 - **A multi-word value needs quotes**, single or double. Without quotes, only the immediately following
-  token is taken and the rest stays positional. These two cases come straight from the tests that pin
+  token is taken and the rest stays positional. Quoting works the same on both spellings, so
+  `--title='Title Message'` is one value. These two cases come straight from the tests that pin
   the tokenizer (`MultiArgumentosSystemTest`):
 
   ```
@@ -27,17 +31,28 @@ is no other supported form - the old `-name:value` syntax is gone.
                        -> "Message" remains a positional argument
   ```
 
-- **A flag with nothing after it (or followed by another flag/`--`) is a presence flag**: its value is
-  the literal string `"true"`. A `Boolean`-typed `@Arg.Flag` never looks past this - see below.
+- **A declared value flag never degrades to presence.** Left with nothing to take - end of the line,
+  another flag marker, the bare `--`, or an `=` with nothing after it - it aborts the command naming
+  itself, instead of handing its parser the invented token `"true"`:
+
+  > The flag `[--page]` needs a value: `--page <value>`
+
+  Conversely, a declared **presence** flag (a `Boolean` parameter) takes no value at all, so
+  `--force=false` is refused rather than read as "force is false":
+
+  > The flag `[--force]` takes no value - write just `--force`
+
+  The lower-level sniffed mode (`MultiArgumentos.getFlags()`, below) still degrades to the literal
+  string `"true"` in these cases: there is no declaration there to hold the spelling to.
 - **`--` alone ends flag scanning.** It is removed from the input, and every token after it stays
   positional literally, even one that looks like a flag: `set -- --force` treats `--force` as a plain
   positional argument, not a flag.
 - **A negative number is never a flag.** `-5` and `--5` are left as positional arguments (the check is
   "dash(es) followed by a non-digit").
-- **A flag token only counts after the command path is complete.** Anywhere in the executable's own
-  window is fine - before, between or after the positional arguments, and they are stripped out before
-  the positional parser ever sees the line. But a flag written *while the path is still being walked* is
-  an error that says where the flag belongs:
+- **A flag token only counts once something that reads it has been reached.** Anywhere in the
+  executable's own window is fine - before, between or after the positional arguments, and they are
+  stripped out before the positional parser ever sees the line. A flag written *while the path is still
+  being walked* is an error that says where the flag belongs:
 
   ```
   Valid:  /home Steve info myhouse --details
@@ -45,14 +60,20 @@ is no other supported form - the old `-name:value` syntax is gone.
   ```
 
   The reason is mechanical, not stylistic: finding the leaf would need to know the arity of each flag,
-  and knowing the arity needs the leaf. Refusing the flag before the path ends breaks the circle and
-  keeps the traversal a single pass. Declaring is a different matter - a **node** may declare flags, and
-  the whole subtree below it recognizes them (see below).
+  and knowing the arity needs the leaf. Refusing a flag nothing has claimed yet breaks the circle and
+  keeps the traversal a single pass.
+
+  The exception is the node standing right there: if the node the traversal has reached already
+  declares the flag - through its `@FinalCMD.Execute`, or through an ancestor's capture - the path is
+  over and the token belongs to that node's window. That is what makes a flag on a node **with**
+  children typeable at all: `/lp --verbose` reaches the root's own method, `/lp admin --details`
+  reaches `admin`'s `@Execute`. Declaring is a different matter - a **node** may declare flags, and the
+  whole subtree below it recognizes them (see below).
 - **Lookup is dash-count- and case-insensitive**: `force`, `-force`, `--FORCE` and `--Force` all resolve
   the same flag.
-- **A quote glued directly onto the name** (no separating space, e.g. `--title'X'`) is part of the flag's
-  *name*, not the start of a quoted value - it is a flag literally called `title'X'`. Always put a space
-  before an opening quote.
+- **A quote glued directly onto the name** with no `=` (e.g. `--title'X'`) is part of the flag's
+  *name*, not the start of a quoted value - it is a flag literally called `title'X'`. Put a space or an
+  `=` before an opening quote.
 
 An unrecognized flag on a command that declares `@Arg.Flag` parameters aborts the command with a message
 listing the flags that *are* available (filtered to the ones the sender has permission for):
@@ -128,12 +149,15 @@ network one. `setPlayer` carries the same `--network`/`-n` flag alongside its ow
 - **A flag is never required.** There is no `required` attribute - a mandatory flag is a positional
   argument in disguise. Handle absence yourself, typically by checking for `null` (or relying on
   `def()`).
-- **`def()` is parsed like a typed value, not stored raw.** An unparseable `def()` errors at
-  registration/first-use instead of silently becoming `null` - unlike `@Arg.def()`, whose internal
-  `ArgInfo` is intentionally `OPTIONAL` (see [[Argument Parsing]]), a flag's internal `ArgInfo` is
-  `REQUIRED` so a typo in `def()` is never swallowed.
+- **`def()` is parsed like a typed value, not stored raw**, and it is parsed *as a default*: the text
+  belongs to the command author, so a `def()` the value parser cannot read is reported as the command's
+  own bug (logged, with the generic "not valid here" message naming the flag) instead of telling the
+  sender that a word they never typed is invalid. This is the same `failedOnItsOwnDefault` protection
+  `@Arg.def()` gets - see [[Argument Parsing]].
 - **A value the player actually typed always aborts the command on a parse failure**, exactly like a
-  bad value on a required positional - the command never runs with a bogus flag value.
+  bad value on a required positional - the command never runs with a bogus flag value. If the parser
+  answers that the value is *missing* (an explicitly empty `--title ''`, say), the answer is the
+  command's own usage line, exactly as for a positional - never a silent abort.
 
 ### Registration guards (fail fast, not at dispatch)
 
@@ -201,7 +225,7 @@ usage line, in declaration order, after the positional arguments - the value's s
 bounds) never appears there, only in the hover.
 
 Unlike a plain `@Arg`, a flag with **no** `locales()` still gets its own hover block - the title alone
-(with its aliases) is the only place a player can discover a short alias at all:
+(with its aliases) is where a player reads every spelling at once:
 
 ```
 [--network | -n]        <- usage line: name plus every alias, pipe-separated, when present
@@ -219,8 +243,10 @@ flag with no `permission()` is still suggested to everyone on tab).
 
 Tab-complete understands flags in three situations:
 
-- **The word being typed looks like a flag** (`--`, `--ne`, ...): suggests the declared long names,
-  filtered by permission, prefix, and flags already used earlier on the line.
+- **The word being typed looks like a flag** (`--`, `--ne`, ...): suggests the declared names,
+  filtered by permission, prefix, and flags already used earlier on the line. Each flag answers with
+  ONE spelling: its long name when that matches what was typed, otherwise the first alias that does -
+  so `-n<TAB>` completes to `-n`, which is the only moment a short alias can be discovered by typing.
 - **The previous token is a declared value-flag**: delegates to that flag's own value parser (so
   `--page <TAB>` suggests that argument's own choices, exactly like a positional would).
 - **Otherwise**: the raw token index is corrected for whatever flags (and their consumed values) sit
@@ -234,9 +260,10 @@ A token after a literal `--` is never treated as a flag by tab-complete either, 
 ## The manual path: `MultiArgumentos.getFlags()` / `getFlag(...)`
 
 Some commands parse their own raw tokens instead of declaring `@Arg`/`@Arg.Flag` - the escape hatch is
-`MultiArgumentos`, injected as a contextual parameter. It understands the same `--name value` syntax,
-but in **sniffed** mode: there is no declared arity, so a value token that itself looks like a flag (or
-is `--`) makes the marker degrade to a presence flag instead of consuming it.
+`MultiArgumentos`, injected as a contextual parameter. It understands the same `--name value` and
+`--name=value` syntax, but in **sniffed** mode: there is no declared arity, so a value token that itself
+looks like a flag (or is `--`) makes the marker degrade to a presence flag instead of consuming it, and
+nothing is ever reported back as an error - there is no declaration to check the spelling against.
 
 ```java
 @FinalCMD.SubCMD(subcmd = "set")

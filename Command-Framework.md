@@ -216,9 +216,15 @@ branch consumes, in order, and it consumes **all of them, always**: `k` declared
 what keeps the traversal a single pass with no lookahead and no backtracking. So `[optional]`,
 `fromSender` and the variadic `<tail...>` are all refused inside a capture.
 
-The return value is the branch's context, filed under the branch's node path. Returning `null` aborts
-the execution in silence - whoever refuses is whoever warns. `void` is legal only for a branch that
-exists to declare flags.
+The return value is the branch's context, filed under the branch's node path. `void` is legal only for a
+branch that exists to declare flags.
+
+> ⚠️ **Returning `null` aborts the whole dispatch and the framework says nothing.** That is the
+> contract, not an oversight: the capture is the only code that knows *why* its segment cannot be
+> entered ("no such arena", "you do not own it"), so whoever answers `null` is whoever has already told
+> the sender. A capture that returns `null` without sending a message leaves the sender staring at an
+> unchanged screen. On the consuming end the mirror holds: an `@Arg.NodeCaptured` parameter is never
+> `null`, so a null check there can only be dead code.
 
 More than one token is fine:
 
@@ -322,8 +328,9 @@ member, the node path and the call that fixes it. The command is then simply not
 is in the log and the rest of the plugin loads. What is refused: a node with no children, two captures on
 one node, a capture that eats nothing, an optional/variadic/`fromSender` capture argument, an ambiguous or
 unresolvable `@Arg.NodeCaptured`, two children claiming one word, a label written with brackets, a node
-class also carrying `@FinalCMD`, a mount cycle, an `@Execute` with an `@Arg`, and a flag spelling an
-ancestor already claims.
+class also carrying `@FinalCMD`, a mount cycle, an `@Execute` with an `@Arg`, a flag spelling an
+ancestor already claims, a parameter carrying two of the four `@Arg...` families, and a primitive
+parameter on an argument that may resolve to nothing.
 
 > 📌 The `evernifecore-common-tests` artifact publishes that whole battery as
 > `CommandShapeErrors.check(harness)`, plus a four-level `Commands.referenceTree()` and

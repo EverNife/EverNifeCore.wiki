@@ -142,7 +142,10 @@ silently:
 
 1. A primitive parameter type.
 2. `value` not in the long form `--name` (no spaces, non-empty after the dashes).
-3. An alias that does not start with at least one `-`.
+3. An alias that is not a token the tokenizer would ever recognize as a flag marker: it needs one or
+   more leading `-`, a name after them that does not start with a digit, and no whitespace. `"-"`
+   (dashes alone), `"-5"` (a negative number) and `"-a b"` all used to register a binding nothing could
+   ever match.
 4. A `usageName` that is neither the flag's own name nor one of its aliases - the usage line can only
    show a spelling the sender may actually type.
 5. The same normalized spelling (name or alias, dashes stripped, case-insensitive) claimed twice on the
@@ -150,7 +153,9 @@ silently:
 6. The same normalized spelling claimed twice along one **path** - a leaf and one of its ancestor nodes.
    The whole path shares one namespace and one extraction pass, so the deeper declaration would quietly
    win; the error names both declarations instead.
-7. Both `@Arg` and `@Arg.Flag` on the same parameter - a parameter is one or the other, never both.
+7. Two of the four `@Arg...` families on the same parameter - `@Arg`, `@Arg.Flag`, `@Arg.Contextual`
+   and `@Arg.NodeCaptured` each name a different place the value comes from, and a parameter has one
+   source. Every pair is refused, not just `@Arg` + `@Arg.Flag`.
 8. The **declared name** claimed twice on one method, across the three naming families (`@Arg`,
    `@Arg.Flag`, `@Arg.Contextual`). A name is how a value is addressed once resolved, so two parameters
    cannot answer to one. Names are compared exactly as written, which is why `--amount` and `<amount>`

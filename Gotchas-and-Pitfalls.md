@@ -285,11 +285,13 @@ refused at registration rather than silently eating a token.
 
 ## A contextual parameter resolves BEFORE the tokens, and that `null` is the contract
 
-A contextual parameter runs first by default (`ResolutionPhase.BEFORE_ARGUMENTS`), and that is what lets
-a positional's parser read what the invocation produced. The price is symmetric: inside such a parser,
-`previouslyParsed(...)` for anything a token, a flag or a capture produced answers **`null`** - those
-have not run yet. It is a contract, not a missing value, so there is nothing to null-check your way out
-of.
+A contextual parameter runs before the tokens by default (`ResolutionPhase.BEFORE_ARGUMENTS`), and that
+is what lets a positional's parser read what the invocation produced. The price is symmetric: inside such
+a parser, `previouslyParsed(...)` for anything a token or a flag produced answers **`null`** - those have
+not run yet. It is a contract, not a missing value, so there is nothing to null-check your way out of.
+
+An ancestor's **capture** is the exception, and not an accident: it was resolved while the path was being
+walked, before any parameter of the method, so it is already in the bag when the first contextual runs.
 
 If your parser needs a typed value, say so once, on the parser:
 

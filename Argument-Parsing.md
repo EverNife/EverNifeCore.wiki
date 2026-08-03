@@ -100,8 +100,8 @@ Two rules follow from it:
 ### The variadic tail - `<rest...>`
 
 A `...` suffix inside the brackets makes the argument the **tail**: it takes every token left. It has to
-be the method's last `@Arg`, and there is at most one. Four parameter types are accepted, and they are
-four ways of handing over the same tokens:
+be the method's last `@Arg`, and there is at most one. Six parameter types are accepted, and they are
+six ways of handing over the same tokens:
 
 | Type | What you get |
 |---|---|
@@ -109,21 +109,33 @@ four ways of handing over the same tokens:
 | `String[]` | one entry per token |
 | `Argumento` | the joined text as the raw token type |
 | `MultiArgumentos` | the tokens as an argument list |
+| `List<String>` | one entry per token, as typed |
+| `Set<String>` | a `LinkedHashSet`: typing order kept, repeats dropped |
+
+The two collections carry the raw tokens, so their element type is always `String` - a `List<Integer>`
+tail is refused at registration rather than handing the method strings under another type.
 
 ```java
 @FinalCMD.SubCMD(subcmd = "broadcast")
 public void broadcast(FCommandSender s, @Arg("<message...>") String message) { ... }
 ```
 
-A required tail with zero tokens sends the help line; an optional `[rest...]` with zero tokens hands over
-an empty value of its type. The tail never goes through an `ArgParser` - choosing among four shapes of
-the same tokens is the framework's job - but it still shows on the usage line and still tab-completes
-(the tail's parser keeps answering for every position it covers).
+A required tail with zero tokens sends the help line. An optional `[rest...]` with zero tokens hands over
+an **empty** value of its type - `""`, an empty array, an empty collection - never `null`: it is the one
+optional argument that behaves this way, because "the rest of the line" always exists and may simply hold
+nothing. Give it a `def()` to get something else there; unlike every other `def()`, a tail's is split on
+whitespace, because a tail is a stretch of the line rather than one position on it.
+
+The tail never goes through an `ArgParser` - choosing among six shapes of the same tokens is the
+framework's job - but it still shows on the usage line and still tab-completes (the tail's parser keeps
+answering for every position it covers). It does land in the resolved-arguments bag like any other
+positional, so a late contextual can read it by name or by type.
 
 ### `def()` - a declarative default for an optional argument
 
-`def()` is only legal on an `[optional]` argument - declaring it on a `<required>` one fails at
-**registration**, not at dispatch. When the player
+`def()` is only legal on an `[optional]` argument - declaring it on a `<required>` one, or next to
+`fromSender = true` (which answers even when nothing was typed, so the default could never be reached),
+fails at **registration**, not at dispatch. When the player
 omits the argument (including typing an explicit empty string), the `def()` text is parsed by the
 **exact same `ArgParser`** the typed value would have gone through - context bounds and choices apply
 to it too:
@@ -210,7 +222,7 @@ knows these types out of the box:
 | `String` | The command **label** the player typed. |
 | `MultiArgumentos` | The raw arguments of THIS method's window (see below). |
 | `HelpLine` | This sub-command's help line, already rendered for the path typed, to `sendTo(sender)` on bad input. |
-| `HelpContext` | The help of the node this dispatch reached (the nearest one that has children), not the root's. Walk `getNode().getParent()` to go up. |
+| `HelpContext` | The help of the node this dispatch reached (the nearest one that has children), not the root's, already bound to the path typed - `sendTo(sender)`. Walk `getNode().getParent()` to go up. |
 | `CommandPath` | The concrete path this dispatch walked - label, literals and captured tokens. |
 | `PlayerData` | The sender's player data. |
 | `PDSection` | A specific [PlayerData section](PlayerData-and-PDSections) of the sender. |
@@ -221,6 +233,9 @@ On Hytale, `ItemStack` is the Hytale one and reads the same way.
 
 > ⚠️ `HelpLine` is one render of a `HelpLineTemplate` - the template is the shared, path-less object
 > the framework builds at registration, and `sendTo` only exists on the render. Inject `HelpLine`.
+> `HelpContext` and `HelpContextTemplate` are the same split for the same reason: what a method
+> receives is the render, which already knows the line it was reached by, so it sends with
+> `helpContext.sendTo(sender)` (or `sendTo(sender, page)`) and takes no path.
 
 `MultiArgumentos` is the escape hatch when you want to parse the raw tokens yourself. It is **the
 window this executable owns**: index `0` is the first token after the command path, not after the label.
@@ -529,14 +544,15 @@ public enum ResolutionPhase {
 
 One `invoke()` resolves a method's parameters in **five steps**, always in this order:
 
-1. **contextual parameters whose phase is `BEFORE_ARGUMENTS`** (the default);
-2. **flags** - `@Arg.Flag`, pulled out of the tail once for the whole path;
-3. **captures** - what each ancestor `@FinalCMD.Capture` returned, handed to `@Arg.NodeCaptured`;
+1. **captures** - what each ancestor `@FinalCMD.Capture` returned, handed to `@Arg.NodeCaptured`;
+2. **contextual parameters whose phase is `BEFORE_ARGUMENTS`** (the default);
+3. **flags** - `@Arg.Flag`, pulled out of the tail once for the whole path;
 4. **positionals** - `@Arg`, in the window the path left behind;
 5. **contextual parameters whose phase is `AFTER_ARGUMENTS`**.
 
-Step 3 consults no parser of its own, so it leaves no trace in a log; what pins it there is that a
-positional's parser can already read the captured value through `previouslyParsed`.
+Step 1 consults no parser of its own, so it leaves no trace in a log; it is first because the captures
+were already resolved while the path was being walked, so everything below - a `BEFORE_ARGUMENTS`
+contextual included - can read them through `previouslyParsed`.
 
 **The lever lives on the parser, and the parameter overrides it.** Most contextual parameters carry no
 annotation at all - a bare `FCommandSender sender` has nowhere to declare anything - so a parser that is
@@ -610,8 +626,15 @@ public static void registerCommands(ECPluginData ecPluginData) {
 }
 ```
 
-Lookup order is **plugin parsers first, then global**, matching by exact class or assignability
-(`isAssignableFrom`). Contextual parsers use `addPluginContextualParser` / `addGlobalContextualParser`.
+Lookup order is **plugin parsers first, then global**, and inside each of those, **the type itself
+first, assignability afterwards**: a parser registered for `Truck` answers for `Truck` even when one
+for `Vehicle` was registered earlier, and `Vehicle`'s still answers for every other `Vehicle`. That
+matters because registration order is rarely yours to choose - every platform parser is registered
+after the builtins that already cover its supertypes.
+
+Registering the same **exact** type twice is a deliberate override: the last one wins and a line is
+logged saying which parser replaced which. Contextual parsers use `addPluginContextualParser` /
+`addGlobalContextualParser` and follow the identical rules.
 
 ---
 

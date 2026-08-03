@@ -291,12 +291,14 @@ Without an `@Execute`, typing the branch prints its help.
 
 | Situation at a node | Rule |
 |---|---|
-| reserved word (`help`, `?`, `ajuda`) | **beats everything**, at any depth |
 | node with a capture of `k` tokens | eats **the next `k` tokens**, always |
-| node without a capture | the next token has to match a child's label, otherwise the node's help |
+| the token names a child | that child, always - a declaration beats every convention below |
+| the token is a flag the node already reads | the path ends here; the token belongs to the window |
+| help word (`help`, `?`, `ajuda`) nothing claims | the node's help |
+| anything else | unknown sub-command, naming the children that do exist |
 
 Because the capture eats before any literal is matched, a target whose name happens to equal a child's
-label is still reachable.
+label is still reachable - and, for the same reason, a target named `help` is too.
 
 ### The five phases of a dispatch
 
@@ -313,10 +315,11 @@ the arity of the flags needs the leaf:
 5. INVOKE    call the method.
 ```
 
-Phase 4 is itself ordered, and the order is what lets a positional's parser read a value the invocation
-already produced: early contextuals, then flags, then captures, then positionals, then late contextuals.
-The five steps and the `ResolutionPhase` lever that moves a parameter between the first and the last are
-on [[Argument Parsing]].
+Phase 4 is itself ordered, and the order is what lets a parser read a value the invocation already
+produced: captures, then early contextuals, then flags, then positionals, then late contextuals.
+Captures come first because phase 3 already resolved them - making anything wait would only hide them
+from whoever runs first. The five steps and the `ResolutionPhase` lever that moves a parameter between
+the second and the last are on [[Argument Parsing]].
 
 Tab-completion runs **only phase 1** - it counts tokens and never resolves a value, because it runs once
 per keystroke. See [[Argument Parsing]] for what a parser is handed while completing.
@@ -469,11 +472,24 @@ chooses the policy:
 Each help line is built from the sub-command's name, its `@Arg` names (e.g. `<amount>`), and its
 description. `helpHeader` sets a centered title.
 
-`help`, `?` and `ajuda` are reserved **at every depth**, so `/arena duel Colosseum spawn help` prints that
-branch's help and nothing else can claim those words. A branch's help lists only its own children (one
-level, not the whole subtree - four levels rendered at once overflow a chat screen), and every line
-carries the **whole path** the sender has to type, click-suggest included. A branch the sender cannot
-reach never shows up, and neither does one whose every leaf is denied.
+`help`, `?` and `ajuda` open the help **at every depth**, so `/arena duel Colosseum spawn help` prints
+that branch's help. They are an interceptor, not a reservation: a child labelled `help`, or a capture
+standing where the word was typed, claims the token first, so `@FinalCMD.SubCMD(subcmd = "help")` is
+reachable and a player named `Ajuda` is addressable. The word means help wherever nothing else claims
+it, which is everywhere by default. The list itself is a server setting -
+`Settings.Commands.HELP_WORDS` in EverNifeCore's `config.yml` - so a Spanish or French server adds
+`ayuda`/`aide` without touching a single command; emptying it does not turn the help off, the shipped
+words come back.
+
+A branch's help lists only its own children (one level, not the whole subtree - four levels rendered at
+once overflow a chat screen), and every line carries the **whole path** the sender has to type,
+click-suggest included. A branch the sender cannot reach never shows up, and neither does one whose
+every leaf is denied.
+
+A branch with more children than `Settings.Commands.HELP_PAGE_SIZE` (8 by default) is **paged**: the
+page is the token right after the help word (`/arena duel help 2`), a footer says where the sender is
+and spells out the command for the next page, and asking for a page past the end lands on the last one.
+A help that fits in a single page is printed exactly as it always was, with no page indicator at all.
 
 A sub-command that declares a `HelpLine` parameter can also render its own single help line on
 demand - handy for "wrong arguments, show usage":

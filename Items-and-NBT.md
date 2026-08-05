@@ -1,7 +1,7 @@
 # Items and NBT
 
-EverNifeCore builds `ItemStack`s through a fluent builder that adds NBT support and color-code parsing on
-top of the familiar triumph-gui item builder. It also carries a small **item-data-part** system: a
+EverNifeCore builds `ItemStack`s through a fluent builder that adds NBT support and color-code parsing.
+It also carries a small **item-data-part** system: a
 string-list representation of an item you can store in config and rebuild later, plus a composable
 item-comparison layer.
 
@@ -56,13 +56,9 @@ through NMS where available; `AIR` is rejected.
 
 ### Converting to other shapes
 
-`FCItemBuilder` can hand the finished stack straight to the GUI and layout systems, or to any class with a
-single-`ItemStack` constructor:
+`FCItemBuilder` can hand the finished stack to any class with a single-`ItemStack` constructor:
 
 ```java
-builder.asGuiItem();          // a triumph-gui GuiItem
-builder.asGuiItemComplex();   // an auto-updating GuiItemComplex (see the GUI page)
-builder.asLayout();           // a LayoutIcon for the layout system
 builder.as(MyHolder.class);   // any class with a (ItemStack) constructor
 ```
 
@@ -139,7 +135,6 @@ are the primitives shops and reward systems use to recognise a configured item a
 
 ## See also
 
-- [GUI Framework](GUI-Framework) - `asGuiItem` / `asGuiItemComplex` and the layout system.
 - [Configuration](Configuration) - `ItemStack` is a registered config type, so you can store one directly.
 - [Version Compatibility](Version-Compatibility) - which item features exist on which Minecraft version.
 - [Integrations](Integrations) - BossShopPro item translation uses the data-part layer.

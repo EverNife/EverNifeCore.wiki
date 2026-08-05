@@ -54,7 +54,7 @@ For the Bukkit side, `:minecraft:build` produces nothing you can deploy. The def
 ```
 
 The shadow jar bundles a curated allowlist of dependencies and **relocates** them under
-`br.com.finalcraft.libs.*` (libby, kyori/adventure, NBT-API, triumph-gui) and
+`br.com.finalcraft.libs.*` (libby, kyori/adventure, NBT-API) and
 `br.com.finalcraft.everydatabase.libs.*` (the EveryDatabase runtime stack). Everything else is
 expected from the server or downloaded by libby at runtime. The Hytale equivalent is
 `:hytale:shadowJar` (classifier `Hytale`); because Hytale has no libby, its shadow jar embeds the

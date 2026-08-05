@@ -118,7 +118,7 @@ Registration is allowed at any time. A late registration invalidates the shared 
 lazily on the next `open` (copy-on-write): configs opened afterwards see the new type; a config already
 open keeps the codec it captured. The framework registers its built-ins this way - the position/vector
 family, `Cooldown`/`GenericCooldown` and `FancyText` in `ECBuiltinTypes`, and the Bukkit types
-(`ItemStack`, `Location`, GUI `LayoutIcon`) during the platform's `registerConfigTypes()` hook.
+(`ItemStack`, `Location`) during the platform's `registerConfigTypes()` hook.
 
 ### POJOs with lifecycle hooks
 

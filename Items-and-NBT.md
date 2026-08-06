@@ -1,9 +1,8 @@
 # Items and NBT
 
-EverNifeCore builds `ItemStack`s through a fluent builder that adds NBT support and color-code parsing.
-It also carries a small **item-data-part** system: a
-string-list representation of an item you can store in config and rebuild later, plus a composable
-item-comparison layer.
+EverNifeCore builds `ItemStack`s through a fluent **recipe** that adds NBT support and color-code
+parsing. The same description drives the **item-data-part** system: a string-list representation of an
+item you can store in config and rebuild later, plus the item-comparison layer built on it.
 
 ## Building items
 
@@ -15,8 +14,8 @@ import br.com.finalcraft.evernifecore.minecraft.itemstack.itembuilder.FCItemBuil
 
 FCItemBuilder builder = FCItemFactory.from(Material.DIAMOND_SWORD);
 FCItemFactory.from("minecraft:diamond_sword");   // Bukkit OR Minecraft identifier
-FCItemFactory.from(existingItemStack);           // clones the stack into a builder
-FCItemFactory.itemBuilder();                     // starts from STONE
+FCItemFactory.from(existingItemStack);           // clones the stack into a recipe
+FCItemFactory.from(itemDataLines);               // a block of "key:value" lines, read now
 ```
 
 The builder is fluent; `build()` produces the finished `ItemStack`:
@@ -39,20 +38,54 @@ Common builder methods:
 |---|---|
 | `displayName(String)` | Sets the name; color codes translated via `FCColorUtil`. |
 | `lore(String...)` / `lore(List<String>)` | Sets lore; color-translated, split on `\n`. |
-| `lore(Consumer<List<String>>)` / `lore(Function<...>)` | Edit the existing lore in place. |
+| `lore(Consumer<List<String>>)` / `lore(Function<...>)` | Edit the lore the recipe holds so far. |
 | `amount(int)` / `durability(int)` | Stack size / durability. |
-| `material(Material \| String \| ItemStack)` | Swap the material, copying meta across. |
+| `material(Material \| String \| ItemStack)` | Start over from another base; the recipe replays over it. |
 | `addEnchant(Enchantment[, level[, ignoreLevelRestriction]])` | Add an enchantment. |
 | `removeEnchantment(Enchantment)` | Remove an enchantment. |
-| `addItemFlags(ItemFlag...)` | Hide attributes/enchants/etc. |
+| `addItemFlags(ItemFlag...)` | Hide attributes/enchants/etc. Repeated calls pile up. |
 | `setGlow([boolean])` | Enchant-glow without visible enchants (uses a durability enchant on 1.7.10). |
-| `setUnbreakable([boolean])` | Unbreakable flag (falls back to raw NBT on legacy versions). |
-| `setCustomModelData(int)` | Custom model data (1.13+; no-op below). |
+| `setUnbreakable([boolean])` | Unbreakable flag (falls back to raw NBT below 1.11). |
+| `setCustomModelData(int)` | Custom model data (1.14+; refused by name below). |
 | `setColor(Color)` | Dye color for leather armor. |
 | `setPDC(Consumer<PersistentDataContainer>)` | Edit the persistent data container (1.14+). |
+| `editNbt(Consumer<ReadWriteNBT>)` | Write into the item's tag. |
+| `queryNbt(Function<ReadableNBT, T>)` | Read the item's tag. |
 
-The builder clones its source item, so the original stack is never mutated. It also validates the handle
-through NMS where available; `AIR` is rejected.
+### Nothing happens until `build()`
+
+A builder is a **recipe**: every call remembers an intention, and `build()` is the one moment an item
+exists. That is what lets a recipe be written and passed around on a JVM with no server behind it.
+What can be judged without a server still is - `FCItemFactory.from("dirtt")` throws right there, on
+the line that wrote it, and a block of lines is read at `from(...)` and not three calls later.
+
+`material(...)` **replaces the base and the recipe replays over it**, so everything asked for before
+it survives the change:
+
+```java
+FCItemFactory.from(Material.STONE)
+        .setGlow()
+        .addItemFlags(ItemFlag.HIDE_ENCHANTS)
+        .material(Material.DIAMOND)      // the flag and the glow are still there
+        .build();
+```
+
+### When the server cannot do everything
+
+`build()` always answers an `ItemStack`, applying whatever this runtime supports. When you need to
+know that something was left out, ask one step further:
+
+```java
+BuiltItem built = FCItemFactory.from(lines).materialize();
+built.getItemStack();      // what this runtime could build
+built.getRefused();        // each: the part key + why this runtime refused it
+built.getProblems();       // lines of the source block that could not be read
+built.isComplete();        // whether it is everything that was asked for
+built.requireComplete();   // the strict door: throws IncompleteItemException naming what is missing
+```
+
+A refusal is a **capability answer**, not a complaint about your file: `enchant:` on a 1.12.2 server
+answers with the version it needs and the way to write it anyway (the `nbt:` hatch).
 
 ### Converting to other shapes
 
@@ -63,28 +96,30 @@ builder.as(MyHolder.class);   // any class with a (ItemStack) constructor
 ```
 
 There are also `apply(Consumer<FCItemBuilder>)` and `applyIf(Supplier<Boolean>, Consumer<...>)` for
-conditional builder branches, and `applyMaterialIfExists(String)` which swaps the material only if the
-identifier resolves on this server version.
+conditional builder branches, and `applyMaterialIfExists(String)` which swaps the base only if the
+identifier resolves on this server.
 
 ## NBT
 
-NBT support is provided by the bundled **Item-NBT-API** (`de.tr7zw.changeme.nbtapi`). The builder holds an
-internal `NBTCompound` copy of the item (with the redundant `display` key removed, since name and lore
-live on the meta); it is merged onto the item at `build()`.
+NBT support is provided by the bundled **Item-NBT-API** (`de.tr7zw.changeme.nbtapi`). Tag writes are
+staged like every other edit and applied **after** the metadata, in a single round trip:
 
 ```java
 ItemStack tagged = FCItemFactory.from(Material.PAPER)
         .displayName("&eQuest Token")
-        .setNbt(nbt -> {
+        .editNbt(nbt -> {
             nbt.setString("quest_id", "find_the_key");
             nbt.setInteger("stage", 2);
         })
         .build();
 ```
 
-`setNbt(Consumer<NBTCompound>)` is the lambda form used above. `setNbt(NBTCompound)` replaces the whole
-compound (it clears the current one, then merges). `getNBTCompound()` returns the live compound if you
-need to read or edit it directly.
+`editNbt(Consumer<ReadWriteNBT>)` writes; every call joins the same batch. `queryNbt(Function<ReadableNBT, T>)`
+reads, and it is the one door that refuses out loud - a query has no reduced answer, so on a runtime
+with no working NBT it throws naming what is missing instead of answering an empty tag.
+
+`nbt:` means **custom data on every version**. From 1.20.5 on the server keeps that under
+`minecraft:custom_data` and offers a typed side as well, which has its own key: `components:`.
 
 > The NBT layer needs Item-NBT-API to resolve the server's NMS mappings. On startup the plugin runs an
 > NBT self-test and logs the outcome; if it fails (some non-standard forks), item/GUI NBT is disabled but
@@ -92,46 +127,80 @@ need to read or edit it directly.
 
 ## Item data parts
 
-`ItemDataPart` turns an `ItemStack` into a list of `"key:value"` strings, and back. This is what makes an
-item human-editable in a YAML file. Each part is a named piece of the item, applied in a fixed priority
-order (material first, then the rest).
+An item is described **once, in both directions**. `ItemDataPart<V>` is one concept - a name, a lore,
+a tag - with a value type of its own and four methods over it:
+
+| Method | Direction | Needs a server |
+|---|---|---|
+| `parse(String)` | text to value | no |
+| `format(V)` | value to text | no |
+| `apply(V, ItemStack)` | value to item | yes |
+| `extract(ItemStack)` | item to value | yes |
+
+The pure pair is a law - `parse(format(v))` answers `v` - and it is what stops reading and writing
+from drifting apart. `ItemEngine` derives the whole text layer from it, once:
 
 ```java
-import br.com.finalcraft.evernifecore.minecraft.itemdatapart.ItemDataPart;
+import br.com.finalcraft.evernifecore.minecraft.itemstack.engine.ItemEngine;
 
-// Item -> string list (round-trips through config).
-List<String> data = ItemDataPart.readItem(item);
-// e.g. [ "type:DIAMOND_SWORD", "amount:1", "name:&bExcalibur", "lore:&7...", "nbt:{...}" ]
+// Item -> string list (round-trips through config), plus what could not be answered.
+ItemDescription description = ItemEngine.get().read(item);
+description.getLines();      // [ "type:DIAMOND_SWORD", "amount:1", "name:&bExcalibur", ... ]
+description.getRefusals();   // parts this runtime cannot answer for
+description.getFailures();   // parts that broke - a defect to report, not a gap to live with
+description.isComplete();
 
 // String list -> item.
-ItemStack rebuilt = ItemDataPart.transformItem(data);
+ItemStack rebuilt = FCItemFactory.from(description.getLines()).build();
 ```
 
-The builder exposes the same round-trip: `FCItemBuilder.toDataPart()` equals `readItem(build())`, and
-`FCItemFactory.from(List<String>)` runs `transformItem`. The recognised part keys (each accepts a few
-aliases) are:
+`FCItemBuilder.toDataPart()` is the same reading of the item the recipe builds.
 
-| Part | Keys |
-|---|---|
-| Material | `type`, `id`, `material`, `identifier` |
-| Durability | `damage`, `durability`, `subid` |
-| Amount | `amount`, `number` |
-| Name | `name`, `text`, `title` |
-| Lore | `lore`, `description` |
-| Item flags | `flag`, `flags`, `itemflag`, `hideflag`, ... |
-| Custom model data | `CustomModelData` |
-| NBT | `nbt`, `rawnbt` |
-| Enchantment | `enchant` (registered only on 1.21+) |
+The canonical key is the **one spelling a read emits**; aliases are absorbed on parse and never
+written back:
 
-Parts whose data type is unsupported on the running server version are skipped rather than failing the
-whole item, and an unreadable line is logged and ignored.
+| Key | Aliases | Requirement |
+|---|---|---|
+| `type` | `id`, `material`, `identifier` | any |
+| `durability` | `damage`, `subid` | item metadata |
+| `amount` | `number` | any |
+| `CustomModelData` | - | 1.14+ |
+| `hideflags` | `itemflag`, `hideflag`, `flag`, `itemflags`, `flags` | 1.8+ |
+| `name` | `text`, `title` | item metadata |
+| `lore` | `description` | item metadata |
+| `nbt` | `rawnbt` | the NBT library |
+| `components` | - | 1.20.5+ |
+| `enchant` | - | 1.13+ and an enchantment registry |
+
+A few shapes are worth knowing:
+
+- **`amount:1` is always written.** The canonical file is a surface to edit, not a minimal dump: a
+  line that is already there costs one keystroke to change, an absent one costs the whole line.
+- **`lore:` is one line of the file per line of lore.** `\n` breaks a line; `#` is an ordinary
+  character. Many `lore:` lines pile into one block, and the block **replaces** the item's lore.
+- **`hideflags:` still joins several with `#`**, because no flag name contains one. `all` hides
+  everything.
+- **`enchant:` is `namespace:key:level`** - the level is what follows the *last* `:`.
+- **`nbt:` and `components:` are SNBT leaves**, braces included.
+- **`!` is a reserved first character of a key** and registering one is refused.
+
+Whether a part works here is negotiated **once per runtime** and kept, refusals included, so a line
+naming a part this server cannot support gets an answer that names the limit.
 
 ## Comparing items
 
 `ComparableItem` is a lightweight value-matcher: two items match when their material (and, for
-`ComparableItemComplex`, their NBT) agree. `ItemDataPart.isSimilar(base, other, exceptions, compareAmount)`
-compares two stacks part-by-part, letting you exclude specific parts (for example, ignore `AMOUNT`). These
-are the primitives shops and reward systems use to recognise a configured item at runtime.
+`ComparableItemComplex`, their NBT) agree. `ItemEngine.get().isSimilar(base, other, exceptKeys, compareAmount, considerNbt)`
+compares two stacks part-by-part - each part answering with the very value it reads and writes - and
+lets you exclude specific keys. These are the primitives shops and reward systems use to recognise a
+configured item at runtime.
+
+## Testing item code
+
+`ItemEngine.install(ItemRuntime)` puts the engine on a runtime you name, and `ItemEngine.uninstall()`
+hands the JVM back. That is how a test stands on a 1.12.2 server it is not running, or on a JVM with
+no server at all, without a single reflection hack in the item path. See `ItemRecipeScenariosTest` and
+`ItemDataPartRoundTripTest` for what that buys.
 
 ## See also
 

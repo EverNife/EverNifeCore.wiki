@@ -1,23 +1,32 @@
 # Version Compatibility
 
-EverNifeCore runs across a very wide Minecraft range - roughly **1.7.10 through 1.21** - on Bukkit,
-Spigot, Paper and their Forge hybrids (for example Crucible on 1.7.10). It does this without compiling
-against any CraftBukkit jar: version-specific behavior is either gated behind a runtime version check or
-resolved through reflection at runtime.
+EverNifeCore runs across a very wide Minecraft range - **1.7.10 through the year-based releases
+(26.x)** - on Bukkit, Spigot, Paper and their Forge hybrids (for example Crucible on 1.7.10). It does
+this without compiling against any CraftBukkit jar: version-specific behavior is gated behind a
+runtime version check, or, when the type itself changed shape, moved into an artifact compiled
+against that era.
 
 ## Detecting the running version
 
 Two enums describe the server's Minecraft version.
 
-**`MCDetailedVersion`** is the fine-grained one - every NMS revision from `v1_7_R1` to `v1_21_R1`. It
-detects the current version once at class-load from the server's package name and caches it:
+**`MCDetailedVersion`** is the fine-grained one - every version this core can tell apart, from
+`v1_7_R1` to `v26_2`. It resolves the running version on first use (never at class load, so nothing
+forces a server to exist merely because the enum was touched) and caches it:
 
 ```java
 import br.com.finalcraft.evernifecore.minecraft.version.MCDetailedVersion;
 
 MCDetailedVersion current = MCDetailedVersion.getCurrent();  // e.g. v1_16_R3
-current.getShortVersion();  // "v1_16"
+current.getReleaseFamily();   // "1.16"
+current.getLowestRelease();   // "1.16.4" - the first release this constant covers
 ```
+
+Constants carry two naming schemes, because a server reports two different things. Up to 1.20.4 the
+server package named the CraftBukkit revision, so those constants are named after it (`v1_16_R3`).
+From 1.20.5 the package is a plain `org.bukkit.craftbukkit`, and once Minecraft moved to year-based
+releases the constants are named after the release itself (`v26_1`, `v26_2`) - a revision in the name
+would claim something no such server reports.
 
 **`MCVersion`** is the coarse one - the "family" buckets used for the common comparisons
 (`v1_7_10`, `v1_12`, `v1_13`, `v1_16`, `v1_19`, `v1_20`, `v1_21`). Its static helpers compare the running
@@ -40,13 +49,33 @@ precisely as you need. `MCVersion.getCurrent()` returns the current `MCDetailedV
 
 ### How detection works (and its fallback)
 
-`MCDetailedVersion` reads the last segment of the server implementation's package name (the classic
-`org.bukkit.craftbukkit.v1_16_R3` versioned package) and matches it to an enum constant. **If no constant
-matches, it assumes the newest known version** and logs a notice. This matters on modern Paper (1.20.5+)
-and current Spigot, which dropped the versioned package segment: on those servers the exact `R` revision
-can no longer be read from the package, so detection reports the newest known revision. Family-level
-checks (`MCVersion.isHigherEquals(MCVersion.v1_20)`) stay reliable; do not rely on the precise
-`R` revision on an unversioned-package server.
+Detection asks two questions, in order.
+
+1. **The package.** The last segment of the server implementation's package name (the classic
+   `org.bukkit.craftbukkit.v1_16_R3`) is matched against the constant names. It is the sharper
+   answer - it names the revision outright - but it only exists while the server relocates
+   CraftBukkit per version.
+2. **The reported release.** From 1.20.5 the package is plain, so `Bukkit.getBukkitVersion()` is the
+   only evidence left. The release carries the patch, and the patch is exactly what tells two
+   constants of the same family apart: `1.21.8` answers `v1_21_R5`, `26.1.2` answers `v26_1_2`. A
+   patch published after the table was written still lands on its family's newest, so a `1.21.99`
+   server answers `v1_21_R7`.
+
+**If neither answers, it assumes the newest known version** and logs a notice - which is what a
+release from a family this core has never heard of gets.
+
+Because the release path carries the patch, the precise constant stays reliable on an
+unversioned-package server; it is only an entirely unknown family that falls back.
+
+### Ordering, across the change of scheme
+
+Comparisons run on the release each constant declares, compared one digit group at a time - never on
+a number folded out of the constant's name. That is what keeps `v26_1.isHigher(v1_21_R7)` true:
+26 is simply greater than 1, while any number built by gluing `26` and `1` together happens to sit
+above one built from `1` and `21` only by luck.
+
+`MCVersion`'s helpers answer per release **family**, so every `1.16.x` server is `v1_16` and every
+`26.2.x` server is one version.
 
 ## Writing version-aware code
 
@@ -63,6 +92,48 @@ Some features are registered conditionally at startup for the same reason - for 
 [item data part](Items-and-NBT) is only registered on 1.21+, and enchant-glow uses a durability
 enchantment on 1.7.10 where the modern approach is unavailable.
 
+### When a version check is not enough: the class/interface flip
+
+A version check only decides whether a line *runs*. It cannot help when a Bukkit type changed between
+being a class and being an interface, because the call opcode (`invokevirtual` vs `invokeinterface`)
+is chosen when the code is compiled and frozen in the `.class` file. The member is present on both
+sides, so nothing at the source level sees the difference - the JVM throws
+`IncompatibleClassChangeError` at the call.
+
+Two types have done this, and not on the same release:
+
+| type | class up to | interface from |
+|---|---|---|
+| `org.bukkit.inventory.InventoryView` | 1.20.6 | 1.21 |
+| `org.bukkit.block.Biome` | 1.21.1 | somewhere in 1.21.2 - 1.21.11 |
+
+There are only two cures, in this order:
+
+1. **Reach the value without naming the flipped type.** Usually possible and always better, because
+   the reference simply stops existing. `InventoryEvent.getInventory()` returns exactly
+   `getView().getTopInventory()` and is declared by the event class, which never changed shape; the
+   bottom half of a crafting view is the crafter's own inventory, so `getWhoClicked().getInventory()`
+   answers it. All three of this core's `InventoryView` uses went away that way.
+2. **One artifact per shape.** When the type has to be named - `Biome.values()` has no substitute -
+   the code moves into a `minecraft/modules/*` artifact compiled against that era, and a dispatcher
+   loads the matching one by `Class.forName`. `BiomeAccess` does this, and it asks
+   `Biome.class.isInterface()` rather than comparing versions, because the flip points differ per
+   type and a version number would pick the wrong artifact on 1.21.0.
+
+Reflection is deliberately **not** on that list: it silences the compiler, and a compile error is the
+only thing that reports a shape change before a user's server does.
+
+### `checkLinkage` - the build refuses what a supported server cannot link
+
+`./gradlew checkLinkage` (wired into `check`, so `build` runs it) reads the constant pool of every
+compiled class and, for each `org/bukkit` reference, asks the API jar of each supported era whether
+the member exists **and** whether the reference's tag matches the shape that era declares. Pinning
+`spigot-api` never provided this: a pin refuses nothing, it only fails to offer.
+
+A reference that a supported server genuinely cannot resolve but that a guard keeps it from reaching
+is declared in `tools/linkage-allowlist.txt`, one line per reference, each naming the guard. A
+reference with **no** guard is a defect, not an allowlist entry.
+
 ## CraftBukkit access by reflection
 
 Nothing in EverNifeCore compiles against `net.minecraft.*` or `org.bukkit.craftbukkit.*`. Where the core
@@ -71,6 +142,12 @@ the class name as a string and looks it up at runtime - the class resolves again
 compile-time jar is needed. This is why the build needs no CraftBukkit dependency at all - see
 [Building from Source](Building-from-Source).
 
+The package layout is version knowledge, so it lives with the version:
+`MCDetailedVersion.getCraftBukkitClassNames("entity.CraftPlayer")` hands back the candidates for the
+running era, most likely first, and the caller takes the first that loads. Up to 1.20.4 that is the
+relocated name and then the plain one; from 1.20.5 there is only the plain one, and no relocated name
+is invented for a version that never had one.
+
 ## The compatibility modules
 
 Under `minecraft/modules/` sit three version-specific modules: `v1_7_10`, `v1_12_2` and `v1_16_5`. Despite
@@ -78,6 +155,12 @@ their names, **these are WorldGuard / WorldEdit compatibility layers, not NMS co
 region and cuboid APIs of those plugins, whose shapes changed across WorldGuard 6 / 7 and WorldEdit 6 / 7.
 The core selects the right wrapper for the running server so the [protection](Integrations) and world-edit
 integrations present one stable interface regardless of the installed WorldGuard/WorldEdit generation.
+
+A fourth, `modern`, exists for a different reason: it is the only module compiled against a post-flip
+API, and it holds the 1.21+ shape of the types described above. Its counterpart, the pre-flip shape,
+lives in `VersionedPlugins`. That is why those two do not share the project-wide `spigot-api` pin -
+each names its own (`libs.spigot.api.legacy` / `libs.spigot.api.modern`), set to the *floor* of the era
+it serves so nothing newer than the oldest server in that era can reach it.
 
 Because they touch neither `net.minecraft.*` nor `org.bukkit.craftbukkit.*`, these modules are pure
 plugin-API compatibility shims. They compile to Java 8 bytecode for the 1.7.10 floor - see
@@ -88,8 +171,11 @@ plugin-API compatibility shims. They compile to Java 8 bytecode for the 1.7.10 f
 - **1.7.10** is the oldest supported floor (validated on Crucible + Java 21). Item/GUI NBT depends on the
   bundled Item-NBT-API resolving the server's mappings; on some non-standard forks the NBT self-test may
   report a failure at boot, in which case only item/GUI NBT is affected - see [Items and NBT](Items-and-NBT).
-- **1.8 - 1.20** run on Spigot/Paper with versioned packages, so precise revision detection works.
-- **1.20.5, 1.20.6, 1.21** dropped the versioned package; family-level checks are the reliable ones there.
+- **1.8 - 1.20.4** run on Spigot/Paper with versioned packages, so the package alone names the revision.
+- **1.20.5 onwards** dropped the versioned package; the reported release is what detection reads there.
+- **26.x** is the year-based scheme (year, drop, hotfix): `26.1`, `26.1.1`, `26.1.2`, `26.2`. The
+  drop sits where the minor used to, so a hotfix of a known drop resolves like a patch of a known
+  family, and an unheard-of drop is as unknown as an unheard-of `1.x` family.
 
 ## See also
 

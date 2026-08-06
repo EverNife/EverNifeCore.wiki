@@ -15,7 +15,8 @@ EverNifeCore/
 │       ├── VersionedPlugins/     # WorldGuard/WorldEdit adapter layer (needs spigot-api)
 │       ├── v1_7_10/              # WorldGuard/WorldEdit compat for the 1.7.10 API
 │       ├── v1_12_2/              # WorldGuard/WorldEdit compat for the 1.12.2 API
-│       └── v1_16_5/              # WorldGuard/WorldEdit compat for the 1.16.5 API
+│       ├── v1_16_5/              # WorldGuard/WorldEdit compat for the 1.16.5 API
+│       └── modern/               # the 1.21+ shape of the Bukkit types that flipped
 ├── hytale/                       # Hytale platform port
 └── libby/                        # runtime dependency loader (a Libby fork)
 ```
@@ -71,15 +72,21 @@ two plugins changed their API significantly across Minecraft versions, and EverN
 version-agnostic protection/region API on top.
 
 - **`VersionedPlugins`** - the version-agnostic adapter interfaces (`WGPlatform`, `WEPlatform`,
-  `FCWorldGuardRegion`, the WorldEdit clipboard/region wrappers) plus `UnsafeUtil`. It compiles against
-  `spigot-api`.
+  `FCWorldGuardRegion`, the WorldEdit clipboard/region wrappers) plus `UnsafeUtil`. It also holds
+  `BiomeAccess` and its dispatcher, and the pre-1.21 half of it, so it compiles against
+  `libs.spigot.api.legacy`.
 - **`v1_7_10` / `v1_12_2` / `v1_16_5`** - per-version implementations of those wrappers (packages
   `compat.v1_7_R4.*`, `compat.v1_12_R2.*`, `compat.v1_16_R3.*`). They touch neither `net.minecraft.*`
   nor `org.bukkit.craftbukkit.*`; **no CraftBukkit jar is needed to build.**
+- **`modern`** - the one module compiled against a 1.21+ API (`libs.spigot.api.modern`). It carries the
+  post-flip shape of Bukkit types that stopped being classes, which cannot share an artifact with the
+  pre-flip shape; see [Version Compatibility](Version-Compatibility).
 
-These four modules are compiled with plain Java 8 settings (no Jabel), set `version = dont-matter`, and
-are **never published** - the runtime picks the right one for the running server. The reasoning is on
-[Version Compatibility](Version-Compatibility) and [Java Versions & Toolchains](Java-Versions-and-Toolchains).
+All five set `version = dont-matter` and are **never published** - the runtime picks the right one for
+the running server. The four older ones are compiled with plain Java 8 settings (no Jabel); `modern`
+needs no JDK internal, so it keeps `options.release = 8` and the API floor that comes with it. The
+reasoning is on [Version Compatibility](Version-Compatibility) and
+[Java Versions & Toolchains](Java-Versions-and-Toolchains).
 
 ### `hytale`
 

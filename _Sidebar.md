@@ -13,6 +13,7 @@
 - [Flags](Flags)
 - [Localization](Localization)
 - [FancyText](FancyText)
+- [PageViewer](PageViewer)
 - [Placeholders](Placeholders)
 
 **Player Data & Storage**
@@ -38,4 +39,5 @@
 - [Java Versions & Toolchains](Java-Versions-and-Toolchains)
 - [Hytale Platform](Hytale-Platform)
 - [Building from Source](Building-from-Source)
+- [Testing Toolkit](Testing-Toolkit)
 - [Gotchas & Pitfalls](Gotchas-and-Pitfalls)

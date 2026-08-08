@@ -35,11 +35,12 @@ This wiki is the **developer guide**.
 | Read/write commented YAML config                              | [Configuration](Configuration)                                     |
 | Schedule sync/async tasks (virtual threads)                   | [Scheduler & Threading](Scheduler-and-Threading)                   |
 | Build item stacks with NBT                                    | [Items & NBT](Items-and-NBT)                                       |
-| Open inventory GUIs *(being rebuilt - page empty)*            | [GUI Framework](GUI-Framework)                                     |
+| Open inventory GUIs, and regions a player may edit            | [GUI Framework](GUI-Framework)                                     |
 | Hook Vault, PAPI, WorldEdit, protection plugins               | [Integrations](Integrations)                                       |
 | Charge, pay and read balances on any economy plugin           | [Economy](Economy)                                                 |
 | Target many Minecraft versions from one JAR                   | [Version Compatibility](Version-Compatibility)                     |
 | Import a server's pre-3.0 YAML data                           | [Legacy Data Migration](Legacy-Data-Migration)                     |
+| Test a plugin against the core's own apparatus                | [Testing Toolkit](Testing-Toolkit)                                 |
 
 ## Multi-platform
 

@@ -197,6 +197,70 @@ registration order.
 
 ---
 
+## A page button runs a command, and which one is your choice to get right
+
+Turning a [PageViewer](PageViewer) page runs something. The three strategies pay very different
+prices, and the wrong one is not refused - it just misbehaves later:
+
+- **`PageNavigation.command("/baltop %page%")` re-runs the caller's own command line, side effects
+  and all.** A command that charges the player, consumes a cooldown or writes an audit entry must not
+  use it: page 2 charges them again.
+- **`.id("plugin:name")` promises the page means the same thing tomorrow.** It resolves straight out
+  of the registry with no arguments, so naming a page whose content depends on a command argument
+  makes every link point at whatever that page was last built from. Such a page stays anonymous.
+- **A session handle does not survive a relog**, by construction: nothing exists that could rebuild
+  the page. The reader gets "this page is no longer open, run the command again" rather than silence
+  - but if that matters for your command, name the page instead.
+
+A page with no ceiling declared does not compile: `maxEntries(...)` or `unlimitedEntries()` is a step
+of the builder, because any default the core picked would silently truncate somebody's list.
+
+---
+
+## A GUI close that fails loses the item to the console, not to the player
+
+Closing a screen reads its editable regions back into their stores and gives back whatever is on the
+cursor. That whole step runs inside a `catch (Throwable)` in `GuiView.release(...)`: a failure there is
+logged `severe` with its stack trace, and then the close **continues** - `onClose` still runs, the
+teardown still happens, the player still gets a clean-looking window close.
+
+Which means the failure mode is asymmetric, and both halves are bad in a different way:
+
+- **On a real server**, the item is simply gone. The player saw the window shut normally and has no
+  signal at all; the only trace is a console line nobody was watching.
+- **In a test**, it does not throw either. It surfaces as an item count that is one short, in an
+  assertion somewhere downstream - and a test that only asserts "the screen closed" passes.
+
+The reason the `catch` is there is real: a store that throws on the way out must not strand the view,
+leaking a `Player` reference and its scheduled tasks. But it makes the console the only witness. If
+you own an `ItemStore` whose write can fail - a remote backend, a validating setter - **do not let it
+throw on the close path**; degrade and report inside your own handler, where you still know which item
+it was.
+
+---
+
+## A `StoredInventory` decoded off the main thread comes back empty unless you use `restoring(...)`
+
+`StoredInventory` refuses an item write from anywhere but the main thread. Storage answers on a worker
+thread. Those two facts collide in exactly one place: a **decoder**.
+
+A hand-written codec that fills the inventory through `setItemSilently` is refused by the thread rule.
+On the file route that surfaces as a `BindException`; on the storage route the binder records the
+issue, keeps the field at its default - **an empty inventory** - and lets the load continue. The next
+save then writes that emptiness over the real data, permanently.
+
+`StoredInventory.restoring(int)` is the door for this: it fills one that is nobody's yet, and
+`build()` shuts the door the moment it becomes somebody's. The codec EverNifeCore registers already
+goes through it, so a `StoredInventory` field on a plain Jackson POJO is safe as-is. Write it only
+when you decode one yourself.
+
+It is worth knowing why this hid for so long: with no live server there is nobody to put the
+main-thread question to, so the guard is skipped and decoding works. The failure depends on **when**
+the load happens, not on the code path - which is also why the test doubles never reached it. See
+[Testing Toolkit](Testing-Toolkit).
+
+---
+
 ## Hover does not exist on Hytale
 
 The Hytale server API has no hover, so a message rendered there drops its tooltip. A hover kind that
@@ -320,6 +384,35 @@ genuinely free - the sender, the label, the path, the help line.
 
 ---
 
+## For contributors: `mavenLocal` + a version that never moves compiles green against an API that is gone
+
+The project version is **3.0.1 and stays 3.0.1** - it is not bumped for an API break, a rename or a
+removed class. Sibling projects (a plugin, the template, another FinalCraft library) resolve
+EverNifeCore from `mavenLocal` at that one coordinate. Put those two together and you get a build that
+is green and wrong:
+
+- You change or delete something in EverNifeCore and **do not** run `publishToMavenLocal`. The sibling
+  keeps compiling against the jar from last week: an API you already removed still resolves, and code
+  written against the API you just added does not.
+- Gradle has nothing to notice. The coordinate did not change, so there is no "newer version
+  available", no cache miss, no warning.
+
+The failure surfaces later as `NoSuchMethodError` or `NoClassDefFoundError` at runtime, on a server,
+against a jar that compiled cleanly.
+
+```bash
+# In EverNifeCore, after any change a sibling compiles against:
+./gradlew publishToMavenLocal
+
+# And when a sibling build disagrees with the source you are reading, check the jar's age first:
+ls -la ~/.m2/repository/br/com/finalcraft/evernifecore-minecraft/3.0.1/
+```
+
+If the mtime is older than the change you are looking for, the compiler is telling you the truth about
+a jar that is not the code. Republish before debugging anything else.
+
+---
+
 ## For contributors: the Java 8 API floor bites in the dual-target modules
 
 `common`, `minecraft`, `api-contracts`, and `libby` compile to **Java 8 bytecode with a Java 8 API
@@ -344,3 +437,5 @@ compiles cleanly there and then fails at runtime on a 1.7.10 server - only code 
   and the `ResolutionPhase` that decides when a contextual parameter runs.
 - [[Architecture Overview|Architecture-Overview]] - startup order and the two abstraction seams.
 - [[Java Versions and Toolchains|Java-Versions-and-Toolchains]] - the bytecode/API-floor rules.
+- [[GUI Framework|GUI-Framework]] - editable regions, `StoredInventory` and its thread contract.
+- [[Testing Toolkit|Testing-Toolkit]] - the published test engine, and why a lenient double hides bugs.

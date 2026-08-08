@@ -82,6 +82,54 @@ from the main thread (it would deadlock waiting on a tick that cannot advance).
 > against `FCScheduler` keeps scheduling code portable across both platforms - see
 > [Platform Abstraction](Platform-Abstraction).
 
+## Moving an item: what the framework refuses off the main thread
+
+`StoredInventory` (see [GUI Framework](GUI-Framework)) is the one type in the core that **enforces**
+the main thread rather than trusting you: an inventory written from two threads is a duplicated item,
+and a duplicated item found weeks later is unattributable.
+
+**Three doors are guarded**, and each throws from anywhere else, naming the thread that tried:
+
+```java
+setItem(UpdateCause, int, ItemStack)
+setItemSilently(int, ItemStack)
+setCapacity(int)
+```
+
+**Three are not**, and that is deliberate:
+
+```java
+setMaxStackSize(int slot, int max)
+onPreUpdate(Consumer<StoredInventoryItemPreUpdateEvent>)
+onPostUpdate(Consumer<StoredInventoryItemPostUpdateEvent>)
+```
+
+**Describing an inventory is not moving anything.** None of those three can put an item anywhere, and
+a plugin that lays its inventories out while loading is not on the main thread when it does it. Do not
+read "changes are main-thread only" as covering all six - it covers the three that move an item.
+
+**Reading is allowed from any thread** and answers a snapshot: a slot is written and copied under the
+same lock, so a reader gets the whole stack before a change or the whole stack after it, never a stack
+being edited. What a reader cannot have is a promise that the snapshot is still true by the time it is
+used - nothing off the main thread can have that, and holding a lock across a decision would only move
+the race somewhere harder to see.
+
+Nothing is refused before the server is up, because the question is put to the server and there is
+none yet to answer it.
+
+```java
+// Storage answers on a worker thread. Reading the store there is fine; writing is not.
+VirtualChestStorage.of(player.getUniqueId()).thenAccept(chest ->
+        McFCScheduler.INSTANCE.runSync(() ->
+                chest.contents.setItem(UpdateCause.PLUGIN, slot, reward)));
+```
+
+> **Rebuilding one from storage is the exception, and it has its own door.** A decoder runs on a worker
+> thread and would be refused, handing back an empty inventory that the next save then writes over the
+> real data. `StoredInventory.restoring(int)` fills one that is nobody's yet, and `build()` closes
+> that door the moment it becomes somebody's. The registered codec already goes through it; you only
+> write it when you decode a `StoredInventory` yourself.
+
 ## Async configuration saves
 
 There is no dedicated periodic save thread on this branch. Configuration files persist through
@@ -96,9 +144,11 @@ model. Player data is flushed on its own schedule by the storage layer - see
 - Recurring background work: `FCScheduler.getScheduler().scheduleAtFixedRate(...)`.
 - Anything touching the Bukkit world/entities/inventories: `McFCScheduler.runSync` /
   `scheduleSyncInTicks`, or a `SynchronizedAction` when you need the return value.
+- Moving an item in a `StoredInventory`: the main thread, and it says so if you do not.
 
 ## See also
 
 - [Configuration](Configuration) - `save()` / `saveAsync()`.
 - [Platform Abstraction](Platform-Abstraction) - how `FCScheduler` reaches the per-platform schedulers.
 - [Architecture Overview](Architecture-Overview) - the startup sequence and provider registration.
+- [GUI Framework](GUI-Framework) - `StoredInventory`, its stored form and its editable region.

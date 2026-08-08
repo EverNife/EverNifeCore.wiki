@@ -237,12 +237,15 @@ public class ProfileLayout extends LayoutBase {
     @IconData(slot = {13})
     public Icon LEVEL = FCItemFactory.from(Material.DIAMOND)
             .displayName("§bLevel: §a%profile_level%")
-            .lore("§7Coins: §6%profile_coins%", "", "§eClick to earn +10 coins")
+            .lore("§7Coins: §6%profile_coins%",
+                    "",
+                    "§eClick to earn +10 coins")
             .asIcon();
 
     @IconData(slot = {22})
     public Icon CLOSE = DefaultIcons.back();
 
+    // ---- BackGround ----
     @IconData(slot = {0, 1, 2, 3, 4, 5, 6, 7, 8,
             9, 10, 11, 12, 14, 15, 16, 17,
             18, 19, 20, 21, 23, 24, 25, 26}, background = true)
@@ -398,7 +401,7 @@ public class ProfileGui extends LayoutGui<PlayerData, ProfileLayout> {
 
         icon(l -> l.LEVEL).onClick(ctx -> {
             profile.addCoins(10);
-            ctx.refresh();
+            ctx.refresh(); //the lore is read again from the replacer, so the new balance is on screen
         });
     }
 }

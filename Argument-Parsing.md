@@ -202,7 +202,7 @@ These types resolve out of the box - just declare the parameter type (positional
 | `NumberWrapper` | EverNifeCore's arbitrary-precision number. |
 | `FCTimeFrame` | A duration like `10m`, `2h`, `3d`. |
 | `Argumento` | The raw single token, unparsed. |
-| `PageVisualization` | A page number for a [[FancyText]] `PageViewer`. |
+| `PageVisualization` | A page, a range (`2-4`) or `all`, for a [PageViewer](PageViewer). |
 
 On the **Minecraft platform** these are registered additionally (lazily, see below): `Player` and
 `World`, plus `OreDictEntry` (on modded servers) and `FCWorldGuardRegion` (when WorldGuard is present).

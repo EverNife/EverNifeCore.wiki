@@ -43,7 +43,7 @@ String zoneId = config.getOrSetValueIfAbsent(
         "You can use GMT zones, for example 'GMT-3' or 'GMT+8'."
 );
 
-int refresh = config.getOrSetValueIfAbsent("Settings.PageViewers.REFRESH_TIME", 5);
+int helpPageSize = config.getOrSetValueIfAbsent("Settings.Commands.HELP_PAGE_SIZE", 8);
 boolean warn = config.getOrSetValueIfAbsent("Settings.Warn.enabled", true);
 ```
 

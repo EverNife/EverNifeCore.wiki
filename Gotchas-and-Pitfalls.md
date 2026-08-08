@@ -231,11 +231,11 @@ Which means the failure mode is asymmetric, and both halves are bad in a differe
 - **In a test**, it does not throw either. It surfaces as an item count that is one short, in an
   assertion somewhere downstream - and a test that only asserts "the screen closed" passes.
 
-The reason the `catch` is there is real: a store that throws on the way out must not strand the view,
-leaking a `Player` reference and its scheduled tasks. But it makes the console the only witness. If
-you own an `ItemStore` whose write can fail - a remote backend, a validating setter - **do not let it
-throw on the close path**; degrade and report inside your own handler, where you still know which item
-it was.
+The reason the `catch` is there is real: everything after it is teardown - `onClose`, the stores being
+released, the `Player` reference being dropped - and a store that threw on the way out must not stop
+that from running. But it makes the console the only witness. If you own an `ItemStore` whose write
+can fail - a remote backend, a validating setter - **do not let it throw on the close path**; degrade
+and report inside your own handler, where you still know which item it was.
 
 ---
 

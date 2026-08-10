@@ -103,11 +103,11 @@ open from leaking a task and a `Player` reference.
 
 | Method | What it does |
 |---|---|
-| `title(String)` / `title(Supplier<String>)` | the window title; the supplier form is read again on every render |
+| `title(String)` / `title(Supplier<String>)` | the window title; the supplier form is read again on every render. On a screen built from a layout, a title set here outranks the file's for every viewer - left alone, the title follows each viewer's own language |
 | `debounce(long millis)` | how long after an accepted click the next one is ignored. Default `Gui.DEFAULT_DEBOUNCE_MILLIS` (200); `0` switches it off |
 | `onClose(Consumer<CloseContext<L>>)` | runs when the screen goes away for **any** reason - closed, disconnected, world change, framework shutdown |
 | `addReplacer(...)` | placeholders the whole screen answers for, title included; replacers compose instead of replacing |
-| `addRegion(Region)` | a named area with its own layer and click policy |
+| `addRegion(Region)` | a named area with its own click policy |
 
 > **A title change costs a reopen.** The vanilla protocol has no way to rename an open window, so the
 > container is replaced and the player sees one frame of flicker. The view itself survives - component
@@ -122,7 +122,7 @@ A **component** is a group of slots that render together and re-render alone. Th
 per viewer**, when their view is built.
 
 ```java
-gui.component(c -> {
+gui.addComponent(c -> {
     MutableState<Integer> page = c.remember(0);          // this viewer's own page
     c.render(w -> w.icon(22, pageIcon(page.get())));
 });
@@ -149,7 +149,7 @@ menu and opening it again reads the same value back, and the section's own sette
 `markDirty()` already happens.
 
 > **There is no "global remember", by design.** A `Gui` is a description that opens for everybody; a
-> state created inside `component(...)` is created once per viewer. If one existed and were the
+> state created inside `addComponent(...)` is created once per viewer. If one existed and were the
 > default, one player turning a page would move everyone else's screen - a bug that is invisible in a
 > test with a single player. State meant to be shared is named, and naming it is `State.of(...)`.
 

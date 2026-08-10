@@ -52,8 +52,11 @@ core calls into. Its surface, grouped:
 - **Placeholders** - `isPAPIPresent`, `parse(FPlayer, String)`, `createPlaceholderIntegration(...)`.
 - **Cosmetic output** - `sendActionBarMessage`, `serverSupportsActionBar`.
 - **Adapters** - `getVecAdapter()`, `getChatAdapter()`, `createLogAdapterFor(...)`.
-- **Scheduling bridges** - `runOnFirstTick(Runnable)` (runs after every plugin has enabled) and
-  `runOnMainThread(Runnable)` (the bridge async storage callbacks use to touch game state safely).
+- **Scheduling bridges** - `runOnMainThread(Runnable/Supplier)` (inline when the caller already is
+  the main thread, deferred otherwise - the bridge async storage callbacks use to touch game state
+  safely) and `runOnMainThreadNextTick(Runnable/Supplier)` (always deferred, even when called from
+  the main thread - what `IECPluginBootstrap.runOnFirstTick()` and the first-boot legacy import
+  rely on).
 - **Lazy bootstrap hooks** - `registerConfigTypes()` and `registerArgParsers()` (see below).
 
 ### The two lazy hooks

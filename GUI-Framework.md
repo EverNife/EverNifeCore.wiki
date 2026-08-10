@@ -288,6 +288,7 @@ the admin writes there wins.
 ```yaml
 Settings:
   title: '§9Profile of §f%playerdata_name%'
+  type: CHEST
   rows: 3
   integrateToPAPI: false
 Layout:
@@ -311,20 +312,27 @@ read, so it names each key and lists every `%placeholder%` the screen's own text
 | `Slot` | `"[10,11]"`, a yaml list, or a bare number. An empty list switches the icon off |
 | `Permission` | who sees it; absent means everyone |
 | `DisplayItem` | the item, one entry per line: `type:`, `name:`, `lore:`, `nbt:`, `durability:`, ... |
-| `States` | alternative looks, picked by the plugin at runtime |
+| `States` | alternative looks, picked by the plugin at runtime. Each one takes a `DisplayItem` and a `Locale` of its own |
 | `Locale` | name and lore per language; overrides the `name:`/`lore:` of `DisplayItem` |
 
 Seeding is **key by key**, never section by section, so a plugin version that adds one icon adds one
 key to a file that already exists. An icon the plugin no longer declares is **moved to
-`_Quarentena`**, dated and commented, so the admin's customisation can be copied onto whatever
+`_Quarantine`**, dated and commented, so the admin's customisation can be copied onto whatever
 replaced it. Nothing is deleted.
+
+Both `Settings.type` and `Settings.rows` are always written: an admin turning a chest into a hopper
+needs the key to be there to change. `rows` means something only to a `CHEST`; every other type has a
+size of its own and ignores it. A row count outside 1..6 costs one warning naming `Settings.rows` and
+the screen opens with what the plugin declared - no icon is blamed for a setting none of them wrote.
 
 ### Two levels of localisation
 
 1. **A `Locale:` block per icon, inside the base file.** Seeded automatically from the Java
    `@FCLocale`. It carries **text only** - `name:` and `lore:`, plus `Settings.Locale.<lang>.title`.
    The material, NBT, durability and model data live in `DisplayItem`, which is single: **a stone
-   cannot become a sword here**, and the slot does not move.
+   cannot become a sword here**, and the slot does not move. A named state has a `Locale:` of its
+   own under `States.<name>.Locale.<lang>`, and while that state is on screen its words are the ones
+   that answer - the icon's own text never paints over another appearance.
 2. **An overlay at `guis/locale/<lang>/X.yml`.** The framework **never creates the folder, never
    creates the file and never writes anything into it**, however many languages the plugin declares.
    It is opt-in for the admin, forever. It is a partial override of **any** key - `Slot`,
@@ -332,8 +340,14 @@ replaced it. Nothing is deleted.
    a whole screen can differ per language.
 
 Precedence: **overlay > the icon's `Locale:` block > `DisplayItem`/default**, and within each level
-the yml (admin) beats the `@FCLocale` (Java). The overlay has **no quarantine**: an unknown key there
-only warns, and is never moved. The file belongs to the admin.
+the yml (admin) beats the `@FCLocale` (Java). The overlay answers **key by key**, sections included:
+naming one icon of `Background:` does not take the others away from that language. The overlay has
+**no quarantine**: an unknown key there only warns, and is never moved. The file belongs to the admin.
+
+A screen resolves the exemplar for the **viewer's own language** when it opens, so an overlay reaches
+a player without a line of Java. An icon a binder (`icon(l -> l.X)`) or a list took over keeps the
+copy the plugin bound to it: that copy is the plugin's to edit, and the overlay's answer would throw
+those edits away.
 
 ### Two icons on one slot
 
@@ -582,11 +596,12 @@ gui.storage(l -> l.AREA).backedBy(backpack).policy(ClickPolicy.EDIT_ALL);
 
 | Method | Notes |
 |---|---|
-| `getSize()` / `getCapacity()` | the same number; `getCapacity` is the name the `ItemStore` seam uses |
+| `getCapacity()` | how many slots there are - the name the `ItemStore` seam uses |
+| `snapshotForWrite()` | the whole inventory read under one lock: what the stored form is written from |
 | `getItem(int)` / `getContents()` / `getOccupiedSlots()` / `isEmpty()` | reads, answered as **copies** |
 | `setItem(UpdateCause, int, ItemStack)` | asks `onPreUpdate`, writes when it agrees, then tells `onPostUpdate`. Answers whether the change happened |
 | `setItemSilently(int, ItemStack)` | writes without asking and without telling |
-| `setCapacity(int)` | grows freely; shrinking is refused when it would drop an item, naming the slot |
+| `setCapacity(int)` | grows freely; shrinking is refused when it would drop an item, naming the slot. An editable region wider than the store grows it on its own when the screen opens - the region is what declares how big the area is |
 | `setMaxStackSize(int slot, int max)` | `StoredInventory.ITEM_DEFAULT` (0) gives the slot back to the item |
 | `onPreUpdate` / `onPostUpdate` | one handler each - declaring another replaces it |
 
@@ -748,13 +763,13 @@ public class VirtualChestCommand {
 
             VirtualChestStorage.save(chest);
             player.sendMessage("§aStashed §e" + stashed + "§a stack(s). The chest now holds §e"
-                    + chest.contents.getOccupiedSlots().length + "§a of §e" + chest.contents.getSize()
+                    + chest.contents.getOccupiedSlots().length + "§a of §e" + chest.contents.getCapacity()
                     + "§a slots.");
         }));
     }
 
     private static int firstFreeSlot(StoredInventory contents) {
-        for (int slot = 0; slot < contents.getSize(); slot++) {
+        for (int slot = 0; slot < contents.getCapacity(); slot++) {
             if (contents.getItem(slot) == null) {
                 return slot;
             }

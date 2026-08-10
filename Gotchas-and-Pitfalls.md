@@ -217,6 +217,36 @@ of the builder, because any default the core picked would silently truncate some
 
 ---
 
+## `CloseReason.DISCONNECTED` and `WORLD_CHANGED` never arrive on any server we have measured
+
+`onClose` runs whether the player closed the window, left the server or changed world - that part is
+true. What is not true is that the `CloseReason` tells those apart. A screen goes away **once**, so
+the first event to reach the framework names the reason and the later ones find nothing left to
+close. On every build measured - 1.7.10 Crucible, 1.8.8, 1.12.2, 1.16.5, 1.21.1 Paper and the Forge
+hybrids - the platform fires the inventory close **before** the quit and **before** the world change:
+
+| Trigger | Order the server fired them | Reason delivered |
+|---|---|---|
+| player quits with the screen open | inventory close, then quit | `PLAYER_CLOSED` |
+| player changes world with the screen open | inventory close, then world change | `PLAYER_CLOSED` |
+
+So this never runs:
+
+```java
+.onClose(ctx -> {
+    if (ctx.getReason() == CloseReason.DISCONNECTED) {  // dead branch
+        giveBackTheDeposit(ctx.getViewer());
+    }
+})
+```
+
+Put teardown under `PLAYER_CLOSED`, or off the close handler entirely - a `PlayerQuitEvent` listener
+of your own still fires normally, and it is the honest place for "the player left" work. The two
+constants stay in the enum because they are what a build that does *not* fire that inventory close
+would deliver, and no framework can rule that out for a server it has never run on.
+
+---
+
 ## A GUI close that fails loses the item to the console, not to the player
 
 Closing a screen reads its editable regions back into their stores and gives back whatever is on the

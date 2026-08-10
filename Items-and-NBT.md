@@ -178,8 +178,16 @@ A few shapes are worth knowing:
   line that is already there costs one keystroke to change, an absent one costs the whole line.
 - **`lore:` is one line of the file per line of lore.** `\n` breaks a line; `#` is an ordinary
   character. Many `lore:` lines pile into one block, and the block **replaces** the item's lore.
+- **`name:` and `lore:` keep the spaces around their value**, because that is how text is centred.
+  Every other key drops them: a number, a material or a flag has no space of its own.
 - **`hideflags:` still joins several with `#`**, because no flag name contains one. `all` hides
-  everything.
+  everything. The block **replaces** the item's flags, the same way the lore does, so a flag the
+  block does not name is shown again. A flag this server has no name for is left out with a warning;
+  a line naming none it knows is refused.
+- **`amount:` counts from 1 and `durability:` from 0.** A value below the floor is refused naming
+  it, instead of producing a stack that vanishes or an item at maximum damage.
+- **`type:AIR` is refused**: AIR is the absence of an item, so retyping into it would erase
+  everything else the block wrote.
 - **`enchant:` is `namespace:key:level`** - the level is what follows the *last* `:`.
 - **`nbt:` and `components:` are SNBT leaves**, braces included.
 - **`!` is a reserved first character of a key** and registering one is refused.

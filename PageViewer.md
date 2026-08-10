@@ -73,8 +73,9 @@ dropped, and the warning costs no line of chat.
 The direction is the one that was asked for - there is no reversal on top of it. **Without
 `orderBy`, nothing is sorted**: the page comes out exactly as the source returned it.
 
-Numbers compare numerically whatever type they arrived in; two values of the same `Comparable` type
-compare the way that type says; anything else compares as case-insensitive text.
+Numbers compare numerically whatever type they arrived in; constants of one enum compare in the
+order they were declared in; two values of the very same `Comparable` type compare the way that type
+says; anything else compares as case-insensitive text.
 
 ---
 
@@ -89,15 +90,24 @@ compare the way that type says; anything else compares as case-insensitive text.
 
 A `String` or a `FancyText` does not know about languages, so it answers the same thing to everybody
 - in practice, the default language. A [[Localization]] `LocaleMessage` answers `getFancyText(reader)`.
-The same three overloads exist for `setFormatHeader(...)` and `setFormatFooter(...)`, which take
-varargs (one line each).
+The same overloads exist for `setFormatHeader(...)` and `setFormatFooter(...)`, which take varargs
+(one line each).
+
+Anything sendable is also a line, which is how a decorated message becomes one - `custom()` hands
+back a per-send decoration, and appending joins two locale messages into a single line:
+
+```java
+.setFormatLine(TOP_LINE.custom()
+        .setHover("&7Click for details of ${player}")
+        .append(TOP_LINE_SUFFIX))
+```
 
 ### Keys the page answers for on its own
 
 | Key | Value |
 |---|---|
 | `${number}` | The entry's 1-based position in the whole page, not in the current slice. |
-| `${value}` | What `orderBy` extracted. Absent on a page with no order. |
+| `${value}` | What `orderBy` extracted, or the entry itself on a page with no order. |
 | `${player}` | The entry's name, on a page whose target type is an `FPlayer` or an `IPlayerData`. |
 
 Each of them is a **default**: declare the same key yourself and yours wins.

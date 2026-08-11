@@ -91,6 +91,35 @@ Once backends are declared, four blocks route the actual data. Each may name a `
 naming a missing or disabled backend is a **fail-fast** error at boot with a message that points at the
 offending key.
 
+```mermaid
+flowchart TD
+    subgraph player["Per-player - routed one collection at a time"]
+        direction TB
+        PD["evernifecore_playerdata"]
+        JOBS["pd_myplugin_jobs"]
+        QUESTS["pd_otherplugin_quests"]
+    end
+    subgraph family["Network family - indivisible, moves as one"]
+        direction TB
+        ACC["ec_accounts"]
+        ACS["acs_myplugin_netstats"]
+        SCD["ec_server_cooldowns"]
+        OWN["collections claimed via ECNetworkStorage"]
+    end
+    BP[("backend id: playerdata")]
+    BM[("backend id: mysql")]
+    BN[("backend id: networkdata")]
+
+    PD -->|"playerdata.storage-backend-id"| BP
+    JOBS -->|"pdsections.myplugin.jobs.storage-backend-id"| BM
+    QUESTS -.->|"unset - falls through the chain below"| BP
+    family ==>|"network.storage-backend-id - REQUIRED, explicit"| BN
+```
+
+A PDSection's backend resolves through a three-step chain: the admin's
+`pdsections.<plugin>.<id>.storage-backend-id`, then the developer's `defaultBackend(...)`, then
+`default-backend`. The network family has no such chain - it is named explicitly or the boot fails.
+
 ### `playerdata`
 
 ```yaml
@@ -274,14 +303,44 @@ multi-server-cache-sync:
 
 Transport resolution:
 
-- **`auto`** (default) - Redis if the `redis` block is enabled, else the backends' **native change feed**
-  when every manager's backend has one **and none of them is a file backend**, else a silent no-op.
-- **`redis`** - force the Redis pub/sub transport.
+```mermaid
+flowchart TD
+    EN{"enabled"} -->|"false"| NOOP["silent no-op"]
+    EN -->|"true"| MODE{"transport"}
+    MODE -->|"redis"| RB{"redis block enabled?"}
+    MODE -->|"auto"| AB{"redis block enabled?"}
+    MODE -->|"native"| PER
+    RB -->|"yes"| REDIS["Redis pub/sub - every collection at once"]
+    RB -->|"no"| NOOP
+    AB -->|"yes"| REDIS
+    AB -->|"no"| PER["then, one decision per collection"]
+    PER --> FEED{"does ITS backend have a native feed?"}
+    FEED -->|"no"| OUT["left out - no coherence for that collection"]
+    FEED -->|"yes"| FILE{"a file backend, under 'auto'?"}
+    FILE -->|"yes"| OUT
+    FILE -->|"no"| NATIVE["native change feed"]
+```
+
+- **`auto`** (default) - Redis if the `redis` block is enabled, else the **native change feed** of every
+  collection whose own backend has one, skipping the file backends (see the note below).
+- **`redis`** - force the Redis pub/sub transport; a no-op if the `redis` block is not enabled (it never
+  falls back to the native feed).
 - **`native`** - use only the backends' native feed; this is the only way to reach a **file** backend's.
 
-**Which backends have a native feed:** **MongoDB**, **PostgreSQL** and the **file** backends
-(`groupedfile` / `localfile`). `sql` (MySQL/MariaDB) has none - there, cross-instance coherence exists
-only through Redis.
+**Which backends have a native feed:** **MongoDB**, **PostgreSQL**, the **file** backends
+(`groupedfile` / `localfile`) and `memory`. `sql` (MySQL/MariaDB) and `h2` have none - there,
+cross-instance coherence exists only through Redis.
+
+> 📌 **The native path decides per collection, and reports what it left out.** PlayerData, every
+> PDSection, every account section, `ec_accounts` and the network cooldowns are routed by their own
+> backend, so a section on `sql` is simply left unbound - it gets the coherence it would have had
+> anyway, and every collection on Mongo/PostgreSQL keeps its feed. Whenever anything **is** covered the
+> boot says so: it logs the coverage (`N of M collections`), warns with the names of the collections
+> left with **no** cross-instance signal at all, and mentions as info the ones on a file backend, which
+> under `auto` are skipped by design. Only the all-or-nothing case stays quiet - a stock install, where
+> both default backends are `groupedfile` and nothing can push, is a silent no-op with nothing to
+> report. Redis is still the answer for a deployment that mixes a feedless backend in: one transport
+> covers every backend type at once.
 
 > 📌 **Why `auto` skips a file backend's feed.** That feed watches **this machine's** filesystem, so it
 > cannot carry a write made by another server, and an event has no origin - every local write comes back

@@ -126,6 +126,23 @@ seeds a **transient default** - a fresh instance living **only in the cache**, w
 persisted only once you `markDirty()` it. This is what lets "new player" defaults (field initialisers)
 work without an I/O round-trip.
 
+```mermaid
+flowchart TD
+    GET["getPDSection(cls)"] --> CACHED{"cell already cached?"}
+    CACHED -->|"yes"| HIT["already-completed future - no I/O"]
+    CACHED -->|"no"| READ["read the row from the backend"]
+    READ --> EXISTS{"stored row?"}
+    EXISTS -->|"yes"| BIND["bind it into the cache"]
+    EXISTS -->|"no"| SEED["transient default:<br/>fresh instance, cache only, NO write"]
+    HIT --> USE["your code mutates it"]
+    BIND --> USE
+    SEED --> USE
+    USE --> DIRTY{"markDirty called?"}
+    DIRTY -->|"no"| NEVER["never written"]
+    DIRTY -->|"yes"| FLUSH["flush tick - about 30s, jittered"]
+    FLUSH --> ROW[("row on the backend")]
+```
+
 Because a transient default is cache-only and unsaved, the presence primitives treat it as **absent**:
 
 | Accessor | Returns | Seeds a default? | Notes |
@@ -163,6 +180,26 @@ resolved. So by the time the player is in the world, the cell is already in memo
 `getPDSection` completes from cache - your code never has to plan around a section arriving late.
 The bound on that wait is `playerdata.login-timeout-seconds` (15s): if storage does not answer in
 time the login is **denied**, never served with data missing.
+
+```mermaid
+sequenceDiagram
+    participant P as Player
+    participant L as Async pre-login
+    participant S as Storage
+    P->>L: connect
+    L->>S: PlayerData + every ONLINE section
+    Note over L,S: LAZY sections are not on this path
+    alt answered within login-timeout-seconds
+        S-->>L: rows
+        L-->>P: join allowed - every ONLINE cell is already in memory
+    else timeout
+        L-->>P: login DENIED
+    end
+    Note over L: slower than slow-login-report-seconds?<br/>console gets a per-section breakdown
+    P->>L: quit
+    L->>S: flush the dirty cells
+    Note over L,S: the cell is released after the idle grace<br/>RESIDENT and PRELOADED never leave
+```
 
 The price is one read per section at every login. `LAZY` is how you opt out for cold data; it runs
 exactly the same resolution, just later. The admin can override your choice per section with

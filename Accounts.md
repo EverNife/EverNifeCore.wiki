@@ -21,6 +21,28 @@ The first real link mints a **brand-new random `accountId`** (never a member's U
 canonical account row, and writes one alias row per identity so every member stays resolvable by its own
 key. `accountId`s are **opaque** - integrations must not derive meaning from them.
 
+```mermaid
+flowchart TD
+    subgraph single["Never linked - accountId == uuid"]
+        direction LR
+        U0["uuid A"] --> P0["pd_* rows keyed by uuid A"]
+        U0 --> A0["acs_* rows keyed by uuid A"]
+    end
+    subgraph linked["Linked - one canonical accountId"]
+        direction LR
+        UA["uuid A"] --> PDA["pd_* rows keyed by uuid A"]
+        UB["uuid B"] --> PDB["pd_* rows keyed by uuid B"]
+        UA -.->|"alias row"| ACC["account row<br/>accountId = brand-new random UUID"]
+        UB -.->|"alias row"| ACC
+        EXT["discord:12345"] -.->|"alias row"| ACC
+        ACC --> ACS["acs_* - ONE row keyed by accountId"]
+    end
+    single ==>|"first /ecaccount link"| linked
+```
+
+A `PDSection` is keyed by the platform UUID in both states - only the `AccountSection` row collapses
+into one.
+
 ```java
 import br.com.finalcraft.evernifecore.playerdata.account.Accounts;
 
@@ -157,6 +179,20 @@ Implications worth stating plainly:
 - **Merging accounts is transitive.** Linking two already-populated accounts unions their members; the
   ledger keeps convergence correct.
 - **Unlink is a fresh start for the member, not a data transfer** - the account retains the shared row.
+
+```mermaid
+sequenceDiagram
+    participant Admin
+    participant Acc as Account layer
+    participant B as Identity B
+    Admin->>Acc: /ecaccount link A B
+    Acc->>Acc: canonical row + one alias row per identity
+    Acc-->>Admin: linked - identity only
+    Note over Acc,B: B's account-wide rows still sit under uuid B
+    B->>Acc: next login, or /ecaccount migrate B
+    Acc->>Acc: merge B's rows into the canonical row
+    Note over Acc: a per-row ledger records the absorption -<br/>an interrupted or repeated run never merges twice
+```
 
 ### External identities
 

@@ -11,6 +11,9 @@ This is the *"store a pointer in PlayerData, the volume elsewhere"* pattern: kee
 index in a [PDSection](PlayerData-and-PDSections) (routed by the core's `storage.yml`) and put the fat
 data on a backend the plugin's config points at.
 
+Data keyed by **block** rather than by player has a facade of its own on top of this same handle:
+[`SVWorldDataManager`](SVWorldDataManager), one entity per chunk, write-back.
+
 For the other need - data that must look the same from **every** server of the network - the door is
 `ECNetworkStorage` rather than a backend of your own: see
 [The shared network backend](#the-shared-network-backend) below.
@@ -228,6 +231,7 @@ Define your entity and its codec the EveryDatabase way -
 ## See also
 
 - [Storage Backends](Storage-Backends) - the core's `storage.yml`, the `network` block and the shared backends.
+- [Block Data (SVWorldDataManager)](SVWorldDataManager) - per-block data on a handle opened this way.
 - [PlayerData & PDSections](PlayerData-and-PDSections) - the "pointer" half of the pattern.
 - [Accounts](Accounts) - the other resident of the network backend.
 - [EveryDatabase: Quick Start](https://github.com/EverNife/EveryDatabase/wiki/Quick-Start) - the

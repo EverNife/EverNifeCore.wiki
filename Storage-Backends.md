@@ -462,6 +462,7 @@ network transfer runs at a time, process-wide. A maintenance window is recommend
 
 - [PlayerData & PDSections](PlayerData-and-PDSections) - what gets stored and how cache policies map on.
 - [Inline Backends for Plugins](Inline-Stroage-Backends-for-Plugins) - a plugin routing its OWN data elsewhere, and reaching the shared network backend.
+- [Block Data (SVWorldDataManager)](SVWorldDataManager) - per-block data on a plugin-owned backend, one entity per chunk.
 - [Accounts](Accounts) - the shared account backend.
 - [Legacy Data Migration](Legacy-Data-Migration) - first-boot import and runtime transfer.
 - [Command Framework](Command-Framework) - how `/ecstorage` and other builtin commands are declared.

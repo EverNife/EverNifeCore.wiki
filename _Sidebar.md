@@ -21,6 +21,7 @@
 - [Accounts](Accounts)
 - [Storage Backends](Storage-Backends)
 - [Inline Backends for Plugins](Inline-Stroage-Backends-for-Plugins)
+- [Block Data (SVWorldDataManager)](SVWorldDataManager)
 - [Legacy Data Migration](Legacy-Data-Migration)
 - [Cooldowns](Cooldowns)
 

@@ -114,7 +114,8 @@ There is **no storage module in this build**. Player-data persistence comes from
 **EveryDatabase** library (`everydatabase-core` + `-manager`), declared as `api` dependencies of
 `common`. Its internals - entities, codecs, backends, caching - are documented in its own
 [EveryDatabase wiki](https://github.com/EverNife/EveryDatabase/wiki). EverNifeCore's player-data layer
-that sits on top of it is on [PlayerData & PDSections](PlayerData-and-PDSections).
+that sits on top of it is on [PlayerData & PDSections](PlayerData-and-PDSections); the per-block one,
+`common/.../blockdata`, is on [Block Data (SVWorldDataManager)](SVWorldDataManager).
 
 ---
 

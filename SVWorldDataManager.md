@@ -29,6 +29,10 @@ PlayerController.onStorageReload(getEcPluginData(), this::openStorage);
 openStorage();
 
 private void openStorage() {
+    if (BLOCKS != null) {          // a reload arrives here with the previous store still open
+        BLOCKS.close();
+        BLOCKS = null;
+    }
     STORAGE = ECStorage.openOrReload(getEcPluginData(), config.getConfigSection("storage"), STORAGE).join();
     BLOCKS  = SVWorldDataManager.targeting(MyBlockInfo.class)
             .on(STORAGE, "my_blocks")
@@ -42,8 +46,11 @@ BLOCKS.close();
 STORAGE.close().join();
 ```
 
-A reload re-runs `openStorage()`: `close()` releases the entity type it registered, so the rebuild on
-the fresh handle succeeds. Closing in the other order would flush into a storage that is already down.
+**The reload has to close the old store itself.** A store holds the `Ref` registration for
+`WorldChunkData`, and `ECStorage.openOrReload` does not release it - it only knows about the managers
+it opened. Skip the `close()` and the second `build()` fails with a `StorageConfigException` saying
+the plugin already has a SHARED store. Closing also flushes what that store still owed, which is why
+it goes before the handle is reopened, not after.
 
 `build()` answers a `CompletableFuture` because it may read the backend (the grid check, and the
 preload). Joining it in `onEnable` is fine and is what the example does.

@@ -21,36 +21,27 @@ plugin opened from its own config, never from the core's `storage.yml`.
 
 ```java
 import br.com.finalcraft.evernifecore.blockdata.SVWorldDataManager;
-import br.com.finalcraft.evernifecore.playerdata.PlayerController;
 import br.com.finalcraft.evernifecore.storage.ECStorage;
 
-// onEnable - register the reload callback ONCE, then open.
-PlayerController.onStorageReload(getEcPluginData(), this::openStorage);
-openStorage();
-
-private void openStorage() {
-    if (BLOCKS != null) {          // a reload arrives here with the previous store still open
-        BLOCKS.close();
-        BLOCKS = null;
-    }
-    STORAGE = ECStorage.openOrReload(getEcPluginData(), config.getConfigSection("storage"), STORAGE).join();
-    BLOCKS  = SVWorldDataManager.targeting(MyBlockInfo.class)
-            .on(STORAGE, "my_blocks")
-            .cache(config.getConfigSection("block-cache"))          // the admin's preset
-            .onChange((world, pos, oldValue, newValue) -> { /* ... */ })
-            .build().join();
-}
+// onEnable - open ONCE. A core storage reload never touches this: the plugin's reference
+// registry keeps its identity, so the store and every Ref through it stay valid.
+STORAGE = ECStorage.openOrReload(getEcPluginData(), config.getConfigSection("storage"), STORAGE).join();
+BLOCKS  = SVWorldDataManager.targeting(MyBlockInfo.class)
+        .on(STORAGE, "my_blocks")
+        .cache(config.getConfigSection("block-cache"))          // the admin's preset
+        .onChange((world, pos, oldValue, newValue) -> { /* ... */ })
+        .build().join();
 
 // onDisable - the store first (it flushes), the storage after.
 BLOCKS.close();
 STORAGE.close().join();
 ```
 
-**The reload has to close the old store itself.** A store holds the `Ref` registration for
-`WorldChunkData`, and `ECStorage.openOrReload` does not release it - it only knows about the managers
-it opened. Skip the `close()` and the second `build()` fails with a `StorageConfigException` saying
-the plugin already has a SHARED store. Closing also flushes what that store still owed, which is why
-it goes before the handle is reopened, not after.
+**If your own config reload re-opens the storage, close the old store first.** A store holds the
+`Ref` registration for `WorldChunkData`, and `ECStorage.openOrReload` does not release it - it only
+knows about the managers it opened. Skip the `close()` and the second `build()` fails with a
+`StorageConfigException` saying the plugin already has a SHARED store. Closing also flushes what
+that store still owed, which is why it goes before the handle is reopened, not after.
 
 `build()` answers a `CompletableFuture` because it may read the backend (the grid check, and the
 preload). Joining it in `onEnable` is fine and is what the example does.

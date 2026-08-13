@@ -110,7 +110,9 @@ Overloads let you pass the seed definition explicitly, an explicit `StorageLogCo
 entirely (`open(ConfigSection)` / `open(BackendDefinition)` - advanced, and see the reload caveat below).
 
 `manager(...)` is **memoized per entity type**, so calling it on every access is the intended style - do
-not cache the result in a field. A field would survive a reload the manager behind it did not.
+not cache the result in a field. A core storage reload never touches your handle, but your OWN
+`openOrReload` (when your plugin's config changes) re-derives the managers, and a field would keep
+serving the one it dropped.
 
 ### Lifecycle: it's yours to close
 
@@ -128,36 +130,29 @@ and your PDSections will not resolve; the core warns when it sees that.
 
 ---
 
-## Reloads: register the callback, always
+## Core reloads: nothing to do
 
-A core reload builds fresh per-plugin `RefRegistry` instances. A handle opened before it keeps the old
-one, so anything created through it becomes invisible to your PDSections - which were rebound to the new
-registry. The core detects this and marks the handle **detached**: it then refuses `manager(...)`,
-`repository(...)` and `defaultCodec(...)` with a message naming the fix, while still allowing
-`flushManagers()` and `close()` so you never lose what was dirty.
+Your plugin's `RefRegistry` is **stable in identity across core storage reloads**: a reload replaces
+the registry's CONTENT (the core's own managers, swapped atomically one by one), never the object.
+Your handle was wired to that same object at open time, so it - and every manager and live `Ref` on
+it - stays valid straight through the reload. There is no callback to register and nothing to
+re-open. Open once on enable, close on disable; that is the whole lifecycle.
 
-The fix is one registration, made **once**, on enable:
+`openOrReload` still exists for the reload that IS yours - your plugin's own config changing:
 
 ```java
-// onEnable, BEFORE the first open - the core warns about a handle nobody would re-open
-PlayerController.onStorageReload(getEcPluginData(), this::openStorage);
-
-private void openStorage() {
-    STORAGE = ECStorage.openOrReload(getEcPluginData(), config.getConfigSection("storage"), STORAGE).join();
-}
+// your plugin's own reload path (config.yml re-read)
+STORAGE = ECStorage.openOrReload(getEcPluginData(), config.getConfigSection("storage"), STORAGE).join();
 ```
-
-`openOrReload` covers all three entry points, because it tells them apart on its own:
 
 | What changed | What it does |
 |---|---|
 | nothing (same block) | reuses the handle, wipes every cache (dirty cells **discarded**) |
-| only the core's registry | rebinds onto the fresh one - **the connection stays up** |
 | the target backend | closes the old handle and connects a new one |
 
-Call `flushManagers()` first if the dirty data must survive the reload. In every case the managers are
-dropped and you re-derive them with `manager(...)` - which is exactly why you should not hold one in a
-field.
+Call `flushManagers()` first if the dirty data must survive it. On either path the managers are
+dropped and you re-derive them with `manager(...)` - which is exactly why you should not hold one in
+a field.
 
 ---
 

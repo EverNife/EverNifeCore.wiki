@@ -241,6 +241,32 @@ It flushes the dirty cells and evicts only the ones whose owner is offline - an 
 has to stay canonical. For an actual aggregate prefer `PlayerController.querySection(...)`, an indexed
 backend query that never populates the cache to begin with.
 
+### A queried row is detached
+
+`querySection` decodes its rows straight from the backend and never loads their players - that is the
+whole reason it can aggregate without filling the cache. Such a row carries no `PlayerData`, so what
+it can answer follows from what is stored **on the section itself**:
+
+| Member | On a detached row |
+|---|---|
+| `getUniqueId()`, `getStorageKey()` | the player's UUID - a persisted field of the section |
+| `getName()`, `getPlayer()` | `null` |
+| `isPlayerOnline()` | `false` |
+| `getFirstSeen()`, `getLastSeen()`, `getLastSaved()`, `forceSavePlayerData()`, the `getPDSection*` family | `IllegalStateException` naming what is missing |
+
+The name is deliberately not among them. It is not identity: it lives on the `PlayerData`, it is
+mutable, and a rename never touches the section. **Key an aggregate by `getUniqueId()`** - comparing
+players by name also breaks on a rename, on a name collision after an OnlineMode flip (the boot log
+warns about those) and across linked accounts. Resolve names only to display them:
+
+```java
+String name = UUIDsController.getNameFromUUID(section.getUniqueId());
+```
+
+That index holds every player under the default `playerdata.load-mode: ALL`. Under `RECENT` it holds
+those seen within `playerdata.recent-days` plus whoever logged in during this run, and it is never
+pruned when a player's data is deleted - so a deleted player still answers a name until the next boot.
+
 ---
 
 ## Account keying is always on, and costs you nothing
@@ -253,6 +279,16 @@ sections changes.
 
 A `PDSection` is keyed by the player's UUID either way - the account key only applies to an
 `AccountSection`. See [Accounts](Accounts).
+
+`PlayerData.accountId` is indexed, so the identities of one account are a query rather than a scan:
+
+```java
+List<PlayerData> members = PlayerController.getAccountMembers(accountId).join();
+```
+
+An `AccountSection` cannot answer this itself - it holds one row for the account and knows nothing
+about the players sharing it. A member already in the cache comes back as that live instance, so you
+never end up holding a second copy of one player; the rest are read-only snapshots and are not cached.
 
 ---
 

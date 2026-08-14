@@ -17,7 +17,7 @@ FCEcoUtil.ecoGive(uuid, 250);
 
 EcoResponse response = FCEcoUtil.ecoSet(uuid, 1000);
 if (!response.isSuccess()) {
-    getLogger().warning("eco set failed: " + response);
+    getLog().warning("eco set failed: {}", response);
 }
 
 String pretty = FCEcoUtil.ecoFormat(1234.5); // rendered by the economy plugin itself

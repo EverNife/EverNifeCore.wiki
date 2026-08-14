@@ -372,3 +372,4 @@ that threw, a preload that could not read - is **not** gated by it and goes to t
 - [PlayerData & PDSections](PlayerData-and-PDSections) - the per-player half of the same storage layer.
 - [Scheduler & Threading](Scheduler-and-Threading) - hopping back to the server thread from a storage callback.
 - [Legacy Data Migration](Legacy-Data-Migration) - the player-data equivalent of the region-YAML import.
+- [Logging & Debug Modules](Logging-and-Debug-Modules) - the `DebugMode` block `SV_WORLD_DATA` is one switch of.

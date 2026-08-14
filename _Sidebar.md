@@ -27,6 +27,7 @@
 
 **Config & Minecraft Systems**
 - [Configuration](Configuration)
+- [Logging & Debug Modules](Logging-and-Debug-Modules)
 - [Events](Events)
 - [Scheduler & Threading](Scheduler-and-Threading)
 - [Items & NBT](Items-and-NBT)

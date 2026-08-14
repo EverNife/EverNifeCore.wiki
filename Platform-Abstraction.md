@@ -56,7 +56,10 @@ core calls into. Its surface, grouped:
 - **Listeners** - `registerECListener`, `unregisterECListener`.
 - **Placeholders** - `isPAPIPresent`, `parse(FPlayer, String)`, `createPlaceholderIntegration(...)`.
 - **Cosmetic output** - `sendActionBarMessage`, `serverSupportsActionBar`.
-- **Adapters** - `getVecAdapter()`, `getChatAdapter()`, `createLogAdapterFor(...)`.
+- **Adapters** - `getVecAdapter()`, `getChatAdapter()`, `createLogAdapterFor(...)`. The log adapter is
+  one method, `void log(ECLogLevel, String)`: `common` names severities with its own enum so the SPI
+  imposes no logging framework, and translating the four values onto the server's own logger is the
+  adapter's whole job (see [[Logging and Debug Modules|Logging-and-Debug-Modules]]).
 - **Scheduling bridges** - `runOnMainThread(Runnable/Supplier)` (inline when the caller already is
   the main thread, deferred otherwise - the bridge async storage callbacks use to touch game state
   safely) and `runOnMainThreadNextTick(Runnable/Supplier)` (always deferred, even when called from
@@ -155,3 +158,5 @@ When `common` needs something a platform must provide, pick the mechanism by sha
 - [[Java Versions and Toolchains|Java-Versions-and-Toolchains]] - why `api-contracts`/`common` are
   Java-8-bytecode modules.
 - [[Argument Parsing]] · [[Configuration]] - the subsystems behind the two lazy hooks.
+- [[Logging and Debug Modules|Logging-and-Debug-Modules]] - `ECLogLevel`, `ILogAdapter` and the
+  fallback logger that works before any platform is registered.

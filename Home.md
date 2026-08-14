@@ -33,6 +33,7 @@ This wiki is the **developer guide**.
 | Route your own plugin's data through a storage-backend        | [Inline Stroage Backends for Plugins](Inline-Stroage-Backends-for-Plugins) |
 | Cooldowns per server or per player                            | [Cooldowns](Cooldowns)                                             |
 | Read/write commented YAML config                              | [Configuration](Configuration)                                     |
+| Log with `{}` messages, and give admins debug switches        | [Logging & Debug Modules](Logging-and-Debug-Modules)               |
 | Fire and hear events on one bus, on both platforms            | [Events](Events)                                                   |
 | Schedule sync/async tasks (virtual threads)                   | [Scheduler & Threading](Scheduler-and-Threading)                   |
 | Build item stacks with NBT                                    | [Items & NBT](Items-and-NBT)                                       |

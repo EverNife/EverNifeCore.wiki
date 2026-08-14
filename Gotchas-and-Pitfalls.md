@@ -197,6 +197,49 @@ registration order.
 
 ---
 
+## A path separator right before a `{}` **is** the escape
+
+A log message is a template: `\{}` is how you write a literal `{}`. Which means a Windows path whose
+backslash lands immediately before a placeholder escapes it, and the argument that was meant for it
+spills into the surplus list instead:
+
+```java
+// Java source; the message the formatter reads is  Wrote C:\logs\{}
+log.info("Wrote C:\\logs\\{}", file.getName());
+// -> Wrote C:\logs{} [latest.log]
+```
+
+Double the separator and the placeholder is a real one again:
+
+```java
+log.info("Wrote C:\\logs\\\\{}", file.getName());
+// -> Wrote C:\logs\latest.log
+```
+
+Nothing else about backslashes changed - a message that just *contains* them comes out untouched
+(`"C:\\logs\\latest.log"` logs as written). Only the exact sequence backslash-`{}` is an escape. See
+[[Logging and Debug Modules|Logging-and-Debug-Modules]].
+
+---
+
+## Text you did not write goes in as a **parameter**, not as the message
+
+The first argument is the template. Handing it a string that came from somewhere else - a report
+another library formatted, a user-supplied name, an exception's own message - asks the formatter to
+read that text as template syntax:
+
+```java
+log.warning(report.format());          // wrong: the report's own text is now the template
+log.warning("{}", report.format());    // right: rendered verbatim, whatever is in it
+```
+
+With no varargs after it the damage is small (a `{}` inside the text simply stays literal), but a
+`\{}` in there loses its backslash, and the moment somebody adds an argument to that call the
+foreign text starts consuming it in a position nobody chose. A parameter is never re-read as a
+template, so the second form cannot misbehave.
+
+---
+
 ## A page button runs a command, and which one is your choice to get right
 
 Turning a [PageViewer](PageViewer) page runs something. The three strategies pay very different
@@ -469,3 +512,5 @@ compiles cleanly there and then fails at runtime on a 1.7.10 server - only code 
 - [[Java Versions and Toolchains|Java-Versions-and-Toolchains]] - the bytecode/API-floor rules.
 - [[GUI Framework|GUI-Framework]] - editable regions, `StoredInventory` and its thread contract.
 - [[Testing Toolkit|Testing-Toolkit]] - the published test engine, and why a lenient double hides bugs.
+- [[Logging and Debug Modules|Logging-and-Debug-Modules]] - the `{}` format in full, and the debug
+  switches an admin flips.

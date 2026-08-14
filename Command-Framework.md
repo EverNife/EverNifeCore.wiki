@@ -654,3 +654,5 @@ Full details, language files, and the `${placeholder}` mechanism are on [[Locali
 - [[FancyText]] - hover/click text you can build inside a command (as `/eclocale list` does).
 - [[Quick Start]] - a minimal plugin wiring a command, a config, and a locale end to end.
 - [[Platform Abstraction]] - `FCommandSender`/`FPlayer`, the portable sender types.
+- [[Logging and Debug Modules|Logging-and-Debug-Modules]] - the plugin log those failures land on, and
+  the `COMMAND_REGISTRY` / `ARG_PARSER` debug switches.

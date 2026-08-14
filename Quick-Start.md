@@ -166,7 +166,8 @@ public class MyPlugin extends JavaPlugin {
         ConfigManager.initialize(ecPluginData);                      // config + locale scan
         FinalCMDManager.registerCommand(ecPluginData, GreetCommand.class);
 
-        getLogger().info("MyPlugin enabled.");
+        ecPluginData.getLog().info("MyPlugin enabled with {} commands.",
+                ecPluginData.getRegisteredCommands().size());
     }
 }
 ```
@@ -204,3 +205,5 @@ No `onCommand` boilerplate, no manual argument parsing, no hardcoded English str
 - [Localization](Localization) - `@FCLocale`, languages, placeholders, hover/click.
 - [Configuration](Configuration) - the full `Config` API.
 - [PlayerData & PDSections](PlayerData-and-PDSections) - persist real per-player state.
+- [Logging & Debug Modules](Logging-and-Debug-Modules) - `getLog()`, the `{}` format, and debug
+  switches your admins can flip.

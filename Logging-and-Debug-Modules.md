@@ -157,6 +157,36 @@ formatter's, so it works on `info`, `warning`, `severe`, `debug` and `log` alike
 throwable with a `{}` and you get its `toString()` and no stack - which is the way to log a failure
 as a *value*.
 
+### Text you did not write goes in a parameter
+
+**The message is a format string. Anything the call site did not write itself - a player name, a
+path, a command line, a value out of a config, whatever somebody typed - goes in a parameter, never
+concatenated into the message.**
+
+```java
+// NO: the sender's text becomes part of the format string
+log.severe("Failed to execute the FinalCMD: " + commandInfo, cause);
+
+// YES: the message is fixed, the external text is a value
+log.severe("Failed to execute the FinalCMD: {}", commandInfo, cause);
+```
+
+Concatenate, and the external text *is* the message, read by the same rules as the rest of it: a
+`{}` that happens to be inside it is a placeholder like any other and consumes an argument. When the
+argument it reaches is the trailing `Throwable`, the throwable is no longer trailing, the rule above
+stops firing, and the stack trace never reaches the line. Nothing looks wrong afterwards - the
+exception's `toString()` is right there in the text. Only the part that says *where* it failed is
+missing, on the one line that existed to explain it.
+
+Passing the same text as a parameter is what closes it: a parameter is rendered into the output, not
+re-read, so a `{}` inside it is just two characters and consumes nothing. Placeholders are counted in
+the message alone.
+
+None of this needs a hostile caller. `/mycommand {}` is a legal thing for a player to type, and a
+config value or a file name can carry braces just as easily. The louder version of the same bug is a
+pasted `{}` shifting every later placeholder onto the wrong argument - same cause, and the one you
+actually notice.
+
 ---
 
 ## Debug modules

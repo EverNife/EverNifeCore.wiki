@@ -48,8 +48,12 @@ plugin's instance initializer:
 ```java
 EverNifeCore.getProviders().getBaseProvider().register(IECPluginExtractor.class, new McECPluginExtractor());
 EverNifeCore.getProviders().getBaseProvider().register(IPlatform.class,           new McPlatform());
-EverNifeCore.getProviders().getBaseProvider().register(ECEventDispatcher.class,    new McECEventDispatcher());
 ```
+
+> **The event bus is deliberately not a provider.** `ECEventBus.global()` is a static holder in
+> `common`, so it is there before any platform loads and a re-instantiated platform cannot orphan the
+> subscriptions taken against it. Each platform instead registers an **audience** on it at enable
+> time - see [[Events]].
 
 ### 2. Compile-time stubs (the "platoverride" pattern)
 
@@ -58,9 +62,10 @@ Some seams are not a method call but a whole class that `common` references dire
 platform ships the **real implementation under the same fully-qualified class name**, replacing the
 stub at runtime. The stubs are never packaged into any deployable JAR.
 
-`FPlayerAdapter`, `ArgumentoAdapter`, `MinecraftArgumento`, `McFCScheduler`, `HyFCScheduler`,
-`IECBaseListener`, and `GameVecPlatformAdapterConverter` are the stubs. For a step-by-step account
-of both mechanisms - including how to add a new platform seam - see [[Platform Abstraction]].
+`FPlayerAdapter`, `ArgumentoAdapter`, `McFCScheduler`, `HyFCScheduler`, `IECBaseListener`,
+`GameVecPlatformAdapterConverter`, and the event bases `ECEvent` / `ECCancellable` are the stubs. For
+a step-by-step account of both mechanisms - including how to add a new platform seam - see
+[[Platform Abstraction]].
 
 ---
 
@@ -85,7 +90,9 @@ present the instant the class initializes.
 **2. Instance initializer (construction).** When Bukkit instantiates the plugin:
 
 1. `instance = this` - captured immediately.
-2. Registers the three providers (the snippet above).
+2. Registers the providers (the snippet above), then the economy one through
+   `VaultIntegration.register()` - early, because a plugin that loads before EverNifeCore may charge
+   during its own enable.
 3. Picks the region grid for the running MC version (`RegionGridOptions`).
 4. `McDefaultOntimeManager.initialize()`.
 5. `EverNifeCore.instance.onLoaderInstantiate(...)` - hands the core its `ECPluginData`.
@@ -96,20 +103,23 @@ present the instant the class initializes.
    `CommandRegisterer`.
 2. Version banner + the **NBT-API self-test** (`NBTSelfTest.run()`; a failure is logged, never
    fatal - only item/GUI NBT would be affected).
-3. The **Bukkit side**: `McConfigManager.initialize`, `Cooldown.initialize`,
-   `McCommandRegisterer.registerCommands`, `VaultIntegration.initialize`.
-4. Listeners: `PlayerLoginListener`, `PlayerInteractListener`, `PluginListener`, and the
+3. `ECEventBus.global().addNativeAudience(new McBukkitAudience())` - from here on every `ECEvent`
+   posted on the bus also reaches the server's own listeners (see [[Events]]).
+4. The **Bukkit side**: `McConfigManager.initialize`, `McCommandRegisterer.registerCommands`.
+5. Listeners: `PlayerLoginListener`, `PlayerInteractListener`, `PluginListener`, and the
    AuthMe-vs-Vanilla login variant chosen by whether AuthMe is enabled.
-5. `WorldEditIntegration.initialize()` if WorldEdit is present.
-6. `FCTickUtil.getTickCount()` starts the tick counter.
+6. `WorldEditIntegration.initialize()` if WorldEdit is present.
+7. `FCTickUtil.getTickCount()` starts the tick counter.
 
-**Shutdown (`onDisable`).** `HandlerList.unregisterAll(this)` then
-`EverNifeCore.instance.onUnload()`, which calls `PlayerController.shutdown()` - flushing dirty
-player data and closing the storage backends.
+**Shutdown.** `onECPluginShutdownPre()` closes the open GUIs, removes the Bukkit audience from the
+bus (the mirror closes where it was opened) and then runs the inherited default, which unregisters
+this plugin's listeners and commands and drains its bus subscriptions. `onECPluginShutdown()` then
+calls `EverNifeCore.instance.onUnload()` -> `PlayerController.shutdown()`, flushing dirty player data
+and closing the storage backends.
 
 > The Hytale entry point (`EverNifeCoreHytalePlugin`) follows the same shape - register providers in
-> the constructor, run `onLoadPre()`/`onLoadPost()` in `setup()`, flush on `shutdown()`. See
-> [[Hytale Platform]].
+> the constructor, run the enable triple (`onLoadPre()` and the Hytale extras, audience included) in
+> `setup()`, flush on `shutdown()`. See [[Hytale Platform]].
 
 ---
 
@@ -128,6 +138,7 @@ backend engine itself.
 ## See also
 
 - [[Platform Abstraction]] - `ECProviders`/`IPlatform` and the platoverride pattern in depth.
+- [[Events]] - the platform-agnostic event bus and the audiences each platform registers on it.
 - [[Project Layout]] - the Gradle modules and how they fit together.
 - [[Java Versions and Toolchains|Java-Versions-and-Toolchains]] - one JDK 25 toolchain, Java 8
   bytecode via Jabel.

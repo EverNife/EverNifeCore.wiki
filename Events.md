@@ -1,0 +1,457 @@
+# Events
+
+**What this page covers:** the `ECEventBus` - one platform-agnostic bus that every EverNifeCore
+plugin subscribes to - how an event of yours becomes visible to the Bukkit or Hytale server, the
+order things are delivered in, and the traps that come with mirroring one event into two worlds.
+
+The bus lives in `br.com.finalcraft.evernifecore.eventbus` (`common`); the events it carries live
+under `br.com.finalcraft.evernifecore.api.events`.
+
+---
+
+## The two halves of a post
+
+`ECEventBus.post(event)` runs two phases, in this order:
+
+1. **The local phase** - every handler subscribed on the bus, in priority order.
+2. **The native phase** - the registered `ECNativeAudience`s, in registration order. Bukkit and
+   Hytale are audiences like any other, and anything else - a Forge bridge on a hybrid server, say -
+   plugs into the same seam.
+
+```mermaid
+flowchart TD
+    P["producer: bus.post(event)"] --> L["local phase<br/>every subscriber, priority order"]
+    L --> G{"instanceof ECEvent<br/>and this bus mirrors?"}
+    G -->|"no"| R["return the event"]
+    G -->|"yes"| A1{"audience.hasListeners(event)?"}
+    A1 -->|"no"| A2["next audience"]
+    A1 -->|"yes"| D["audience.dispatch(event)"]
+    D --> A2
+    A2 --> R
+```
+
+`post` returns the event, so a producer can read back whatever the handlers changed on it. A handler
+or an audience that throws is logged and skipped - it never breaks the producer, and it never stops
+the ones queued behind it.
+
+### Getting the bus
+
+```java
+ECEventBus bus = EverNifeCore.getEventBus();   // same object as ECEventBus.global()
+```
+
+`ECEventBus.global()` is a static holder in `common`, created once per classloader. It exists before
+any platform loads, which is why it is **not** a registered provider: a re-instantiated platform
+cannot orphan the subscriptions taken against it.
+
+`ECEventBus.create()` builds a **scoped** bus for a subsystem's own traffic. It never mirrors: an
+audience added to it is accepted and never called.
+
+---
+
+## Two shapes of event, and the hierarchy is the policy
+
+There is no `mirrorsToPlatform()` flag and no per-event configuration. What an event extends is the
+whole statement:
+
+| Declaration | Reaches the bus subscribers | Reaches the platforms |
+|---|---|---|
+| `implements IECEvent` | yes | **never** - by construction |
+| `extends ECEvent` | yes | yes, when an audience has listeners |
+
+`ECEvent` is a [platoverride stub](Platform-Abstraction): `api-contracts` holds an abstract class
+with no body, and each platform ships the real one under the same fully-qualified name. On Bukkit
+that real class **is** an `org.bukkit.event.Event`; on Hytale it **is** an `IEvent<Void>`.
+
+**In a platform-agnostic module you write both clauses:**
+
+```java
+public class ShopPurchaseEvent extends ECEvent implements IECEvent {
+
+    private final PlayerData buyer;
+
+    public ShopPurchaseEvent(PlayerData buyer) {
+        this.buyer = buyer;
+    }
+
+    public PlayerData getBuyer() {
+        return buyer;
+    }
+}
+```
+
+The stub deliberately does not implement `IECEvent`: that interface lives in `common`, which already
+depends on `api-contracts`, and the reverse dependency is a build cycle. Inside a platform module
+(`minecraft`, `hytale`) the real base already carries `IECEvent`, so `extends ECEvent` alone
+compiles - but the two-clause form compiles and runs **everywhere**, and the one-clause form does
+not. Write both unless you are certain the class will never leave the platform module.
+
+An event that must stay inside your plugin - the hot one fired thousands of times a tick - stops at
+`implements IECEvent`. No audience can ever see it, and nothing has to remember to keep it out.
+
+### Cancellation
+
+Cancelling goes through `ECCancellable`, which is a platoverride stub too - the real one extends
+Bukkit's `Cancellable` / Hytale's `ICancellable`, so a native listener cancels through the API it
+already knows and the bus sees it.
+
+```java
+public class ShopPurchaseEvent extends ECEvent implements IECEvent, ECCancellable {
+
+    private boolean cancelled;
+
+    @Override
+    public boolean isCancelled() {
+        return cancelled;
+    }
+
+    @Override
+    public void setCancelled(boolean cancelled) {
+        this.cancelled = cancelled;
+    }
+}
+```
+
+A bare `isCancelled`/`setCancelled` pair **without** `ECCancellable` is cancellation nobody honours:
+the bus only steps a handler aside for an `ECCancellable`, and a platform only offers "cancel" for
+its own `Cancellable`. See [Names an event may not take](#names-an-event-may-not-take).
+
+---
+
+## Subscribing
+
+### Functionally, with a handle
+
+```java
+ECEventSubscription<ECPlayerQuitEvent> subscription =
+        EverNifeCore.getEventBus().subscribe(ECPlayerQuitEvent.class, event -> {
+            event.getPlayerData().markDirty();
+        });
+
+subscription.unsubscribe();   // idempotent; isActive() answers false afterwards
+```
+
+Four overloads, so priority and plugin ownership are independent choices:
+
+| Overload | What it adds |
+|---|---|
+| `subscribe(Class, Consumer)` | NORMAL priority, nobody owns it |
+| `subscribe(Class, ECEventPriority, Consumer)` | a priority |
+| `subscribe(ECPluginData, Class, Consumer)` | ownership: dropped on that plugin's shutdown |
+| `subscribe(ECPluginData, Class, ECEventPriority, Consumer)` | both |
+
+**Prefer the owned overloads inside a plugin.** The default `IECPluginBootstrap.onECPluginShutdownPre()`
+calls `unsubscribeAll(getPluginData())` alongside the listener and command cleanup, so an owned
+subscription cannot outlive the plugin that took it:
+
+```java
+EverNifeCore.getEventBus().subscribe(getPluginData(), ECPlayerFullyLoggedInEvent.class, event -> {
+    event.getPlayer().sendMessage("welcome back");
+});
+```
+
+If you override `onECPluginShutdownPre()`, call `super.onECPluginShutdownPre()` or you take that
+drain away.
+
+### Annotated, on a listener
+
+Any `ECListener` registered through `ECListener.register(...)` is handed to the bus automatically -
+its `@ECEventHandler` methods taking an `IECEvent` are subscribed, and `unregisterThis()` drops
+them:
+
+```java
+public class ShopListener implements ECListener {
+
+    @ECEventHandler(priority = ECEventPriority.LAST)
+    public void onLogin(ECPlayerFullyLoggedInEvent event) {
+        Player player = event.getPlayer().getDelegate(Player.class);
+        //...
+    }
+}
+```
+
+For an object that is not an `ECListener`, `bus.register(listener)` / `bus.unregister(listener)`
+scan it by hand. That scan only takes methods whose single parameter is an `IECEvent`; anything else
+is left to the platform route below.
+
+### Subscribing to a supertype or a marker interface
+
+The dispatch index matches with `isAssignableFrom`, which covers superclasses **and** interfaces:
+
+- subscribing to `ECPluginReloadEvent` hears both `Pre` and `Post`;
+- subscribing to an interface your events carry hears every one of them.
+
+A subscription taken while a delivery is running only hears the **next** post: the plan a post
+iterates is a snapshot, so subscribing (or posting again) from inside a handler is safe.
+
+---
+
+## Priority
+
+`ECEventPriority` is a five-step scale over `short` values, lowest first:
+
+| Step | Value | Bukkit equivalent |
+|---|---|---|
+| `FIRST` | -21844 | `LOWEST` |
+| `EARLY` | -10922 | `LOW` |
+| `NORMAL` | 0 | `NORMAL` |
+| `LATE` | 10922 | `HIGH` |
+| `LAST` | 21844 | `HIGHEST` |
+
+Handlers at the same priority run in the order they subscribed.
+
+`@ECEventHandler` also takes a raw `priorityValue()` for the handler that has to sit right before or
+after another one; it wins over `priority()` when set. Every route that registers an
+`@ECEventHandler` - the bus, the Bukkit route and the Hytale route - resolves it through the same
+`ECEventPriority.of(annotation)`, so none of them can honour only half of it.
+
+```java
+@ECEventHandler(priorityValue = -30000)   // earlier than FIRST
+public void veryEarly(ECPlayerQuitEvent event) { }
+```
+
+> `-1` is the sentinel meaning "no raw value given", so it is the one `short` you cannot ask for -
+> a handler declaring `priorityValue = -1` gets the `priority()` step instead. Use `0` or `-2`.
+
+`toBukkitPriority` cuts the EC scale at the midpoints between its own steps. **`MONITOR` is
+unreachable on purpose**: it is Bukkit's watch-never-change slot, and an EC handler asking for
+`LAST` is asking to be last among handlers, not to stop being one. `McECEventHandlers.toBukkitPriority(short)`
+is public for a plugin building a bridge of its own. On Hytale the `short` is passed straight
+through, because Hytale uses the same scale.
+
+---
+
+## Where an `@ECEventHandler` method ends up
+
+One annotation, three destinations. **The parameter type decides**, and it is asked in this order:
+
+```mermaid
+flowchart TD
+    M["@ECEventHandler method<br/>on a registered ECListener"] --> Q1{"parameter is an IECEvent?"}
+    Q1 -->|"yes"| BUS["subscribed on the ECEventBus"]
+    Q1 -->|"no"| Q2{"parameter is the platform's<br/>own event type?"}
+    Q2 -->|"yes"| NAT["registered on the native bus<br/>Bukkit registerEvent / Hytale registerGlobal"]
+    Q2 -->|"no"| ERR["logged, and the WHOLE listener<br/>is rolled back"]
+```
+
+`IECEvent` is asked **first**, and that is not an accident: an `ECEvent` is both an `IECEvent` and a
+platform event, so registering it on the native bus as well would deliver it twice - once from the
+bus, once from the mirror the bus feeds.
+
+| Parameter type | Registered by | Notes |
+|---|---|---|
+| `IECEvent` subtype | `ECEventBus` | the platform route skips it |
+| `org.bukkit.event.Event` | `pluginManager.registerEvent(...)` | executor filters by the exact parameter type |
+| Hytale `IEvent` | `eventRegistry.registerGlobal(...)` | `ignoreCancelled` honoured for `ICancellable` |
+| anything else | nothing | severe log + `RuntimeException`, listener rolled back |
+
+**The rollback is total.** A listener with one unregisterable `@ECEventHandler` method gets
+`HandlerList.unregisterAll(listener)` (Hytale: every registration undone) and the registration
+throws - the plain `@EventHandler` methods it also had go with it. Half a listener answering events
+is worse than one that plainly did not load.
+
+Bukkit's own `@EventHandler` keeps working exactly as before, on the same listener if you like. The
+Bukkit route exists because a `@ECEventHandler` method carries no `@EventHandler`, so the server's
+own scan never sees it.
+
+---
+
+## The canonical events
+
+Three events ship with the core. All of them are `extends ECEvent`, so a plain platform listener
+hears them too.
+
+| Event | Fired when |
+|---|---|
+| `api.events.player.ECPlayerFullyLoggedInEvent` | the player is in-game **and** their `PlayerData` is attached |
+| `api.events.player.ECPlayerQuitEvent` | the player leaves, **before** the detach and flush |
+| `api.events.reload.ECPluginReloadEvent.Pre` / `.Post` | around an ECPlugin reload |
+
+**`ECPlayerFullyLoggedInEvent`** is the point where `PlayerData.getPlayer()` answers. Each platform
+decides when that point is reached - the join plus a tick on Bukkit, the connect plus the loaded
+data on Hytale - and a player who left in between is never announced at all. `getPlayerData()`,
+`getPlayer()` (an `FPlayer`) and `getPDSection(Class)` (the section, waited for) are on it.
+
+`isExternalAuthLogin()` answers whether the login only completed once an external authentication
+flow did - AuthMe on Bukkit today. It is a platform-agnostic question: a platform with no such flow
+answers `false`.
+
+**`ECPlayerQuitEvent`** is fired while the data is still attached and its sections still cached, so a
+handler can read it - and whatever it dirties there rides the flush that immediately follows. That
+ordering is the whole reason the event exists at that spot.
+
+**`ECPluginReloadEvent`** declares the platoverride clause on the outer class, and `Pre`/`Post`
+extend it. Subscribing to the outer type hears both halves.
+
+---
+
+## Threading
+
+**The producer's contract: build and post on the same thread.**
+
+`ECEvent()` snapshots the thread that built it - on Bukkit, `!Bukkit.isPrimaryThread()` becomes the
+event's async flag. `ECEvent(boolean async)` declares it explicitly, for an event that is
+asynchronous by nature whichever thread happens to build it. (Hytale has no per-event async flag: it
+accepts the value and ignores it.)
+
+```java
+public class BackgroundSyncEvent extends ECEvent implements IECEvent {
+    public BackgroundSyncEvent() {
+        super(true);   // always asynchronous, wherever it is built
+    }
+}
+```
+
+When the flag and the posting thread disagree, the Bukkit audience **logs the mismatch with the
+producer's stack and skips only the native phase** - the local phase already ran, and its
+subscribers already had the event. Skipping is the lesser evil: a sync event fired off the main
+thread does not throw on the old servers, it silently serializes every caller on the plugin
+manager's global monitor.
+
+See [Scheduler & Threading](Scheduler-and-Threading) for getting back onto the main thread.
+
+---
+
+## Names an event may not take
+
+On Bukkit, an `ECEvent` **is** an `org.bukkit.event.Event`. Its plumbing is off limits, and a clash
+is not a compile error - it is a server that fails at classload, or an event nobody hears.
+
+An `ECEvent` subtype must not declare:
+
+- `isAsynchronous` - **final** on Bukkit's `Event`; redeclaring it is a `VerifyError` the moment the
+  class loads;
+- `getEventName`, `getHandlers`, `getHandlerList`, `callEvent` - how the server finds and fires
+  listeners;
+- `isCancelled` / `setCancelled` **without** implementing `ECCancellable`.
+
+Your events are written against the stub, which has none of those members, so nothing but a test
+stands between a harmless-looking method and a refused class. The [Testing Toolkit](Testing-Toolkit)
+publishes the guard - point it at your own events:
+
+```java
+@Test
+void myEventsDeclareNothingReserved() {
+    assertEquals(Collections.emptyList(), ECEventConformance.checkAll(
+            ShopPurchaseEvent.class,
+            ShopRestockEvent.class));
+}
+```
+
+`ECEventConformance.check(Class)` returns one line per violation and an empty list when the type
+conforms - it reports, it does not throw. It checks **the classes you name**; there is no classpath
+scan, so a new event is only guarded once it is added to that list.
+
+---
+
+## What mirroring costs, and the hot event
+
+Every EC event shares **one** `HandlerList` on Bukkit. It has to: an event declared in a
+platform-agnostic module cannot give itself the `static getHandlerList()` Bukkit looks for up the
+hierarchy.
+
+The consequence is a **conservative gate**. `McBukkitAudience.hasListeners(...)` can only answer
+"does anyone listen to *any* EC event", so it opens for an event nobody listens to as long as a
+sibling has a listener. What that costs is one `callEvent` per post, whose generated executors then
+filter by the handler's parameter type - so a listener still only ever hears its own event.
+
+For an event fired often enough that this matters, pick one of three:
+
+| Option | How | What you give up |
+|---|---|---|
+| Keep it off the mirror | `implements IECEvent`, do not extend `ECEvent` | no platform listener can ever hear it |
+| Skip the mirror per post | `bus.postLocal(event)` | the platforms miss *that* post; the type stays mirrorable |
+| Keep it native | a plain platform event, outside the bus | it is not portable to the other platform |
+
+The Hytale audience has a per-level gate instead, because Hytale dispatches by **exact** class: the
+audience climbs the chain from the concrete class up to (and not including) `ECEvent`, dispatching at
+each level that has a consumer. That is what keeps "subscribe to the base, hear the family" true
+there. Asking the gate creates that class's registry on the Hytale bus, which is the price of a gate
+that tells the truth - Hytale's own `hasListener()` default answers `true` unconditionally.
+
+---
+
+## Migrating consumers: per event, never per plugin
+
+While the ecosystem moves from platform-native events to the bus, a producer and a consumer can
+disagree about which world an event lives in. The failure mode is **double delivery**:
+
+> A plugin that both subscribes to `ECPlayerFullyLoggedInEvent` on the bus **and** keeps a Bukkit
+> `@EventHandler` for the same event runs its logic twice - the bus delivers once, and the mirror
+> makes the server deliver again.
+
+The rule that avoids it: **migrate consumers one event at a time, not one plugin at a time.** For a
+given event, move every listener of it to the bus in the same change, and delete the native one.
+Two events of the same plugin may sit in different states without any harm; two listeners of the
+same event may not.
+
+The same hazard is why the `@ECEventHandler` router asks `IECEvent` first: within one listener it
+picks the bus and stays there.
+
+---
+
+## Writing your own native audience
+
+`ECNativeAudience` is the seam Bukkit and Hytale themselves go through. Anything else that speaks a
+native bus - a Forge bridge on a hybrid server, a test double, a metrics tap - registers the same
+way:
+
+```java
+public class MyAudience implements ECNativeAudience {
+
+    @Override
+    public String name() {
+        return "my-bus";
+    }
+
+    @Override
+    public boolean hasListeners(IECEvent event) {
+        return MyNativeBus.hasSubscribers();
+    }
+
+    @Override
+    public void dispatch(IECEvent event) {
+        MyNativeBus.publish(event);
+    }
+}
+```
+
+```java
+ECEventBus.global().addNativeAudience(new MyAudience());     // in your enable
+ECEventBus.global().removeNativeAudience("my-bus");          // in your shutdown
+```
+
+- The SPI is typed on `IECEvent`, not `ECEvent`. An audience that wraps the event rather than
+  casting it needs nothing from `api-contracts` on its classpath.
+- `addNativeAudience` is **idempotent by `name()`**: re-registering replaces the audience in place,
+  keeping delivery order stable across a re-enable instead of stacking a second copy that would
+  deliver everything twice.
+- `dispatch` receives the **same instance** the producer posted, and is only called after
+  `hasListeners` said yes. An audience is expected to swallow and log its own errors; the bus catches
+  whatever escapes anyway, and the remaining audiences still run.
+- `getNativeAudiences()` returns the current list, in delivery order.
+
+---
+
+## Lifetime and reloads
+
+The global bus is a static holder: it lives as long as its classloader does. Both platform loaders
+register their audience in `onECPluginEnablePost()` and remove it in `onECPluginShutdownPre()`, so a
+normal enable/disable cycle leaves no stale audience behind.
+
+> **Reloading the core itself with a plugin manager (plugman and friends) is not supported.** It
+> builds a new classloader, and with it a second `ECEventBus.global()` that knows none of the earlier
+> subscriptions - producers post into one bus while the subscribers wait on the other. Restart the
+> server; this is the same reason [Installation](Installation) says never to `/reload`.
+
+---
+
+## See also
+
+- [Platform Abstraction](Platform-Abstraction) - the platoverride pattern `ECEvent` and
+  `ECCancellable` are built on.
+- [PlayerData & PDSections](PlayerData-and-PDSections) - what the login and quit events hand you.
+- [Scheduler & Threading](Scheduler-and-Threading) - main thread, async work, and the tick.
+- [Testing Toolkit](Testing-Toolkit) - `RecordingAudience`, `EventBuses.mirroring()` and
+  `ECEventConformance`.
+- [Hytale Platform](Hytale-Platform) - the second audience and its exact-class dispatch.

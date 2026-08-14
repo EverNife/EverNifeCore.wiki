@@ -194,10 +194,18 @@ PlatformConformance.summarize(myPlatform);
 
 EconomyConformance.check(provider);                          // read-only
 EconomyConformance.checkMutating(provider, scratchAccount);  // moves money on an account you name
+
+ECEventConformance.checkAll(MyEvent.class, MyOtherEvent.class);
 ```
 
 `PlatformConformance` is what a new `IPlatform` implementation is held to. `EconomyConformance` is the
-same idea for an `IEconomyProvider` - see [Economy](Economy).
+same idea for an `IEconomyProvider` - see [Economy](Economy). `ECEventConformance` holds an `ECEvent`
+subtype to the names its platform base reserves; it checks the classes you name, so a new event only
+becomes guarded once you add it to the call - see [Events](Events).
+
+Every `check`/`checkAll` here **reports** rather than throws: it returns one line per violation and an
+empty list when the subject conforms, so the caller decides whether that is an assertion failure or a
+log line.
 
 ---
 
@@ -210,6 +218,8 @@ same idea for an `IEconomyProvider` - see [Economy](Economy).
 | `Locales.perPlayerLocale(baseDir)` | a world where each reader has their own language; `reader(name, lang)` builds one |
 | `Locales.message(plugin, key, langAndText...)` | a `LocaleMessage` built inline |
 | `Economies.inMemory().balance(uuid, amount).build()` | a working economy provider; `Economies.absent()` is none at all |
+| `EventBuses.mirroring()` | an [event bus](Events) that mirrors into its audiences without being the global one |
+| `new RecordingAudience()` | a native audience with no native bus behind it: `getDispatched()`, `getDispatchedOf(Class)`, `setHasListeners(boolean)`, `getGateChecks()` |
 
 ---
 

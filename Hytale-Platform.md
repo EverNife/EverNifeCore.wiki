@@ -19,7 +19,8 @@ For how a platform plugs into the core in general, see [[Platform Abstraction]].
 |---|---|
 | `EverNifeCoreHytalePlugin` | The plugin entry point (`com.hypixel.hytale...JavaPlugin` subclass). |
 | `HyPlatform` | The `IPlatform` implementation (`getPlatformProviderId()` returns `"hytale"`). |
-| `HyECPluginExtractor` / `HyECEventDispatcher` | The other two providers. |
+| `HyECPluginExtractor` | The other provider registered in the constructor. |
+| `HyHytaleAudience` | The Hytale side of the [Events](Events) bus: mirrors an `ECEvent` into the server's own bus. |
 | `HyConfigTypes` | Registers Hytale's config types (vectors, locations) on `ConfigFactory`. |
 | `HyFCScheduler` | The real class behind the `api-contracts` scheduler stub. |
 | `HytaleFPlayer` | The `FPlayer` adapter for a Hytale `PlayerRef`. |
@@ -31,12 +32,14 @@ For how a platform plugs into the core in general, see [[Platform Abstraction]].
 `EverNifeCoreHytalePlugin` follows the same shape as the Bukkit loader
 ([[Architecture Overview|Architecture-Overview]]):
 
-- **Constructor** - registers the three providers (`IECPluginExtractor`, `IPlatform`,
-  `ECEventDispatcher`), sets the Hytale region grid, and calls `onLoaderInstantiate(...)`.
-- **`setup()`** - runs `EverNifeCore.instance.onLoadPre()` (the common bootstrap:
-  `ConfigManager`, `Cooldown`, `CommandRegisterer`), then `HyVaultIntegration.initialize()`,
-  `HyCommandRegisterer.registerCommands(...)`, the login listener, and `onLoadPost()`.
-- **`shutdown()`** - calls `onUnload()`, which flushes dirty player data and closes storage.
+- **Constructor** - registers `IECPluginExtractor` and `IPlatform`, then the economy provider through
+  `HyVaultIntegration.register()`, sets the Hytale region grid, and calls `onLoaderInstantiate(...)`.
+- **`setup()`** - runs the enable triple. `EverNifeCore.instance.onLoadPre()` is the common bootstrap
+  (`ConfigManager`, `Cooldown`, `CommandRegisterer`); the Hytale extras then register
+  `HyHytaleAudience` on the event bus, `HyCommandRegisterer.registerCommands(...)` and the login
+  listener.
+- **`shutdown()`** - removes the audience from the bus, unregisters this plugin's listeners, commands
+  and bus subscriptions, then calls `onUnload()`, which flushes dirty player data and closes storage.
 
 Because `onLoadPre()` runs the shared `CommandRegisterer`, the framework's own admin commands
 (`/account`, the storage transfer/status commands, the cooldown command, ...) are registered on
@@ -101,6 +104,8 @@ the PlaceholderAPI and VaultUnlocked Hytale plugins.
 ## See also
 
 - [[Platform Abstraction]] - how `HyPlatform` and the platoverride stubs plug into the core.
+- [[Events]] - the event bus, and why the Hytale audience climbs the event's supertype chain (this
+  server's bus dispatches by exact class).
 - [[Java Versions and Toolchains|Java-Versions-and-Toolchains]] - why Hytale is plain Java 25.
 - [[Building from Source|Building-from-Source]] - `:hytale:shadowJar` and the Hytale repositories.
 - [[Storage Backends]] - the `storage.yml` backend picker (and the MySQL caveat above).

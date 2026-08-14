@@ -27,7 +27,7 @@ public <T> T provide(Class<T> clazz);                        // look up (throws 
 |---|---|---|
 | `getPlatform()` | `IPlatform` | `McPlatform` / `HyPlatform` |
 | `getECPluginExtractor()` | `IECPluginExtractor` | `McECPluginExtractor` / `HyECPluginExtractor` |
-| `getEventDispatcher()` | `ECEventDispatcher` | `McECEventDispatcher` / `HyECEventDispatcher` |
+| `getEconomy()` / `getEconomyOrNull()` | `IEconomyProvider` | `VaultIntegration` / `HyVaultIntegration` |
 
 `EverNifeCore.getPlatform()` is a shortcut for `getProviders().getPlatform()`.
 
@@ -35,6 +35,11 @@ public <T> T provide(Class<T> clazz);                        // look up (throws 
 > core code runs before the platform entry point has registered its providers - which is why each
 > platform registers them as early as possible (Bukkit: the plugin's instance initializer; Hytale:
 > the plugin constructor).
+
+`ECProviders.getEventBus()` sits on the same class but is **not** backed by the registry: it returns
+`ECEventBus.global()`, a static holder in `common`. The bus therefore exists before any platform
+loads, and a re-instantiated platform cannot orphan the subscriptions taken against it. Platforms
+reach it from the other side - by registering an `ECNativeAudience` on it, see [[Events]].
 
 ### What `IPlatform` covers
 
@@ -95,11 +100,12 @@ The stubs (all under `api-contracts`):
 |---|---|
 | `api.platoverride.player.FPlayerAdapter` | each platform's player adapter |
 | `api.platoverride.argumento.ArgumentoAdapter` | each platform's argument adapter |
-| `minecraft.argumento.MinecraftArgumento` | minecraft |
 | `minecraft.scheduler.McFCScheduler` | minecraft |
 | `hytale.scheduler.HyFCScheduler` | hytale |
 | `api.platoverride.eclistener.IECBaseListener` | each platform's listener base |
 | `api.platoverride.math.game.adapter.GameVecPlatformAdapterConverter` | each platform's vec converter |
+| `api.events.base.ECEvent` | Bukkit: an `org.bukkit.event.Event`; Hytale: an `IEvent<Void>` - see [Events](Events) |
+| `api.events.base.ECCancellable` | each platform's own `Cancellable` |
 
 **Concretely.** The `McFCScheduler` stub in `api-contracts` is just:
 
@@ -144,6 +150,7 @@ When `common` needs something a platform must provide, pick the mechanism by sha
 ## See also
 
 - [[Architecture Overview|Architecture-Overview]] - the two mechanisms in context + startup order.
+- [[Events]] - the event bus, the `ECEvent`/`ECCancellable` stubs and the `ECNativeAudience` seam.
 - [[Hytale Platform]] - the second `IPlatform` implementation and its current state.
 - [[Java Versions and Toolchains|Java-Versions-and-Toolchains]] - why `api-contracts`/`common` are
   Java-8-bytecode modules.

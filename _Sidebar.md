@@ -27,6 +27,7 @@
 
 **Config & Minecraft Systems**
 - [Configuration](Configuration)
+- [Events](Events)
 - [Scheduler & Threading](Scheduler-and-Threading)
 - [Items & NBT](Items-and-NBT)
 - [GUI Framework](GUI-Framework)

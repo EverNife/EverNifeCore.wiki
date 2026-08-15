@@ -203,6 +203,13 @@ same idea for an `IEconomyProvider` - see [Economy](Economy). `ECEventConformanc
 subtype to the names its platform base reserves; it checks the classes you name, so a new event only
 becomes guarded once you add it to the call - see [Events](Events).
 
+`ECEventConformance` checks three things: the reserved names (`isAsynchronous`, `getEventName`,
+`getHandlers`, `callEvent`), `isCancelled`/`setCancelled` on an event that does not implement
+`ECCancellable`, and - for the one Bukkit member an event **may** declare - the **shape** of
+`getHandlerList`. Bukkit finds that method by name up the hierarchy, invokes it static and casts what
+comes back, so the guard accepts only a **public, static, no-parameter, non-void** one and names the
+`ECEvent.getHandlerListOf(...)` form in the failure line.
+
 Every `check`/`checkAll` here **reports** rather than throws: it returns one line per violation and an
 empty list when the subject conforms, so the caller decides whether that is an assertion failure or a
 log line.
@@ -219,7 +226,29 @@ log line.
 | `Locales.message(plugin, key, langAndText...)` | a `LocaleMessage` built inline |
 | `Economies.inMemory().balance(uuid, amount).build()` | a working economy provider; `Economies.absent()` is none at all |
 | `EventBuses.mirroring()` | an [event bus](Events) that mirrors into its audiences without being the global one |
-| `new RecordingAudience()` | a native audience with no native bus behind it: `getDispatched()`, `getDispatchedOf(Class)`, `setHasListeners(boolean)`, `getGateChecks()` |
+| `new RecordingAudience()` | a native audience with no native bus behind it: `getDispatched()`, `getDispatchedOf(Class)`, `setHasListeners(boolean)`, `getGateChecks()`, `reset()` |
+
+`RecordingAudience` implements the audience gate as `hasListeners(Class<? extends IECEvent> eventType)`
+- the bus asks per class, before any event exists - and counts every ask in `getGateChecks()`, so zero
+is the proof the bus never even considered the audience. `setHasListeners(...)` flips the gate but does
+**not** tell the bus by itself: a test driving the listener watches calls
+`bus.refreshListenerWatches()` afterwards, exactly as a real native audience does when its own
+listeners appear or vanish.
+
+```java
+ECEventBus bus = EventBuses.mirroring();
+RecordingAudience audience = new RecordingAudience();
+audience.setHasListeners(false);
+bus.addNativeAudience(audience);
+
+List<String> log = new ArrayList<>();
+bus.watchListeners(SampleEvent.class, () -> log.add("first"), () -> log.add("last"));
+assertEquals(Collections.emptyList(), log);
+
+audience.setHasListeners(true);
+bus.refreshListenerWatches();
+assertEquals(Collections.singletonList("first"), log);
+```
 
 ---
 

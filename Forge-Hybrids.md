@@ -117,11 +117,15 @@ the name `forge`. The Bukkit entry point adds it at enable and removes it at shu
 Bukkit one - see [Architecture Overview](Architecture-Overview#startup-sequence-bukkit).
 
 Its gate is the hybrid detection `ForgeListener` already does, and deliberately the only one - a second
-probe could disagree with the first. So:
+probe could disagree with the first. What that detection decides is only whether to *speak*: the gate
+itself answers **`false` on every server**, because an audience that cannot deliver has no listeners,
+whatever the Forge side registered. So:
 
 - **on a server with no Forge**, `hasListeners(...)` answers `false`, `dispatch(...)` never runs, and
   the audience costs nothing. It is registered unconditionally precisely because that case is free;
-- **on a hybrid**, the gate opens, `dispatch(...)` runs, and it says this, once per run:
+- **on a hybrid**, `hasListeners(...)` answers `false` all the same, and `dispatch(...)` never runs
+  either. The first time the bus asks - a post, an `ECEventBus.hasListeners(...)`, a listener watch
+  being evaluated - the audience says this, once per run:
 
 ```text
 [ECEventBus] This server has a Forge side and the 'forge' audience is registered, but no event can
@@ -129,13 +133,18 @@ reach the Forge bus yet: posting one needs a compiled carrier extending this era
 and none is built. Bukkit listeners are unaffected. This is said once.
 ```
 
+Answering the hybrid flag instead would be worse than useless: it would hold every listener watch open
+and make every gated event be built - on exactly the hybrid servers this project runs on - for a bus
+nothing reaches. `dispatch(...)` stays a no-op rather than being removed, so a caller that bypasses
+the gate loses nothing.
+
 **Why nothing crosses, and why it is not a matter of effort.** A Forge bus takes a subclass of its
 era's `Event` - and `Event` is a *class*. Reflection can call a bus and instantiate a class that
 exists; it cannot define a subclass, and `Proxy` only implements interfaces. Each Forge era declares
 that base under a different name, so the route out is one compiled carrier per era, not one reflective
 call. Until such a carrier exists, the audience is a seam that is wired, asked and idle.
 
-Nothing about this affects Bukkit listeners: the [Bukkit audience](Events#what-mirroring-costs-and-the-hot-event)
+Nothing about this affects Bukkit listeners: the [Bukkit audience](Events#the-bukkit-side-one-handler-list-per-event-if-the-event-asks-for-one)
 mirrors as it always did, and the `forge` audience runs after it.
 
 ---

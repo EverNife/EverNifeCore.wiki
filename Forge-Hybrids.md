@@ -11,7 +11,7 @@ inert.** No Forge class is loaded, nothing is logged, and the one entry point th
 with a message instead. That is the case that runs on almost every server, so it is the one that had to
 be free.
 
-The code lives in the `minecraft` module: `br.com.finalcraft.evernifecore.listeners.forge` for the
+The code lives in the `minecraft` module: `br.com.finalcraft.evernifecore.minecraft.listeners.forge` for the
 inbound half, and `br.com.finalcraft.evernifecore.minecraft.eventbus.McForgeAudience` for the outbound
 one.
 

@@ -14,9 +14,9 @@ under `br.com.finalcraft.evernifecore.api.events`.
 `ECEventBus.post(event)` runs two phases, in this order:
 
 1. **The local phase** - every handler subscribed on the bus, in priority order.
-2. **The native phase** - the registered `ECNativeAudience`s, in registration order. Bukkit and
-   Hytale are audiences like any other, and anything else - a Forge bridge on a hybrid server, say -
-   plugs into the same seam.
+2. **The native phase** - the registered `ECNativeAudience`s, in registration order. Bukkit, Hytale
+   and the Forge side of a hybrid server are audiences like any other, and anything else plugs into
+   the same seam.
 
 ```mermaid
 flowchart TD
@@ -33,6 +33,19 @@ flowchart TD
 `post` returns the event, so a producer can read back whatever the handlers changed on it. A handler
 or an audience that throws is logged and skipped - it never breaks the producer, and it never stops
 the ones queued behind it.
+
+### The audiences that ship
+
+Three of them exist; a Bukkit server registers two, a Hytale server one.
+
+| Name | Registered by | What it does with the event |
+|---|---|---|
+| `bukkit` | the Bukkit entry point | fires it on the server, so a plain Bukkit listener hears it |
+| `forge` | the Bukkit entry point, right after `bukkit` | holds the seam to the Forge side of a hybrid Bukkit+Forge server. It is asked on every post there - but **nothing crosses it yet**, and on a server with no Forge its gate stays shut and it costs nothing. See [Forge Hybrids](Forge-Hybrids) |
+| `hytale` | the Hytale entry point | dispatches on Hytale's registry, climbing the event's supertype chain |
+
+The order is the registration order, and on Bukkit it is deliberate: the server's own listeners hear
+an event before anything bridging outwards does.
 
 ### Getting the bus
 
@@ -392,9 +405,9 @@ picks the bus and stays there.
 
 ## Writing your own native audience
 
-`ECNativeAudience` is the seam Bukkit and Hytale themselves go through. Anything else that speaks a
-native bus - a Forge bridge on a hybrid server, a test double, a metrics tap - registers the same
-way:
+`ECNativeAudience` is the seam Bukkit, Hytale and the Forge bridge themselves go through. Anything
+else that speaks a native bus - a test double, a metrics tap, another modding platform - registers
+the same way:
 
 ```java
 public class MyAudience implements ECNativeAudience {
@@ -435,9 +448,10 @@ ECEventBus.global().removeNativeAudience("my-bus");          // in your shutdown
 
 ## Lifetime and reloads
 
-The global bus is a static holder: it lives as long as its classloader does. Both platform loaders
-register their audience in `onECPluginEnablePost()` and remove it in `onECPluginShutdownPre()`, so a
-normal enable/disable cycle leaves no stale audience behind.
+The global bus is a static holder: it lives as long as its classloader does. Each platform loader
+registers its audiences in `onECPluginEnablePost()` and removes them in `onECPluginShutdownPre()` -
+two on Bukkit (`bukkit` and `forge`), one on Hytale - so a normal enable/disable cycle leaves no
+stale audience behind.
 
 > **Reloading the core itself with a plugin manager (plugman and friends) is not supported.** It
 > builds a new classloader, and with it a second `ECEventBus.global()` that knows none of the earlier
@@ -454,4 +468,6 @@ normal enable/disable cycle leaves no stale audience behind.
 - [Scheduler & Threading](Scheduler-and-Threading) - main thread, async work, and the tick.
 - [Testing Toolkit](Testing-Toolkit) - `RecordingAudience`, `EventBuses.mirroring()` and
   `ECEventConformance`.
-- [Hytale Platform](Hytale-Platform) - the second audience and its exact-class dispatch.
+- [Hytale Platform](Hytale-Platform) - the Hytale audience and its exact-class dispatch.
+- [Forge Hybrids](Forge-Hybrids) - the `forge` audience, the inbound `ForgeListener` API, and which
+  hybrids either of them has been run on.

@@ -334,6 +334,34 @@ the load happens, not on the code path - which is also why the test doubles neve
 
 ---
 
+## The Forge route is resolved by name, so a broken one only shows up on a real hybrid
+
+Everything EverNifeCore does on a hybrid Bukkit+Forge server - picking the adapter for the running
+hybrid, reading `MinecraftForge.EVENT_BUS`, calling that hybrid's register method - starts from a
+**string** and is looked up at runtime. No Forge type is compiled in, which is what lets one adapter
+serve eras that disagree about types.
+
+The price is that **nothing checks it until a server of that era runs it.** Not the compiler, not
+`checkLinkage`, not the unit suite - a wrong class name, a renamed method or a type an era moved
+compiles green and passes every test, then fails on somebody's server. This is the one place the core
+accepts that trade deliberately; on the Bukkit side [Version Compatibility](Version-Compatibility)
+refuses reflection for exactly this reason.
+
+What that means in practice:
+
+- **`ForgeListener.isAvailable()` answering `true` is not a promise the route works.** It says a
+  hybrid was detected by its API class, nothing more. The detection identifies the server's *flavor*,
+  and one branch can claim several Minecraft eras - so an adapter can be picked and still speak the
+  wrong era's vocabulary. There is a measured case of exactly that.
+- **A failure is not always a good message.** Where the lookup answers, the refusal names the class
+  and the member it wanted. Where the *server* breaks the lookup - a hybrid that rewrites reflection
+  through a classloader of its own - what surfaces is the raw JVM error, which can name a type that
+  has nothing to do with the real cause.
+- **Test on the hybrid you support.** Which ones have actually been run, and which have never been
+  touched, is on [Forge Hybrids](Forge-Hybrids); an untested branch there is unknown, not fine.
+
+---
+
 ## Hover does not exist on Hytale
 
 The Hytale server API has no hover, so a message rendered there drops its tooltip. A hover kind that
@@ -514,3 +542,4 @@ compiles cleanly there and then fails at runtime on a 1.7.10 server - only code 
 - [[Testing Toolkit|Testing-Toolkit]] - the published test engine, and why a lenient double hides bugs.
 - [[Logging and Debug Modules|Logging-and-Debug-Modules]] - the `{}` format in full, and the debug
   switches an admin flips.
+- [[Forge Hybrids|Forge-Hybrids]] - the by-name Forge route in full, and the hybrids it has run on.

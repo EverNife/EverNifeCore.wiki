@@ -41,6 +41,7 @@
 - [Platform Abstraction](Platform-Abstraction)
 - [Java Versions & Toolchains](Java-Versions-and-Toolchains)
 - [Hytale Platform](Hytale-Platform)
+- [Forge Hybrids](Forge-Hybrids)
 - [Building from Source](Building-from-Source)
 - [Testing Toolkit](Testing-Toolkit)
 - [Gotchas & Pitfalls](Gotchas-and-Pitfalls)

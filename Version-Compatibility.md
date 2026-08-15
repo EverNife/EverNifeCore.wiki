@@ -148,6 +148,12 @@ running era, most likely first, and the caller takes the first that loads. Up to
 relocated name and then the plain one; from 1.20.5 there is only the plain one, and no relocated name
 is invented for a version that never had one.
 
+The **Forge side of a hybrid server** is the one route resolved that way from end to end - class,
+field and method, all from strings, with no Forge artifact on any compile classpath. It is what lets a
+single adapter serve eras that disagree about types, and it carries the full cost described above: on
+that route the compiler verifies nothing at all, so a real hybrid of that era is the only test there
+is. See [Forge Hybrids](Forge-Hybrids).
+
 ## The compatibility modules
 
 Under `minecraft/modules/` sit three version-specific modules: `v1_7_10`, `v1_12_2` and `v1_16_5`. Despite
@@ -179,6 +185,8 @@ plugin-API compatibility shims. They compile to Java 8 bytecode for the 1.7.10 f
 
 ## See also
 
+- [Forge Hybrids](Forge-Hybrids) - what runs on a Bukkit+Forge hybrid, and on which of them it has
+  been measured.
 - [Items and NBT](Items-and-NBT) - version-gated item features and the NBT self-test.
 - [Integrations](Integrations) - WorldGuard/WorldEdit, which the compatibility modules back.
 - [Java Versions and Toolchains](Java-Versions-and-Toolchains) - the Java 8 bytecode floor and Jabel.

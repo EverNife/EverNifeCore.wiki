@@ -52,8 +52,8 @@ EverNifeCore.getProviders().getBaseProvider().register(IPlatform.class,         
 
 > **The event bus is deliberately not a provider.** `ECEventBus.global()` is a static holder in
 > `common`, so it is there before any platform loads and a re-instantiated platform cannot orphan the
-> subscriptions taken against it. Each platform instead registers an **audience** on it at enable
-> time - see [[Events]].
+> subscriptions taken against it. Each platform instead registers its **audiences** on it at enable
+> time - two on Bukkit, one on Hytale - see [[Events]].
 
 ### 2. Compile-time stubs (the "platoverride" pattern)
 
@@ -103,19 +103,35 @@ present the instant the class initializes.
    `CommandRegisterer`.
 2. Version banner + the **NBT-API self-test** (`NBTSelfTest.run()`; a failure is logged, never
    fatal - only item/GUI NBT would be affected).
-3. `ECEventBus.global().addNativeAudience(new McBukkitAudience())` - from here on every `ECEvent`
-   posted on the bus also reaches the server's own listeners (see [[Events]]).
+3. The two audiences, in this order - from here on the bus mirrors into this server (see [[Events]]):
+
+   ```java
+   ECEventBus.global().addNativeAudience(new McBukkitAudience());
+   ECEventBus.global().addNativeAudience(new McForgeAudience());
+   ```
+
+   Bukkit first, so a Forge mod never hears an event before this server's own listeners do. The
+   `forge` one is added unconditionally because it is free where there is no Forge: its gate answers
+   `false` and it never loads a Forge class - see [[Forge Hybrids|Forge-Hybrids]]. Both are keyed by
+   name, so a re-enable replaces an audience instead of stacking a second copy that would deliver
+   every event twice.
 4. The **Bukkit side**: `McConfigManager.initialize`, `McCommandRegisterer.registerCommands`.
 5. Listeners: `PlayerLoginListener`, `PlayerInteractListener`, `PluginListener`, and the
    AuthMe-vs-Vanilla login variant chosen by whether AuthMe is enabled.
 6. `WorldEditIntegration.initialize()` if WorldEdit is present.
 7. `FCTickUtil.getTickCount()` starts the tick counter.
 
-**Shutdown.** `onECPluginShutdownPre()` closes the open GUIs, removes the Bukkit audience from the
-bus (the mirror closes where it was opened) and then runs the inherited default, which unregisters
-this plugin's listeners and commands and drains its bus subscriptions. `onECPluginShutdown()` then
-calls `EverNifeCore.instance.onUnload()` -> `PlayerController.shutdown()`, flushing dirty player data
-and closing the storage backends.
+**Shutdown.** `onECPluginShutdownPre()` closes the open GUIs, then takes both audiences off the bus -
+the mirror closes where it was opened:
+
+```java
+ECEventBus.global().removeNativeAudience(McBukkitAudience.NAME);
+ECEventBus.global().removeNativeAudience(McForgeAudience.NAME);
+```
+
+and only then runs the inherited default, which unregisters this plugin's listeners and commands and
+drains its bus subscriptions. `onECPluginShutdown()` then calls `EverNifeCore.instance.onUnload()` ->
+`PlayerController.shutdown()`, flushing dirty player data and closing the storage backends.
 
 > The Hytale entry point (`EverNifeCoreHytalePlugin`) follows the same shape - register providers in
 > the constructor, run the enable triple (`onLoadPre()` and the Hytale extras, audience included) in
@@ -139,6 +155,7 @@ backend engine itself.
 
 - [[Platform Abstraction]] - `ECProviders`/`IPlatform` and the platoverride pattern in depth.
 - [[Events]] - the platform-agnostic event bus and the audiences each platform registers on it.
+- [[Forge Hybrids|Forge-Hybrids]] - the third audience, and the by-name route to a hybrid's Forge side.
 - [[Project Layout]] - the Gradle modules and how they fit together.
 - [[Java Versions and Toolchains|Java-Versions-and-Toolchains]] - one JDK 25 toolchain, Java 8
   bytecode via Jabel.

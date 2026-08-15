@@ -41,6 +41,7 @@ This wiki is the **developer guide**.
 | Hook Vault, PAPI, WorldEdit, protection plugins               | [Integrations](Integrations)                                       |
 | Charge, pay and read balances on any economy plugin           | [Economy](Economy)                                                 |
 | Target many Minecraft versions from one JAR                   | [Version Compatibility](Version-Compatibility)                     |
+| Reach the Forge side of a hybrid server                       | [Forge Hybrids](Forge-Hybrids)                                     |
 | Import a server's pre-3.0 YAML data                           | [Legacy Data Migration](Legacy-Data-Migration)                     |
 | Test a plugin against the core's own apparatus                | [Testing Toolkit](Testing-Toolkit)                                 |
 

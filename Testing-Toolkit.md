@@ -225,8 +225,12 @@ log line.
 | `Locales.perPlayerLocale(baseDir)` | a world where each reader has their own language; `reader(name, lang)` builds one |
 | `Locales.message(plugin, key, langAndText...)` | a `LocaleMessage` built inline |
 | `Economies.inMemory().balance(uuid, amount).build()` | a working economy provider; `Economies.absent()` is none at all |
-| `EventBuses.mirroring()` | an [event bus](Events) that mirrors into its audiences without being the global one |
+| `EventBuses.mirroring()` / `mirroring(handler)` | an [event bus](Events) that mirrors into its audiences without being the global one; the second form gives it an `ECEventExceptionHandler` of its own |
+| `EventBuses.installExceptionHandler(bus, handler)` | swaps the handler of any bus - the global one included - and hands back the previous one to restore |
+| `new FailingExceptionHandler()` | the handler that fails the test: a broken subscriber or watch callback becomes an `AssertionError` at the post, with the real failure as its cause |
+| `new RecordingExceptionHandler()` | the handler that writes failures down and throws nothing: `getFailures()` (subscription or watch, event, throwable), `getFailureCount()`, `reset()` |
 | `new RecordingAudience()` | a native audience with no native bus behind it: `getDispatched()`, `getDispatchedOf(Class)`, `setHasListeners(boolean)`, `getGateChecks()`, `reset()` |
+| `Plugins.fakePluginData(name, dir)` / `Plugins.forget(name)` | a ready `ECPluginData` for a plugin that exists only for the test - to own subscriptions and watches - and its removal |
 
 `RecordingAudience` implements the audience gate as `hasListeners(Class<? extends IECEvent> eventType)`
 - the bus asks per class, before any event exists - and counts every ask in `getGateChecks()`, so zero
@@ -242,12 +246,31 @@ audience.setHasListeners(false);
 bus.addNativeAudience(audience);
 
 List<String> log = new ArrayList<>();
-bus.watchListeners(SampleEvent.class, () -> log.add("first"), () -> log.add("last"));
+bus.watchListeners(() -> log.add("first"), () -> log.add("last"), SampleEvent.class);
 assertEquals(Collections.emptyList(), log);
 
 audience.setHasListeners(true);
 bus.refreshListenerWatches();
 assertEquals(Collections.singletonList("first"), log);
+```
+
+**A broken subscriber fails the test.** `@ECoreTest` installs a `FailingExceptionHandler` on the global
+bus for the length of the class and puts the previous handler back afterwards, so a subscriber that
+throws on the global bus fails the test at the post that drove it - instead of a SEVERE nobody reads.
+A test whose point is the breakage uses a scoped bus with a `RecordingExceptionHandler` and asserts on
+what the handler was handed:
+
+```java
+RecordingExceptionHandler recording = new RecordingExceptionHandler();
+ECEventBus bus = ECEventBus.create(recording);
+bus.subscribe(SampleEvent.class, event -> { throw new IllegalStateException("broken on purpose"); });
+bus.subscribe(SampleEvent.class, received::add);
+
+bus.post(new SampleEvent());
+
+assertEquals(1, received.size());                       // the queue behind the failure still ran
+assertEquals(1, recording.getFailureCount());
+assertTrue(recording.getFailures().get(0).getThrowable() instanceof IllegalStateException);
 ```
 
 ---

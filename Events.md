@@ -30,9 +30,9 @@ flowchart TD
     A2 --> R
 ```
 
-`post` returns the event, so a producer can read back whatever the handlers changed on it. A handler
-or an audience that throws is logged and skipped - it never breaks the producer, and it never stops
-the ones queued behind it.
+`post` returns the event, so a producer can read back whatever the subscribers changed on it. A
+subscriber that throws goes to the bus's [exception handler](#when-a-subscriber-throws) and an
+audience that throws is logged; neither breaks the producer, and neither stops the ones queued behind it.
 
 ### The audiences that ship
 
@@ -58,7 +58,8 @@ any platform loads, which is why it is **not** a registered provider: a re-insta
 cannot orphan the subscriptions taken against it.
 
 `ECEventBus.create()` builds a **scoped** bus for a subsystem's own traffic. It never mirrors: an
-audience added to it is accepted and never called.
+audience added to it is accepted and never called. `ECEventBus.create(handler)` gives it an
+[exception handler](#when-a-subscriber-throws) of its own.
 
 ---
 
@@ -144,16 +145,36 @@ ECEventSubscription<ECPlayerQuitEvent> subscription =
 subscription.unsubscribe();   // idempotent; isActive() answers false afterwards
 ```
 
-Four overloads, so priority and plugin ownership are independent choices:
+The subscriber is an `ECEventSubscriber<T>` - `void handle(T event) throws Throwable` - so a lambda
+may throw a checked exception without wrapping it; what happens to it is the bus's
+[exception handler](#when-a-subscriber-throws)'s call.
 
-| Overload | What it adds |
+Three forms, and everything beyond the defaults goes through one value object:
+
+| Form | What it does |
 |---|---|
-| `subscribe(Class, Consumer)` | NORMAL priority, nobody owns it |
-| `subscribe(Class, ECEventPriority, Consumer)` | a priority |
-| `subscribe(ECPluginData, Class, Consumer)` | ownership: dropped on that plugin's shutdown |
-| `subscribe(ECPluginData, Class, ECEventPriority, Consumer)` | both |
+| `subscribe(Class, subscriber)` | NORMAL priority, delivered even when cancelled, subtypes included, nobody owns it |
+| `subscribe(ECPluginData, Class, subscriber)` | the same, owned by the plugin: dropped on its shutdown - **the form to use inside a plugin** |
+| `subscribe(Class, ECSubscribeOptions, subscriber)` | whatever the options say |
 
-**Prefer the owned overloads inside a plugin.** The default `IECPluginBootstrap.onECPluginShutdownPre()`
+`ECSubscribeOptions` is immutable: `defaults()` is one shared instance, `ownedBy(plugin)` is the
+defaults owned by a plugin, and every `withX` hands back a copy (or the same instance when nothing
+changed):
+
+| Option | Effect |
+|---|---|
+| `withPriority(ECEventPriority)` / `withPriority(short)` | delivery order, lowest first; a tie keeps the order the subscriptions were taken in, whatever class each one named |
+| `withIgnoreCancelled(true)` | the subscriber steps aside once the event - an `ECCancellable` - is cancelled |
+| `withExact(true)` | the subscriber hears the class it named only, no subtype of it; `hasListeners(subtype)` does not count it |
+| `withPlugin(plugin)` | the owner, for the shutdown drain and for the operator to see |
+
+```java
+EverNifeCore.getEventBus().subscribe(ShopPurchaseEvent.class,
+        ECSubscribeOptions.ownedBy(getPluginData()).withPriority(ECEventPriority.LATE).withIgnoreCancelled(true),
+        event -> ledger.record(event));
+```
+
+**Prefer the owned forms inside a plugin.** The default `IECPluginBootstrap.onECPluginShutdownPre()`
 calls `unsubscribeAll(getPluginData())` alongside the listener and command cleanup, so an owned
 subscription cannot outlive the plugin that took it:
 
@@ -168,9 +189,9 @@ drain away.
 
 ### Annotated, on a listener
 
-Any `ECListener` registered through `ECListener.register(...)` is handed to the bus automatically -
-its `@ECEventHandler` methods taking an `IECEvent` are subscribed, and `unregisterThis()` drops
-them:
+Any `ECListener` registered through `ECListener.register(...)` is handed to the bus automatically, in
+the plugin's name - its `@ECEventHandler` methods taking an `IECEvent` are subscribed, and
+`unregisterThis()` drops them:
 
 ```java
 public class ShopListener implements ECListener {
@@ -183,19 +204,31 @@ public class ShopListener implements ECListener {
 }
 ```
 
-For an object that is not an `ECListener`, `bus.register(listener)` / `bus.unregister(listener)`
-scan it by hand. That scan only takes methods whose single parameter is an `IECEvent`; anything else
-is left to the platform route below.
+The annotation carries the same choices as the options - `priority`, `priorityValue`,
+`ignoreCancelled`, `exact` - and they are read into an `ECSubscribeOptions` too, so an annotated
+subscription and a functional one answer the same questions when [listed](#who-is-listening).
+
+For an object that is not an `ECListener`, `bus.register(listener)` / `bus.register(plugin, listener)`
+scan it by hand and hand back one `ECEventSubscription` per method taken; `bus.unregister(listener)`
+drops them. The scan only takes methods whose single parameter is an `IECEvent`; anything else is
+left to the platform route below.
 
 ### Subscribing to a supertype or a marker interface
 
-The dispatch index matches with `isAssignableFrom`, which covers superclasses **and** interfaces:
+A subscription hears the class it named and every subtype of it - superclasses **and** interfaces
+count, each once however many paths lead to it:
 
 - subscribing to `ECPluginReloadEvent` hears both `Pre` and `Post`;
-- subscribing to an interface your events carry hears every one of them.
+- subscribing to an interface your events carry hears every one of them;
+- subscribing to `IECEvent` itself hears everything.
 
-A subscription taken while a delivery is running only hears the **next** post: the plan a post
-iterates is a snapshot, so subscribing (or posting again) from inside a handler is safe.
+`withExact(true)` (or `@ECEventHandler(exact = true)`) is the one way out of that: the class named and
+nothing below it.
+
+Under the hood the bus keeps its subscriptions under the class each one named and assembles the plan
+of a concrete event class from the lists of its ancestors, once, until the next (un)subscribe. A
+subscription taken while a delivery is running only hears the **next** post: the plan a post iterates
+is a snapshot, so subscribing (or posting again) from inside a subscriber is safe.
 
 ---
 
@@ -211,12 +244,14 @@ iterates is a snapshot, so subscribing (or posting again) from inside a handler 
 | `LATE` | 10922 | `HIGH` |
 | `LAST` | 21844 | `HIGHEST` |
 
-Handlers at the same priority run in the order they subscribed.
+Handlers at the same priority run in the order they subscribed - whatever class each one named.
 
-`@ECEventHandler` also takes a raw `priorityValue()` for the handler that has to sit right before or
-after another one; it wins over `priority()` when set. Every route that registers an
-`@ECEventHandler` - the bus, the Bukkit route and the Hytale route - resolves it through the same
-`ECEventPriority.of(annotation)`, so none of them can honour only half of it.
+On the functional route the priority is `ECSubscribeOptions.withPriority(ECEventPriority)`, or
+`withPriority(short)` for a value between the steps. `@ECEventHandler` takes the same pair as
+`priority()` and a raw `priorityValue()`, for the handler that has to sit right before or after
+another one; the raw value wins when set. Every route that registers an `@ECEventHandler` - the bus,
+the Bukkit route and the Hytale route - resolves it through the same `ECEventPriority.of(annotation)`,
+so none of them can honour only half of it.
 
 ```java
 @ECEventHandler(priorityValue = -30000)   // earlier than FIRST
@@ -254,7 +289,7 @@ bus, once from the mirror the bus feeds.
 | Parameter type | Registered by | Notes |
 |---|---|---|
 | `IECEvent` subtype | `ECEventBus` | the platform route skips it |
-| `org.bukkit.event.Event` | `pluginManager.registerEvent(...)` | executor filters by the exact parameter type |
+| `org.bukkit.event.Event` | `pluginManager.registerEvent(...)` | executor filters by the parameter type - the very class when `exact = true` |
 | Hytale `IEvent` | `eventRegistry.registerGlobal(...)` | `ignoreCancelled` honoured for `ICancellable` |
 | anything else | nothing | severe log + `RuntimeException`, listener rolled back |
 
@@ -405,7 +440,7 @@ if (EverNifeCore.getEventBus().hasListeners(ShopStockSnapshotEvent.class)) {
 ```
 
 It answers yes when a handler is subscribed to **that exact type, to a supertype of it, or to a
-marker interface it carries** - the same `isAssignableFrom` match a post runs - and, on a mirroring
+marker interface it carries** (an `exact` one only for that very type) - the same match a post runs - and, on a mirroring
 bus and only for an `ECEvent`, when a native audience answers yes for that class. A handler
 subscribed to a **subtype** does not count: it would not hear that post.
 
@@ -457,12 +492,17 @@ private ScheduledFuture<?> stockTask;
 
 @Override
 public void onECPluginEnable() {
-    stockWatch = EverNifeCore.getEventBus().watchListeners(getPluginData(), ShopStockSnapshotEvent.class,
+    stockWatch = EverNifeCore.getEventBus().watchListeners(getPluginData(),
             () -> stockTask = FCScheduler.getScheduler()
                     .scheduleAtFixedRate(this::publishSnapshot, 30, 30, TimeUnit.SECONDS),
-            () -> stockTask.cancel(false));
+            () -> stockTask.cancel(false),
+            ShopStockSnapshotEvent.class);
 }
 ```
+
+The two callbacks come first and the event types last, as varargs: `watchListeners(onFirst, onLast,
+types...)` for a watch nobody owns, `watchListeners(plugin, onFirst, onLast, types...)` for one the
+plugin's shutdown drains.
 
 What the contract guarantees:
 
@@ -472,23 +512,24 @@ What the contract guarantees:
 - **Exactly one callback per transition**, on the thread that caused it and outside every lock of the
   bus - so a callback may subscribe, unsubscribe or register a native listener of its own without
   deadlocking.
-- **A callback that throws is logged, and the watch keeps the state it had just moved to**: it does
-  not retry, and the next transition still fires.
+- **A callback that throws goes to the bus's [exception handler](#when-a-subscriber-throws), and the
+  watch keeps the state it had just moved to**: it does not retry, and the next transition still fires.
 - **`onLastListenerGone` is nullable**, for a producer with nothing to undo.
 - **`stop()` is silent and idempotent**: no callback fires for a stopped watch, whatever the presence
   does afterwards. `getEventTypes()`, `hasListeners()` and `isActive()` are the rest of the handle.
-- **The owned overloads are drained on shutdown.** `watchListeners(ECPluginData, ...)` ties the watch
-  to a plugin, and `unsubscribeAll(plugin)` stops it - the same drain the owned subscriptions get.
-  Prefer them inside a plugin; a watch taken without an owner is yours to `stop()`.
+- **The owned form is drained on shutdown.** `watchListeners(plugin, ...)` ties the watch to a plugin,
+  and `unsubscribeAll(plugin)` stops it - the same drain the owned subscriptions get. Prefer it inside
+  a plugin; a watch taken without an owner is yours to `stop()`. `getPlugin()` on the handle says whose
+  it is.
 
-For a producer of a **family**, the multi-type overload is present while *any* of the types has a
+For a producer of a **family**, name several types and the watch is present while *any* of them has a
 listener - and it must name the **concrete types actually posted**, not the base:
 
 ```java
 EverNifeCore.getEventBus().watchListeners(getPluginData(),
-        Arrays.asList(ArenaStartEvent.class, ArenaEndEvent.class),
         arenaTicker::start,
-        arenaTicker::stop);
+        arenaTicker::stop,
+        ArenaStartEvent.class, ArenaEndEvent.class);
 ```
 
 Someone subscribing to the base `ArenaEvent` still opens that watch, because `hasListeners` counts a
@@ -526,7 +567,7 @@ audience.setHasListeners(false);
 bus.addNativeAudience(audience);
 
 List<String> log = new ArrayList<>();
-bus.watchListeners(SampleEvent.class, () -> log.add("first"), () -> log.add("last"));
+bus.watchListeners(() -> log.add("first"), () -> log.add("last"), SampleEvent.class);
 assertEquals(Collections.emptyList(), log);
 
 audience.setHasListeners(true);
@@ -563,8 +604,8 @@ public static HandlerList getHandlerList() {
 **leaves the family**: a Bukkit listener on the parent stops hearing it, because the parent's list is
 no longer the one it registers into. `ECPluginReloadEvent` declares it on the outer class only, so
 `Pre` and `Post` share it and a Bukkit listener on the base hears both - the same thing subscribing to
-the base does on the bus. The bus itself has no such split: `isAssignableFrom` always hears the whole
-subtree, whatever the lists look like.
+the base does on the bus. The bus itself has no such split: a subscription hears the whole subtree
+(unless it asked for `exact`), whatever the lists look like.
 
 An event that declares **nothing** falls back to the family list of `ECEvent`, shared by every other
 undeclared EC event. That still works, but the gate becomes conservative: it opens for your event as
@@ -594,6 +635,94 @@ Hytale dispatches by **exact** class, so the audience climbs the chain from the 
 what the platform allows - Hytale offers no callback for a registration, so a bus subscription or an
 `@ECEventHandler` drives the listener watches, while a raw `registerGlobal` straight on the server is
 seen the next time somebody asks and never pushes a watch by itself.
+
+---
+
+## When a subscriber throws
+
+A subscriber that throws never breaks the producer and never stops the subscribers queued behind it.
+What its failure *becomes* is the bus's `ECEventExceptionHandler`:
+
+```java
+public interface ECEventExceptionHandler {
+    void onSubscriberFailure(ECEventSubscription<?> subscription, IECEvent event, Throwable failure);
+    default void onWatchFailure(ECListenerWatch watch, boolean onFirstListener, Throwable failure) { ... }
+    ECEventExceptionHandler LOGGING = ...;   // SEVERE on the core log, subscription and event named, stack attached
+}
+```
+
+- **The global bus logs.** `ECEventBus.global()` runs `LOGGING` and no plugin can change that: the
+  line names the subscription - `ShopListener#onLogin on ECPlayerFullyLoggedInEvent [LATE, plugin=Shop]`
+  - so an operator sees whose subscriber broke without a debugger.
+- **A scoped bus chooses.** `ECEventBus.create(handler)` gives a subsystem's own bus a policy of its
+  own - a metric, a plugin's own logger, a failed test. One abstract method, so a lambda is a handler;
+  `onWatchFailure` is there for the [listener watch](#watchlisteners---switch-the-source-off-while-nobody-cares)
+  callbacks and defaults to logging.
+- **The bus does not guard the handler.** Whatever the handler throws propagates to the producer.
+  That is the point of a test handler that throws: the test fails at the post that drove the broken
+  subscriber. The [Testing Toolkit](Testing-Toolkit) ships `FailingExceptionHandler` and
+  `RecordingExceptionHandler`, and `@ECoreTest` installs the failing one on the global bus for the length
+  of every test class.
+
+```java
+ECEventBus scoped = ECEventBus.create((subscription, event, failure) ->
+        metrics.count("bus.failure", subscription.getOptions().getPlugin()));
+```
+
+Failures of an **audience** (its `hasListeners` or `dispatch`) are platform code, not a subscriber's,
+and stay on the core log.
+
+---
+
+## Who is listening
+
+A subscription is an object: the `ECEventSubscription` handed back by `subscribe(...)` and
+`register(...)` is also the view the bus lists.
+
+| Member | Answers |
+|---|---|
+| `getEventType()` | the type it named - not the concrete types it ends up hearing |
+| `getOptions()` | priority, `isIgnoringCancelled()`, `isExact()`, `getPlugin()` |
+| `getSubscriber()` | the `ECEventSubscriber` handed to `subscribe`, or the listener object `register` scanned |
+| `isActive()` / `unsubscribe()` | the handle half |
+| `toString()` | one line: `ShopListener#onLogin on ECPlayerFullyLoggedInEvent [LATE, plugin=Shop]` |
+
+```java
+ECEventBus bus = EverNifeCore.getEventBus();
+bus.getSubscriptions();                                  // every live subscription, in the order taken
+bus.getSubscriptions(ECPlayerFullyLoggedInEvent.class);  // what a post of exactly that type reaches, in delivery order
+bus.getListenerWatches();                                // every active watch: types, owner, present or absent
+bus.unsubscribeIf(subscription -> subscription.getOptions().getPriority() > ECEventPriority.LATE.getValue());
+```
+
+`getSubscriptions(Class)` counts what `hasListeners(Class)` counts - a subscription to a subtype is
+not in a post of the base - and asks nobody on the native side. `unsubscribeIf(Predicate)` is the one
+removal by criterion (`unregister(listener)` and `unsubscribeAll(plugin)` are cases of it); it hands
+back what it removed, and a watch whose last listener left that way hears it before the call returns.
+
+The native side answers through the audience: `ECNativeAudience.describeListeners(Class)` is one line
+per native listener a post would reach - on Bukkit, `plugin listenerClass @PRIORITY` for every
+`@EventHandler` in the list the event registers into; Hytale does not enumerate its consumers and the
+Forge audience has nothing crossing, so both answer empty. `hasListeners` stays the authority on
+presence.
+
+**`/ecore events [type]`** (permission `evernifecore.command.events`) puts all of that on an
+operator's screen. Without a type: one line per subscribed type with its count (the full name and
+each subscription on hover) and one per listener watch. With a type - the full class name, or the
+simple name of a subscribed one - the bus subscriptions in delivery order, then per audience
+`listening` or `silent` and the native listeners it can name. A type that only implements `IECEvent`
+is not put to the audiences at all: no platform can ever see it.
+
+```text
+/ecore events ECPlayerFullyLoggedInEvent
+  br.com.finalcraft.evernifecore.api.events.player.ECPlayerFullyLoggedInEvent
+  bus: 2 subscription(s), in delivery order
+   - ShopListener#onLogin on ECPlayerFullyLoggedInEvent [EARLY, plugin=Shop]
+   - PartyPlugin$$Lambda/0x... on ECPlayerFullyLoggedInEvent [NORMAL, plugin=SimpleParty]
+  bukkit: listening
+   - BetterClans br.com.finalcraft.betterclans.listeners.LoginListener @NORMAL
+  forge: silent
+```
 
 ---
 
@@ -664,6 +793,9 @@ ECEventBus.global().removeNativeAudience("my-bus");          // in your shutdown
 - `dispatch` receives the **same instance** the producer posted, and is only called after
   `hasListeners` said yes. An audience is expected to swallow and log its own errors; the bus catches
   whatever escapes anyway, and the remaining audiences still run.
+- `describeListeners(Class)` is optional - a `default` that answers empty. Override it when the native
+  side can name its listeners (`plugin listenerClass @PRIORITY`, one line each) and `/ecore events`
+  shows them; presence is still `hasListeners`' to decide.
 - `getNativeAudiences()` returns the current list, in delivery order.
 
 ---
@@ -690,8 +822,8 @@ subscriptions first, so a watch closed by their departure still hears it before 
   `ECCancellable` are built on.
 - [PlayerData & PDSections](PlayerData-and-PDSections) - what the login and quit events hand you.
 - [Scheduler & Threading](Scheduler-and-Threading) - main thread, async work, and the tick.
-- [Testing Toolkit](Testing-Toolkit) - `RecordingAudience`, `EventBuses.mirroring()` and
-  `ECEventConformance`.
+- [Testing Toolkit](Testing-Toolkit) - `RecordingAudience`, `EventBuses.mirroring()`,
+  `FailingExceptionHandler`, `RecordingExceptionHandler` and `ECEventConformance`.
 - [Hytale Platform](Hytale-Platform) - the Hytale audience and its exact-class dispatch.
 - [Forge Hybrids](Forge-Hybrids) - the `forge` audience, the inbound `ForgeListener` API, and which
   hybrids either of them has been run on.

@@ -88,7 +88,7 @@ Storage backends work the same way as on Bukkit - the admin picks one in `storag
 The Hytale server API is pinned in the version catalog:
 
 ```toml
-hytale-server = "0.5.6"
+hytale-server = "0.5.9"
 ```
 
 It is pinned on purpose: a floating version lets an unannounced API change break the module without

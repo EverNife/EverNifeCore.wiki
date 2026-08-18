@@ -360,6 +360,34 @@ too, and either of those is what switches the producer on. Which also means
 [migrate per event, never per plugin](#migrating-consumers-per-event-never-per-plugin) applies to them:
 do not keep a native listener and a bus subscription for the same event.
 
+### Account events (bus-only)
+
+The account/identity layer (`Accounts`, in `common`) posts three events as its link/unlink/merge
+operations complete. Unlike the events above they are **bus-only** - `implements IECEvent`, never
+`extends ECEvent` - so a bus subscription hears them and no platform `@EventHandler` does. They are
+posted on the account pipeline's completion thread, which is **not** the main thread, and only when
+something listens (`postIfListened`).
+
+| Event | Fired when | Carries |
+|---|---|---|
+| `api.events.account.ECAccountLinkedEvent` | an identity is attached to an account (a `linkExternal` adopt) | `getAccountId()`, `getLinkedMember()`, `getMembersAfter()`, `getActor()` |
+| `api.events.account.ECAccountMergedEvent` | two accounts fuse into one (`/ecaccount link`, or a transitive `linkExternal`) | `getCanonicalAccountId()`, `getTargetAccountId()`, `getSourceAccountId()`, `getMembersAfter()`, `getActor()` |
+| `api.events.account.ECAccountUnlinkedEvent` | a member leaves an account (`/ecaccount unlink`, `unlinkExternal`) | `getAccountId()`, `getUnlinkedMember()`, `getMembersAfter()`, `getActor()` |
+
+`getActor()` is an `AccountActor` - the origin the caller stated. `AccountActor.Kind` is `ADMIN`,
+`INTEGRATION` or `SYSTEM`, with an optional detail (the admin name, the integration id); build one
+with `AccountActor.admin(name)`, `AccountActor.integration(id)` or `AccountActor.system()`. The same
+origin is recorded on the audit stamp of the identity it linked - `AccountMember.getLinkedBy()` /
+`getLinkedAt()`, alongside `Account.getCreatedAt()` set when an explicit account is minted.
+
+Because they never mirror, subscribe on the bus - a Bukkit `@EventHandler` will not hear them:
+
+```java
+EverNifeCore.getEventBus().subscribe(getPluginData(), ECAccountMergedEvent.class, event -> {
+    // event.getActor(), event.getMembersAfter(), ... - remember: not on the main thread
+});
+```
+
 ## Threading
 
 **The producer's contract: build and post on the same thread.**

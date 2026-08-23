@@ -157,16 +157,19 @@ flavor ships:
 | Order | Class probed | Adapter | Eras the branch claims |
 |---|---|---|---|
 | 1 | `io.github.crucible.api.CrucibleEventBus` | `CrucibleForgeListener` | 1.7.10 |
-| 2 | `io.izzel.arclight.api.Arclight` | `ArclightForgeListener` | 1.12.2, 1.16.5, 1.20.x |
+| 2 | `io.izzel.arclight.api.Arclight` | `ArclightForgeListener`, unless the era check refuses it | every Arclight era that still ships `net.minecraftforge`; a NeoForge one is refused instead |
 | 3 | `com.mohistmc.forge.MohistEventBus` | `ModernMohistForgeListener` | 1.20.x |
 | 4 | `com.mohistmc.api.event.BukkitHookForgeEvent` | `MohistForgeListener` | 1.12.2, 1.16.5 |
 | 5 | `catserver.api.bukkit.ForgeEventV2` | `MohistForgeListener` | 1.16.5 - CatServer is served by the Mohist bridge and has no adapter of its own |
 
 No match means no adapter, and `isAvailable()` answers `false` for the rest of the run.
 
-**The probe answers *flavor*, not *era*, and that gap is real.** One branch can cover three
-Minecraft eras (Arclight's does), so a server whose flavor matches still gets an adapter that may speak
-the wrong era's vocabulary. That is not hypothetical - it is what a 1.21.1 Arclight does, and it is
+**A probe answers *flavor*, and flavor alone is not enough.** One branch can cover several Minecraft
+eras (Arclight's does), and those eras disagree on which package the Forge types live in - so a server
+whose flavor matches can still get an adapter that speaks the wrong vocabulary. The Arclight branch is
+where that bit: it now asks the era too, refusing itself where `net.neoforged.bus.api.IEventBus` is on
+the runtime and `net.minecraftforge.common.MinecraftForge` is not. The other four branches still answer
+flavor only, so the gap is closed where it was measured and open everywhere else -
 [measured below](#what-has-actually-been-run-on-a-real-server).
 
 The detection never throws. A platform that only half-matches would otherwise fail this class's
@@ -216,7 +219,7 @@ here ships Crucible's API classes and reports itself as Cauldron.
 | 1.7.10 hybrid | `Cauldron 1.7.10-staging-9985c735` | `CrucibleForgeListener` | **completed end to end** | present after enable, gone after shutdown |
 | Mohist 1.12.2 | `Mohist git-Mohist-1.12.2-2d59d5a` | `MohistForgeListener` | call completed (see below) | present after enable, gone after shutdown |
 | Mohist 1.16.5 | `Mohist 1.16.5-8c7caaf7` | `MohistForgeListener` | call completed (see below) | present after enable, gone after shutdown |
-| Arclight 1.21.1 | `Arclight 1.0.1-8ec9529` | `ArclightForgeListener` | **fails** - see below | present after enable, gone after shutdown |
+| Arclight 1.21.1 | `Arclight 1.0.1-8ec9529` | none - the era check refuses the Arclight branch (2026-08-22) | **refused up front**, with one WARN naming both classes; no stack anywhere in the run (2026-08-22, see below) | registered and completely inert - the idle notice is gone too, since the audience no longer reads this server as reachable |
 | Paper 1.21.1 | `Paper 1.21.1-133-3cb8529` | none - not a hybrid | refuses, with the message above | registered and completely inert |
 
 On all five the server log was clean of exceptions from the plugin, and the audience was on the bus
@@ -233,19 +236,36 @@ listener had none. So what those two prove is that the adapter **builds** on bot
 and that the call completes. **A Forge event actually arriving at a `@SubscribeEvent` method was not
 measured.**
 
-### Arclight 1.21.1 does not work, and the reason is the era
+### Arclight 1.21.1 is refused by the era check, and here is what was measured (2026-08-22)
 
-Arclight 1.21.1 runs on **NeoForge**, where `net.minecraftforge.*` no longer exists. All three by-name
-lookups the adapter needs fail there, each differently:
+`Arclight 1.0.1-8ec9529` runs MC 1.21.1 on **NeoForge**, where `net.minecraftforge.*` no longer exists.
+Asked from inside the plugin on that server: `net.neoforged.bus.api.IEventBus` loads,
+`net.minecraftforge.common.MinecraftForge` does not, and neither does
+`net.minecraftforge.eventbus.api.IEventBus`. Each of the three by-name lookups the adapter needs failed
+there, and differently:
 
-| What it reaches for | On Arclight 1.21.1 | How it fails |
+| What it reaches for | On that runtime | How it failed before the era check |
 |---|---|---|
-| `Arclight.registerForgeEvent` | class is there, but the lookup dies inside Arclight's own class remapper | a raw `NoClassDefFoundError: org/bukkit/plugin/Plugin` - **the guard never runs**, so the message blames a type that is not the problem |
+| `Arclight.registerForgeEvent` | the class is there, but the lookup dies inside Arclight's own class remapper | a raw `NoClassDefFoundError: org/bukkit/plugin/Plugin` out of `ClassLoaderRemapper.tryDefineClass`, while the remapper listed the declared methods - so **the arity and absence guards never run**, and the type named in the failure is one the server tripped on rather than the one asked for |
 | `net.minecraftforge.common.MinecraftForge` (for `EVENT_BUS`) | absent | would be the guarded `IllegalStateException`, but the failure above happens first |
 | `net.minecraftforge.eventbus.api.IEventBus` | absent | `isModernEventBus` answers `false`, so the varargs overload registers **nothing, in silence** |
 
-Nothing was changed in response: which flavor a branch claims, and which vocabulary an adapter speaks,
-are design decisions. What this page can do is not promise the route works there. **It does not.**
+There is nothing to adapt to, either: `javap -p` on that server's own jar gives
+`registerForgeEvent(org.bukkit.plugin.Plugin, net.minecraftforge.eventbus.api.IEventBus, java.lang.Object)`
+- one entry point, and the bus it takes is the Forge type this runtime does not have. No NeoForge
+overload exists to write a second adapter against.
+
+**What changed.** The detection now asks the era alongside the brand: where the NeoForge bus is on the
+runtime and `net.minecraftforge.common.MinecraftForge` is not, the Arclight branch refuses itself, the
+detection answers `null`, and `isAvailable()` answers `false`. A caller then gets the same clean
+`IllegalStateException` a plain Bukkit server gives, instead of a `NoClassDefFoundError` thrown from
+inside the server's remapper, and one WARN names both classes and says to ask `isAvailable()` first.
+Measured on that server the same day: the WARN once, no stack trace anywhere in the run, EverNifeCore
+enabled, and a real client joining with the Bukkit `PlayerJoinEvent` reaching a plugin listener
+normally.
+
+**What is still not served.** A Forge event actually arriving at a subscriber on a NeoForge hybrid.
+Nothing here posts or receives on `net.neoforged.bus`, and no branch was written for it.
 
 ### Never run anywhere
 

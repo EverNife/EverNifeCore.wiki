@@ -6,6 +6,7 @@
 - [Installation](Installation)
 - [Quick Start](Quick-Start)
 - [Project Layout](Project-Layout)
+- [Plugin Bootstrap](Plugin-Bootstrap)
 
 **Commands & Text**
 - [Command Framework](Command-Framework)

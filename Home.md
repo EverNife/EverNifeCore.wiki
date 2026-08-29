@@ -22,6 +22,7 @@ This wiki is the **developer guide**.
 
 | You want to…                                                  | Go to                                                              |
 |---------------------------------------------------------------|--------------------------------------------------------------------|
+| Run one plugin on both platforms from one lifecycle           | [Plugin Bootstrap](Plugin-Bootstrap)                               |
 | Register a command from an annotated class/method             | [Command Framework](Command-Framework)                             |
 | Auto-parse typed command arguments (and write custom parsers) | [Argument Parsing](Argument-Parsing)                               |
 | Ship messages in multiple languages                           | [Localization](Localization)                                       |

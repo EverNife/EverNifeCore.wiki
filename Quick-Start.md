@@ -200,6 +200,7 @@ No `onCommand` boilerplate, no manual argument parsing, no hardcoded English str
 
 ## Next steps
 
+- [Plugin Bootstrap](Plugin-Bootstrap) - one lifecycle for a plugin that also runs on Hytale.
 - [Command Framework](Command-Framework) - subcommands, permissions, help, access validation.
 - [Argument Parsing](Argument-Parsing) - the `<>`/`[]` rules, built-in parsers, custom `ArgParser`s.
 - [Localization](Localization) - `@FCLocale`, languages, placeholders, hover/click.

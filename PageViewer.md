@@ -39,11 +39,11 @@ Build the page **once** and keep it; `send` is what you call per invocation.
 the compiler: there is no path to `build()` that skips them.
 
 ```java
-PageViewer.of(IPlayerData.class)        // IStepSource:  id(...) and source(...)
+PageViewer.of(FEPlayerData.class)       // IStepSource:  id(...) and source(...)
         .id("finaleconomy:baltop")      // optional - see "Navigation"
-        .source(() -> PlayerController.getAllPlayerData())
-        .maxEntries(data -> FEConfig.BALTOP_SIZE)   // IStepLimit: one of the three below
-        .orderBy(economy::balanceOf).descending()   // IBuilder from here on
+        .source(BaltopRanking::current) // a ranking read from storage - see "Ranking the whole player base"
+        .maxEntries(settings.cappedRowCount())          // IStepLimit: one of the three below
+        .orderBy(FEPlayerData::getMoney).descending()   // IBuilder from here on
         .build();
 ```
 
@@ -67,7 +67,7 @@ dropped, and the warning costs no line of chat.
 
 ```java
 .orderBy(FPlayer::getName).ascending()
-.orderBy(IPlayerData::getBalance).descending()
+.orderBy(FEPlayerData::getMoney).descending()
 ```
 
 The direction is the one that was asked for - there is no reversal on top of it. **Without
@@ -108,7 +108,7 @@ back a per-send decoration, and appending joins two locale messages into a singl
 |---|---|
 | `${number}` | The entry's 1-based position in the whole page, not in the current slice. |
 | `${value}` | What `orderBy` extracted, or the entry itself on a page with no order. |
-| `${player}` | The entry's name, on a page whose target type is an `FPlayer` or an `IPlayerData`. |
+| `${player}` | The entry's name, on a page whose target type is an `FPlayer` or an `IPlayerData`. Answers `null` for a row read straight from storage - see below. |
 
 Each of them is a **default**: declare the same key yourself and yours wins.
 
@@ -117,9 +117,9 @@ Each of them is a **default**: declare the same key yourself and yours wins.
 ## Two levels of placeholder
 
 ```java
-.addRowPlaceholder("balance", data -> economy.balanceOf(data))
-.addViewerPlaceholder("highlight", (data, reader) ->
-        data.getUniqueId().equals(reader.getUniqueId()) ? "&6&l" : "&e")
+.addRowPlaceholder("balance", FEPlayerData::getMoneyFormatted)
+.addViewerPlaceholder("highlight", (row, reader) ->
+        row.getUniqueId().equals(reader.getUniqueId()) ? "&6&l" : "&e")
 ```
 
 | Level | Resolved | Cost |
@@ -148,6 +148,69 @@ the ceiling. How long it is reused is declared where the cost is known:
 
 `viewer.invalidate()` discards the cached read, so the next send consults the source again - for the
 owner of the data, who knows when it changed.
+
+---
+
+## Ranking the whole player base
+
+A `/baltop` ranks **every** player, and there is no "give me every PlayerData" call to build it from.
+The player base lives in storage; only the players this server has touched are in memory, which is
+what `PlayerController.getAllLoaded()` answers and a different question from the one a ranking asks.
+
+The primitive is one indexed query, ordered and cut by the **backend**, which loads nothing into the
+cache:
+
+```java
+public static CompletableFuture<List<FEPlayerData>> rankedByBalance(int limit) {
+    QueryOptions.Builder options = QueryOptions.builder().descending("moneyIndex");
+    if (limit > 0) {
+        options.limit(limit);
+    }
+    return PlayerController.get().querySection(FEPlayerData.class, Query.all(), options.build());
+}
+```
+
+Three consequences follow, and a page that ignores any of them is broken.
+
+### Every field the query touches must be `@Indexed`
+
+Every field referenced by the `Query` or by `QueryOptions.orderBy` has to carry `@Indexed` on the
+section, or the backend throws at execution time and the returned future completes exceptionally
+with `IllegalArgumentException`. The index knows a fixed set of types and its widest number is `double`,
+so a `BigDecimal` balance cannot carry the index itself: keep a plain `double` beside it to order by,
+and leave the exact value authoritative.
+
+### The rows come back detached
+
+A section read straight from the backend carries no `PlayerData`. `getUniqueId()` still answers from
+the stored key, `getName()` and `getPlayer()` answer `null`, and every other member that reads the
+player throws. So the built-in `${player}` resolves to null on such a page, and the name is looked up
+from the uuid instead:
+
+```java
+.addRowPlaceholder("player", row -> UUIDsController.getNameFromUUID(row.getUniqueId()))
+```
+
+### The query is async, and `source` is not
+
+`source` is a `Supplier<List<O>>` called on the thread that sends the page, so a `.join()` inside it
+blocks the server thread on storage. Give the source the **last completed** read and refresh it in
+the background:
+
+```java
+/** Every player ordered by balance, richest first. Possibly one cache-time stale, never blocking. */
+public static List<FEPlayerData> current() {
+    if (System.currentTimeMillis() - lastRefresh >= cacheDuration.toMillis()) {
+        refresh();      // starts a query unless one is already in flight, and returns immediately
+    }
+    return ranking;     // a volatile field, swapped whole when a read completes
+}
+```
+
+That holder and `.cache(...)` are two different caches and both earn their place: the holder keeps the
+page off the storage thread, `CachePolicy` keeps the ordering and numbering off every send. Wind the
+holder's clock on completion whether the read succeeded or not, so a backend that is down is retried
+once per cache time instead of once per send.
 
 ---
 
@@ -260,4 +323,5 @@ public class CMDList {
 - [[FancyText]] - the rich-text model a line is written in
 - [[Placeholders]] - the `${key}` engine and its rules
 - [[Localization]] - `LocaleMessage` and per-player language
+- [[PlayerData-and-PDSections]] - sections, their cache policy and the indexed query API
 - [Argument Parsing](Argument-Parsing) - the `[page]` argument

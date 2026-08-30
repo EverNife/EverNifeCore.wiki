@@ -238,7 +238,7 @@ PlayerController.releasePDSection(JobsSection.class);   // CompletableFuture<Int
 ```
 
 It flushes the dirty cells and evicts only the ones whose owner is offline - an online player's cell
-has to stay canonical. For an actual aggregate prefer `PlayerController.querySection(...)`, an indexed
+has to stay canonical. For an actual aggregate prefer `PlayerController.get().querySection(...)`, an indexed
 backend query that never populates the cache to begin with.
 
 ### A queried row is detached

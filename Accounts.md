@@ -17,9 +17,10 @@ Every platform UUID resolves to an `Account`. A UUID that has **never been linke
 section keys by exactly the same value plain UUID keying would - **account scoping only changes behavior
 once identities are linked**.
 
-The first real link mints a **brand-new random `accountId`** (never a member's UUID), persists the
-canonical account row, and writes one alias row per identity so every member stays resolvable by its own
-key. `accountId`s are **opaque** - integrations must not derive meaning from them.
+The first real link persists the canonical account row and writes one alias row per identity, so every
+member stays resolvable by its own key. Its id is a **brand-new random UUID** unless the integration
+dictates one (see [External identities](#external-identities)). `accountId`s are **opaque** - the core
+reads no meaning into one.
 
 ```mermaid
 flowchart TD
@@ -32,7 +33,7 @@ flowchart TD
         direction LR
         UA["uuid A"] --> PDA["pd_* rows keyed by uuid A"]
         UB["uuid B"] --> PDB["pd_* rows keyed by uuid B"]
-        UA -.->|"alias row"| ACC["account row<br/>accountId = brand-new random UUID"]
+        UA -.->|"alias row"| ACC["account row<br/>accountId = brand-new random UUID<br/>(or the id the integration dictated)"]
         UB -.->|"alias row"| ACC
         EXT["discord:12345"] -.->|"alias row"| ACC
         ACC --> ACS["acs_* - ONE row keyed by accountId"]
@@ -156,6 +157,30 @@ dropped and the binding is rebuilt. `discardDirtyOnReload()` skips that flush - 
 than on a PDSection, because an account row is shared by every linked identity and written from the
 whole network, so what you discard may not even be this server's write.
 
+### As a command parameter
+
+The [command framework](Argument-Parsing) resolves an account section like any other player-scoped
+row: the token names a **player**, and the value is that player's **account** row - so two linked
+identities typed into the same command are handed the same live instance.
+
+```java
+@FinalCMD(aliases = {"netstats"})
+public void stats(FCommandSender sender, @Arg("<player>") NetworkStatsSection stats) { ... }
+```
+
+Drop the `@Arg` and the parameter is injected from the sender's own account (which makes the command
+player-only); declare `@Arg(value = "[player]", fromSender = true)` and an omitted token means "me".
+
+The value carries **no player identity** - `getName()`, `getPlayer()` and `getUniqueId()` belong to the
+player, not to the shared account row. A command that needs both takes the player and reads the section
+off it, which still costs one token:
+
+```java
+public void stats(FCommandSender sender, @Arg("<player>") PlayerData target) {
+    NetworkStatsSection stats = target.getAccountSection(NetworkStatsSection.class).join();
+}
+```
+
 ---
 
 ## The `/ecaccount` command
@@ -199,10 +224,29 @@ sequenceDiagram
 Beyond platform UUIDs, an identity from an external provider can be linked from code:
 
 ```java
-Accounts.get().linkExternal(playerUuid, "discord", discordUserId);
+Accounts.get().linkExternal(playerUuid, "discord", discordUserId, AccountActor.system());
 Accounts.get().findByExternal("discord", discordUserId);   // CompletableFuture<Optional<Account>>
-Accounts.get().unlinkExternal("discord", discordUserId);
+Accounts.get().unlinkExternal("discord", discordUserId, AccountActor.system());
 ```
+
+#### Dictating the `accountId`
+
+A five-argument overload takes a `desiredAccountId`, for an integration that mints its own ids and
+wants the account born under one of them. It only applies to the link that **creates** the account:
+against a live account the same id is a no-op and a different one is an error, because an account is
+never re-keyed.
+
+```java
+Accounts.get().linkExternal(playerUuid, "site", siteUserId, siteAccountId, AccountActor.system());
+```
+
+The id must not already exist in the account collection, and it must not be the UUID of a stored
+player **other than** `playerUuid`. Passing `playerUuid` itself is allowed: that is how a network
+whose own backend mints the platform UUIDs keeps `accountId == platform UUID` past the first link.
+
+That choice has one consequence worth knowing before making it: the account row then lives **under
+that UUID**, which makes that member the account's key. Every other member is an ordinary alias and
+can be unlinked; the member the account is keyed by cannot leave it.
 
 ---
 

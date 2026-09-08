@@ -596,8 +596,8 @@ public class MustBePlayerValidation extends CMDAccessValidation {
 }
 ```
 
-`AccessContext` exposes `getSender()`, `isPlayer()`, `getPlayerData()`, `getPDSection(...)`, and
-`hasProperPermission()`. Returning `false` from `onPreCommandValidation` denies the command (and lets
+`AccessContext` exposes `getSender()`, `isPlayer()`, `getPlayerData()`, `getPDSection(...)`,
+`getAccountSection(...)` and `hasProperPermission()`. Returning `false` from `onPreCommandValidation` denies the command (and lets
 you send an explanation); returning `false` from `onPreTabValidation` simply hides the entry from
 tab-completion. A validation class with its own `@FCLocale` fields has them loaded automatically.
 

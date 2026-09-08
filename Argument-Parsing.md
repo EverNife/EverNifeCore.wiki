@@ -198,7 +198,8 @@ These types resolve out of the box - just declare the parameter type (positional
 | `Enum` (any) | Any enum; defaults to all constants as options. |
 | `UUID` | Parsed UUID. |
 | `FPlayer` | Portable online player (both platforms). |
-| `IPlayerData` | Resolves a player's data by name. |
+| `IPlayerData` | Resolves a player's data by name - the `PlayerData` itself, or one of its `PDSection`s. |
+| `AccountSection` | The named player's **account-wide** row (see [Accounts](Accounts)): the token names a player, the value belongs to their account, so two linked identities resolve to the same instance. |
 | `NumberWrapper` | EverNifeCore's arbitrary-precision number. |
 | `FCTimeFrame` | A duration like `10m`, `2h`, `3d`. |
 | `Argumento` | The raw single token, unparsed. |
@@ -226,6 +227,7 @@ knows these types out of the box:
 | `CommandPath` | The concrete path this dispatch walked - label, literals and captured tokens. |
 | `PlayerData` | The sender's player data. |
 | `PDSection` | A specific [PlayerData section](PlayerData-and-PDSections) of the sender. |
+| `AccountSection` | The sender's [account-wide row](Accounts#account-sections) of that type. |
 
 On Minecraft you can additionally inject the native `CommandSender`, `Player`, and `ItemStack` (by
 default the item in hand - see [the equipment slots](#argcontextual---naming-a-contextual-parameter)).

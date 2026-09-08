@@ -141,6 +141,7 @@ otherwise untestable.
 ```java
 PlayerDataWorld world = PlayerDataWorld.with(Storages.h2("test"))
         .sections(CoinsSection.class, StatsSection.class)
+        .accountSections(NetworkStatsSection.class)
         .boot(tempDir);
 
 // ... exercise the code ...
@@ -148,6 +149,9 @@ PlayerDataWorld world = PlayerDataWorld.with(Storages.h2("test"))
 world.reboot();     // flush, close, and load again from the same files
 world.close();
 ```
+
+`sections` / `accountSections` derive the section id from the class simple name; `section(id, cls)` and
+`accountSection(id, cls)` state it, for a test that asserts on the storage identity.
 
 `Storages` writes the `storage.yml` a real server would have, with the same keys and the same
 validation:

@@ -87,13 +87,15 @@ does not stand between you and them.
 
 ### Which overload, and what each adapter does with it
 
-The no-bus overload uses the era's default bus - `net.minecraftforge.common.MinecraftForge.EVENT_BUS`,
-and only that one. The varargs overload takes the buses you already hold. What happens next depends on
+The no-bus overload uses the era's default bus - `net.minecraftforge.common.MinecraftForge.EVENT_BUS` -
+plus, on 1.7.10 only, FML's own `FMLCommonHandler.instance().bus()`, where that era posts `TickEvent` and
+FML's `PlayerEvent` family. From 1.8 on FML hands out `MinecraftForge.EVENT_BUS` itself (read in the
+1.12.2 bytecode), so there is one bus and it is registered once. The varargs overload takes the buses you already hold. What happens next depends on
 the hybrid, and the differences matter:
 
 | Adapter | `registerListener(plugin, listener)` | `registerListener(plugin, listener, buses...)` |
 |---|---|---|
-| `CrucibleForgeListener` | `CrucibleEventBus.register(plugin, defaultBus, listener)` | one `register` per bus handed in |
+| `CrucibleForgeListener` | `CrucibleEventBus.register(plugin, bus, listener)` for `MinecraftForge.EVENT_BUS` and for FML's bus | one `register` per bus handed in |
 | `ArclightForgeListener` | `Arclight.registerForgeEvent(plugin, defaultBus, listener)` | only for buses that are a `net.minecraftforge.eventbus.api.IEventBus`; **anything else is skipped in silence** |
 | `ModernMohistForgeListener` | `MohistEventBus.register(defaultBus, listener)` | one `register` per bus handed in |
 | `MohistForgeListener` | scans your listener's declared methods for `@SubscribeEvent` and routes them through Mohist's own Bukkit wrapper event | **ignores the buses entirely** - it delegates to the no-bus form |

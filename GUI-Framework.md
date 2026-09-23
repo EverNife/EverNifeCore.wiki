@@ -105,7 +105,7 @@ open from leaking a task and a `Player` reference.
 |---|---|
 | `title(String)` / `title(Supplier<String>)` | the window title; the supplier form is read again on every render. On a screen built from a layout, a title set here outranks the file's for every viewer - left alone, the title follows each viewer's own language |
 | `debounce(long millis)` | how long after an accepted click the next one is ignored. Default `Gui.DEFAULT_DEBOUNCE_MILLIS` (200); `0` switches it off |
-| `onClose(Consumer<CloseContext<L>>)` | runs when the screen goes away for **any** reason - closed, disconnected, world change, framework shutdown. It does **not** follow that `CloseContext.getReason()` tells those apart: see [the gotcha](Gotchas-and-Pitfalls#closereasondisconnected-and-worldchanged-never-arrive-on-any-server-we-have-measured) |
+| `onClose(Consumer<CloseContext<L>>)` | runs when the screen goes away for **any** reason - closed, disconnected, world change, framework shutdown. It does **not** follow that `CloseContext.getReason()` tells those apart: see [the gotcha](Gotchas-and-Pitfalls#closereasondisconnected-and-world_changed-never-arrive-on-any-server-we-have-measured) |
 | `addReplacer(...)` | placeholders the whole screen answers for, title included; replacers compose instead of replacing |
 | `addRegion(Region)` | a named area with its own click policy |
 

@@ -35,6 +35,7 @@
 - [GUI Framework](GUI-Framework)
 - [Integrations](Integrations)
 - [Economy](Economy)
+- [Player Ignore](Player-Ignore)
 - [Version Compatibility](Version-Compatibility)
 
 **Architecture & Reference**

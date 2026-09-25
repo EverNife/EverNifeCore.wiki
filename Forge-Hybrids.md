@@ -35,8 +35,8 @@ API; the outbound half is a seam that is in place, is exercised, and currently e
 
 ```java
 public static boolean isAvailable();
-public static void registerListener(Plugin plugin, ECListener listener);
-public static void registerListener(Plugin plugin, ECListener listener, Object... eventBus);
+public static ForgeRegistration registerListener(Plugin plugin, ECListener listener);
+public static ForgeRegistration registerListener(Plugin plugin, ECListener listener, Object... eventBus);
 ```
 
 `plugin` is `org.bukkit.plugin.Plugin`; `listener` is EverNifeCore's own
@@ -61,6 +61,38 @@ available for EverNifeCore on this Server.
 
 `isAvailable()` is also what runs the detection, so the first caller pays for building the adapter and
 everyone after it reads a field.
+
+### Taking a listener back: `ForgeRegistration`
+
+Both overloads return a `ForgeRegistration` (same package). Keep it, and call `unregister()` in your
+shutdown - the listener stops receiving Forge events on every bus that registration reached, so a
+plugin with Forge listeners no longer needs a server restart to go away:
+
+```java
+private ForgeRegistration forgeListener;
+
+//enable
+if (ForgeListener.isAvailable()) {
+    forgeListener = ForgeListener.registerListener(this, new MyForgeListener());
+}
+
+//shutdown
+if (forgeListener != null) {
+    forgeListener.unregister();
+}
+```
+
+- Only the **first** call acts; any later one is a no-op, even when the first one threw.
+- **Every bus is attempted**, even when one of them fails; the first failure is then thrown with the
+  others attached as suppressed.
+- Crucible, Arclight and modern Mohist call each reached bus's own `unregister(Object)`. A bus that
+  declares no such member is refused with an `IllegalStateException` naming its type - the other buses
+  are still unregistered.
+- Mohist 1.12/1.16 removes the handlers it put in its own table. That table is safe to change while
+  events are being posted on another thread: a handler removed mid-post may still receive that one
+  event, never a `ConcurrentModificationException`.
+
+The registration is **not** tied to the plugin's lifecycle - nothing calls `unregister()` for you.
 
 ### The listener is Forge's shape, not EverNifeCore's
 

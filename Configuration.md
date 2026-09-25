@@ -65,6 +65,39 @@ config.setValue("spawn.icon", myItemStack);            // ItemStack -> config
 ItemStack icon = config.getValue("spawn.icon", ItemStack.class);
 ```
 
+An optional value nobody set yet reads as `null` - no `contains(path)` guard needed. A missing key asked
+for as a map-shaped type (a `Location`, say) comes back `null` from EveryConfig (1.2.0 on), and the
+Bukkit `Location` codec also reads a literal empty map (`spawn: {}`) as an unset location instead of
+failing the whole read:
+
+```java
+Location spawn = config.getValue("spawnPoint", Location.class);   // null when absent or {}
+```
+
+## A folder of files, and a default shipped in the jar
+
+For a plugin that keeps one file per entity (a crate, a menu, a kit), `ConfigFactory` opens a whole
+folder and seeds a default out of the plugin jar:
+
+```java
+File cratesFolder = new File(ecPluginData.getMetaInfo().getDataFolder(), "crates");
+
+// Seed the example once; from then on the file is the admin's and is never overwritten.
+ConfigFactory.copyAsset(ecPluginData, "crates/example.yml", new File(cratesFolder, "example.yml"));
+
+// Every .yml / .yaml directly in the folder (true: sub-folders too), each opened like open(file).
+List<Config> crates = ConfigFactory.openAll(ecPluginData, cratesFolder, true);
+```
+
+- `openAll(ECPluginData, File folder, boolean recursive)` returns the configs in **path order**, so the
+  result does not depend on how the file system lists a folder. A folder that does not exist yet gives
+  an empty list; passing a file throws `IllegalArgumentException`.
+- `copyAsset(ECPluginData, String assetPath, File target)` copies only when `target` does not exist,
+  creating its parent folders, and returns `target`. `assetPath` is read from the jar root with `/`
+  separators and no leading slash (`crates/example.yml` for `src/main/resources/crates/example.yml`). A
+  missing asset throws `IllegalArgumentException` naming the path; a failed write throws
+  `UncheckedIOException`.
+
 ## Comments and the header
 
 Comments come from two places. Inline comments are the trailing varargs on `getOrSetValueIfAbsent`

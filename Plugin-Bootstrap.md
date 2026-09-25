@@ -101,7 +101,8 @@ debug modules belongs here, not in the enable - see
 
 1. `onECPluginShutdownPre()` - **the default is not a no-op**: it takes back every entry point the
    plugin opened - listeners registered through `ECListener.register`, commands registered through
-   `FinalCMDManager`, and subscriptions taken in this plugin's name on the [[event bus|Events]]
+   `FinalCMDManager`, argument parsers registered through `ArgParserManager` (its own and the global
+   ones it owns), and subscriptions taken in this plugin's name on the [[event bus|Events]]
 2. **`onECPluginShutdown()`** - mandatory, the shared teardown
 3. `onECPluginShutdownPost()` - optional
 4. the file loggers this plugin opened and left open

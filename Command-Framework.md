@@ -67,6 +67,7 @@ Put `@FinalCMD` on the class (as above) or on a single method. Its attributes:
 | `useDefaultHelp` | `CMDHelpType` | `FULL` | Controls the automatic help sub-command (see below). |
 | `validation` | `Class<? extends CMDAccessValidation>[]` | `{}` | Access gates evaluated before the command runs (see [Access validation](#access-validation)). |
 | `locales` | `FCLocale[]` | `{}` | Inline localized description for this command - the **only** declarative way to describe a command; there is no `desc` attribute. See [[Localization]]. |
+| `flags` | `boolean` | `true` | `false` stops the line from being scanned for flags, for the whole command (every SubCMD and Node): every token, `--` included, is a positional. See [Flags](Flags#commands-without-flags-flags--false). |
 
 The **sender parameter** is a portable [`FCommandSender`](Platform-Abstraction) - it works on both
 platforms. On Bukkit you may also declare a `Player` or `CommandSender` parameter directly; the
@@ -88,8 +89,9 @@ Each method annotated with `@FinalCMD.SubCMD` becomes a sub-command of the class
 public void coins(FCommandSender sender, @Arg("<amount>") Integer amount) { ... }
 ```
 
-`@FinalCMD.SubCMD` carries `subcmd` (its names/aliases), plus `usage`, `permission`, `validation`, and
-`locales` with the same meaning as on `@FinalCMD`. A sub-command with no permission of its own falls
+`@FinalCMD.SubCMD` carries `subcmd` (its names/aliases), plus `usage`, `permission`, `validation`,
+`locales` and `flags` with the same meaning as on `@FinalCMD` - `flags = false` there covers only the
+words after that subcommand's label. A sub-command with no permission of its own falls
 back to the parent command's permission check only.
 
 > 📌 **Note** - `@FinalCMD.Ignore` on a method tells the scanner to skip a method that was inherited
@@ -399,9 +401,10 @@ command.unregister();                                 // idempotent - safe to ca
 
 A plugin implementing `IECPluginBootstrap` gets this for free: the default
 `onECPluginShutdownPre()` already calls `FinalCMDManager.unregisterAllCommands(getPluginData())`
-(alongside `ECListener.unregisterAll(...)`) before the rest of shutdown runs, so a well-behaved
-ECPlugin cleans up its commands automatically. Override the hook only if you need different ordering,
-and call the default (or its two calls) yourself if you still want the cleanup.
+(alongside `ECListener.unregisterAll(...)` and `ArgParserManager.unregisterAll(...)`, which takes back
+the plugin's own parsers and every global one it owns) before the rest of shutdown runs, so a
+well-behaved ECPlugin cleans up its commands and parsers automatically. Override the hook only if you
+need different ordering, and call the default (or its calls) yourself if you still want the cleanup.
 
 ### The command registry files - one per plugin, and off by default
 
@@ -547,7 +550,8 @@ public void set(FCommandSender sender,
 
 A visible flag gets a compact `[--network]` token on the usage line - one spelling, the one `usageName()`
 picked - and its own hover block, which is where every spelling is listed. Full syntax rules (quoting,
-`--` end-of-flags, negative numbers), the `@Arg.Flag` attributes, permission-per-flag, and the manual
+`--` end-of-flags, negative numbers), the `@Arg.Flag` attributes (`insideTail` included), turning flags
+off with `flags = false`, permission-per-flag, and the manual
 `MultiArgumentos.getFlags()` escape hatch are on the dedicated [[Flags]] page.
 
 ---

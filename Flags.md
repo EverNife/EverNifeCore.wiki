@@ -48,7 +48,9 @@ is no other supported form - the old `-name:value` syntax is gone.
   positional literally, even one that looks like a flag: `set -- --force` treats `--force` as a plain
   positional argument, not a flag. This holds on every command, including one that declares no flag at
   all - the escape is not something a declaration switches on. Inside a variadic tail it is not needed
-  and not consumed: the scan already stopped there, so a bare `--` is text like everything else.
+  and not consumed: the scan already stopped there, so a bare `--` is text like everything else. The
+  one exception is a command that [turns flag extraction off](#commands-without-flags-flags--false):
+  there nothing is scanned, so `--` is an ordinary positional word.
 - **A negative number is never a flag.** `-5` and `--5` are left as positional arguments (the check is
   "dash(es) followed by a non-digit").
 - **There is no short-flag stacking.** `-fv` is one flag named `fv`, not `-f` plus `-v`. Grouping would
@@ -88,7 +90,8 @@ have discovered anywhere else (permission granted, `showOnUsage` not turned off)
 
 **The marker syntax belongs to the line, not to the declaration.** The scan runs on every command,
 including one that declares no `@Arg.Flag` at all - so `--` is always consumed there too, and a marker
-nothing reads is answered instead of quietly becoming a positional argument:
+nothing reads is answered instead of quietly becoming a positional argument (unless the command says
+`flags = false` - see [Commands without flags](#commands-without-flags-flags--false)):
 
 > The flag `[--qualquer]` means nothing here - write `--` before it to keep it as plain text
 
@@ -115,6 +118,7 @@ public @interface Flag {                     // nested: br...annotations.Arg.Fla
     String permission() default "";          // required to USE the flag (not to see the command)
     String usageName() default "";           // which declared spelling shows on the usage line
     boolean showOnUsage() default true;      // false hides it from usage+hover; tab/dispatch unaffected
+    boolean insideTail() default false;      // true: still read after the variadic tail opened
 }
 ```
 
@@ -189,7 +193,63 @@ network one. `setPlayer` carries the same `--network`/`-n` flag alongside its ow
 
   So a flag written for a command that ends in `<reason...>` goes **before** the reason, exactly as in
   every CLI with trailing text. The upside is that the tail is handed to the method exactly as typed:
-  nothing is ever removed from it, so nothing in it ever needs escaping.
+  nothing is ever removed from it, so nothing in it ever needs escaping - unless a flag opts in with
+  `insideTail = true` (below).
+
+### A flag read inside the tail: `insideTail = true`
+
+Some commands want one marker to work at the very end of a free-text tail, where the sender naturally
+types it. `@Arg.Flag(..., insideTail = true)` makes **that flag** extractable after the tail opened:
+a marker of it written inside the tail is taken as the flag and leaves the tail. Every other
+marker-shaped word in the tail stays text, with no error, exactly as before:
+
+```java
+@FinalCMD.SubCMD(subcmd = "give")
+public void give(FCommandSender sender,
+                 @Arg("<kit>") String kit,
+                 @Arg.Flag(value = "--SoulBound", aliases = "-sb", def = "false", insideTail = true) Boolean soulBound,
+                 @Arg.Flag(value = "--silent", def = "false") Boolean silent,
+                 @Arg("<time...>") String time) { ... }
+// /kit give vip 7d -sb            -> soulBound = true,  time = "7d"
+// /kit give vip 7d --silent -sb   -> soulBound = true,  silent = false, time = "7d --silent"
+// /kit give vip 7d -zombie        -> soulBound = false, time = "7d -zombie"  (no error)
+```
+
+It is a per-flag opt-in, not a default: a flag without it still stops at the tail. Inside the tail
+tab-complete offers only the `insideTail` flags.
+
+### Commands without flags: `flags = false`
+
+A command whose arguments are free text - where `-zombie` is a word, not a flag - can turn the scan off:
+
+```java
+@FinalCMD(aliases = "filter", flags = false)          // the whole command, every SubCMD and Node
+public class FilterCommand { ... }
+
+@FinalCMD.SubCMD(subcmd = "add", flags = false)       // just this subcommand
+public void add(FCommandSender sender, @Arg("<word>") String word) { ... }
+```
+
+With extraction off, every token reaches the method as a positional as typed - the bare `--` and any
+marker-shaped word included - and nothing is refused as an unknown flag. A dashed word on the path is a
+word too (`/filter -x` reaches the root's own method instead of being refused as a flag written too
+early), and tab-complete counts a dashed word as a positional. A `MultiArgumentos` the method receives
+answers an empty `getFlags()`.
+
+Scope:
+
+- `@FinalCMD(flags = false)` covers the whole command: the root's own method, every `@SubCMD`, every
+  `@Node` and its captures.
+- `@FinalCMD.SubCMD(flags = false)` covers only the words **after that subcommand's label**. The path
+  before it - labels and the captures of the nodes above - is walked before the subcommand is known, so
+  a dashed word there follows the command's `@FinalCMD`. Sibling subcommands keep their flags. A SubCMD
+  can only turn the scan off: under a `flags = false` command it has none either way.
+
+A method whose line is not scanned cannot receive a flag, so declaring one there fails registration
+(`ArgMountException`): an `@Arg.Flag` on the method itself, or on a `@FinalCMD.Capture` on its path. The
+message names the declaration that turned flags off - the method's own annotation or its command's
+`@FinalCMD` - and the two ways out: drop `flags = false` there, or turn the flag into a positional
+`@Arg` (or move it off the capture).
 
 ### Registration guards (fail fast, not at dispatch)
 
@@ -216,6 +276,7 @@ silently:
    `@Arg.Flag`, `@Arg.Contextual`). A name is how a value is addressed once resolved, so two parameters
    cannot answer to one. Names are compared exactly as written, which is why `--amount` and `<amount>`
    never collide - nobody would type one meaning the other.
+9. A flag on a method whose line is not scanned (`flags = false`) - see above.
 
 ### A flag declared on a node
 
@@ -339,12 +400,17 @@ modes are mutually exclusive per instance, not something you mix by hand.
 
 The **shape of the token** decides it, and nothing else: one or more leading `-`, then a name whose
 first character is not a digit. So `-5` and `--5` are numbers, and a token of dashes alone names nothing
-at all (the bare `--` is the escape, not a flag). No declaration switches that recognition on or off.
+at all (the bare `--` is the escape, not a flag). No `@Arg.Flag` declaration switches that recognition
+on or off.
 
 What the marker then *means* is the path's business: a spelling something between the root and the
 target declared becomes that flag, and any other marker is refused. So an `@Arg.Flag` added to one
 sub-command still cannot change how a sibling reads a dash-prefixed word - only a flag declared on a
 **node** reaches further, and it reaches exactly its own subtree.
+
+The one switch is `flags = false` on the command or a subcommand: there the line is not scanned at all
+and a dash-prefixed word is simply a word - see
+[Commands without flags](#commands-without-flags-flags--false).
 
 ---
 

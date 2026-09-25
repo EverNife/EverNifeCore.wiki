@@ -616,9 +616,12 @@ public void kit(FCommandSender s, @Arg(value = "<kit>", parser = ArgParserTempla
 // 2. Per plugin - every TemplateKit parameter in THIS plugin's commands resolves through it.
 ArgParserManager.addPluginParser(ecPluginData, TemplateKit.class, ArgParserTemplateKit.class);
 
-// 3. Global - every ECPlugin can resolve this type.
-ArgParserManager.addGlobalParser(TemplateKit.class, ArgParserTemplateKit.class);
+// 3. Global - every ECPlugin can resolve this type; ecPluginData is the owner.
+ArgParserManager.addGlobalParser(ecPluginData, TemplateKit.class, ArgParserTemplateKit.class);
 ```
+
+Prefer the plugin form unless another plugin's commands really need the type: a global parser changes
+how **every** command on the server reads it.
 
 Register the parser **before** the command that uses it, so the framework already knows how to resolve
 the type at registration time:
@@ -639,6 +642,32 @@ after the builtins that already cover its supertypes.
 Registering the same **exact** type twice is a deliberate override: the last one wins and a line is
 logged saying which parser replaced which. Contextual parsers use `addPluginContextualParser` /
 `addGlobalContextualParser` and follow the identical rules.
+
+### Who owns a global parser
+
+A global parser has an **owner** - the `ECPluginData` passed to `addGlobalParser(owner, type, parser)`.
+Each type keeps one registration per owner, newest on top:
+
+- The **newest** registration answers. Registering again from the same owner replaces that owner's own
+  entry and moves it on top (logged at info level when the parser class changes).
+- Registering over a parser **another plugin** owns logs a warning naming both plugins - every command
+  on the server now reads the type the newer plugin's way.
+- Taking a registration back lets the one under it answer again. A plugin only ever removes its own:
+
+```java
+ArgParserManager.unregisterGlobalParser(ecPluginData, TemplateKit.class);            // -> boolean
+ArgParserManager.unregisterGlobalContextualParser(ecPluginData, TemplateKit.class);  // -> boolean
+ArgParserManager.unregisterAll(ecPluginData);   // its plugin parsers + every global one it owns
+```
+
+You rarely call these yourself: the default `onECPluginShutdownPre()` calls
+`ArgParserManager.unregisterAll(getPluginData())` next to the command teardown, so a plugin that is
+disabled or reloaded leaves no parser behind - and a sibling's parser it had covered answers again.
+
+The core's own parsers (the builtins and each platform's types) are registered while classes load,
+possibly before the core has plugin data, so they go through `addBuiltinParser` /
+`addBuiltinContextualParser` and are owned by the name `ArgParserManager.CORE_OWNER`
+(`"EverNifeCore"`). No plugin's `unregisterAll` reaches them. Plugins use `addGlobalParser`.
 
 ---
 

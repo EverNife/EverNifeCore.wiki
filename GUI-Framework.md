@@ -221,7 +221,18 @@ answers one page at a time for a catalogue too big to materialise, and then need
 one page cannot say how many pages there are.
 
 The source is read whenever the list renders. What makes it render again is a `dependsOn(...)` state,
-a page turn or a refresh - **never a poll of the source**.
+a page turn, a refresh, or the list's own clock - the source is never polled otherwise.
+
+For entries that read a clock (a countdown, a cooldown left), give the list one with `every(long ticks)`:
+while the screen is open it draws again every `ticks` (`every(20)` is once a second), reading the
+source again on each pass.
+
+```java
+gui.list(() -> rewards.pending(player))
+        .into(l -> l.REWARD)
+        .every(20)                                         // countdowns tick once a second
+        .render((reward, icon) -> icon.addScope(REWARD_REPLACER, reward));
+```
 
 ---
 

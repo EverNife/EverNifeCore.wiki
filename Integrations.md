@@ -104,6 +104,25 @@ it. With no protection plugin installed, the handler set is empty and every chec
 nothing to deny). Individual handlers (`ProtectionWorldGuard`, `ProtectionGPP`) are also available if you
 need to target one plugin directly.
 
+## Play time (ontime)
+
+`%player_ontime%` and every other play-time read go through one `IOntimeProvider`
+(`br.com.finalcraft.evernifecore.ontime`), answering `long getOntime(IPlayerData)` in milliseconds. On
+Bukkit the core installs a default at startup that reads the online player's play-time statistic (`0`
+for an offline player). A plugin that tracks play time itself replaces it, and takes it back in its own
+shutdown:
+
+```java
+IOntimeProvider provider = playerData -> tracker.millisPlayed(playerData.getUniqueId());
+
+OntimeManager.setOntimeProvider(provider);   // enable
+OntimeManager.removeProvider(provider);      // shutdown -> boolean
+```
+
+`removeProvider` acts only if that provider is still the one answering, so a plugin disabling after a
+successor registered never evicts it (and gets `false`). After a removal the answer is the core's
+fallback - **zero for everyone** - not the Bukkit statistic default.
+
 ## BossShopPro
 
 EverNifeCore ships a BossShopPro customizer (`ECItemStackTranslator`) and its own shop types

@@ -50,7 +50,14 @@ core calls into. Its surface, grouped:
 - **Identity** - `getPlatformProviderId()` (a stable tag, `"minecraft"` / `"hytale"`, persisted
   inside account rows, so it must never change).
 - **Players** - `getOnlinePlayers()`, `getPlayer(String)`, `getPlayer(UUID)` (returning `FPlayer`).
-- **Plugins** - `isPluginLoaded(String)`.
+- **Plugins** - `isPluginLoaded(String)` answers whether the plugin is **installed** (its jar was
+  picked up, running or not - enough to know its classes can be reached); `isPluginEnabled(String)`
+  answers whether it is installed **and running** right now - the question to ask before calling its
+  API. An enabled plugin is always a loaded one. Bukkit answers `getPlugin(name) != null` and
+  `PluginManager.isPluginEnabled(name)`; Hytale looks the name (or identifier) up in the plugin
+  manager, and for the second also asks `PluginBase.isEnabled()`. The core's own checks that need a
+  running plugin use `isPluginEnabled`: `ECListener`'s required plugins and the LuckPerms lookup in
+  `MinecraftFPlayer`.
 - **Commands** - `registerCommand`, `unregisterCommand`, `makeConsoleExecuteCommand`,
   `makePlayerExecuteCommand`.
 - **Listeners** - `registerECListener`, `unregisterECListener`.
@@ -126,6 +133,25 @@ compiles against the stub and finds the real one at runtime.
 > Because the stub is `compileOnly`, production JARs never contain it. The **test** runtime is the
 > exception: `common`'s tests add `project(':api-contracts')` back so the stubs exist while no real
 > platform is on the classpath.
+
+---
+
+## The portable sender and player
+
+`FCommandSender` and `FPlayer` (in `common`) are what shared code talks to; each platform adapts its
+own sender and player to them. Two members worth knowing beyond the obvious ones:
+
+- **`FCommandSender.sendRawMessage(String)`** shows the text as written: section-sign codes (`§a`)
+  apply, and an `&` stays plain text - where `sendMessage(String)` reads every `&` as a colour code. It
+  is the call for text somebody typed (a chat relay, a Discord bridge). It is a `default` method: the
+  core builds the component (`FCColorUtil.sectionCodedComponent`) and hands it to the platform's
+  `sendMessage(Component)`, so shared code never touches adventure itself.
+- **`FPlayer.hasPlayedBefore()`** - whether the server has a record of the player from an earlier
+  session, as the platform keeps it. Bukkit answers from `OfflinePlayer.hasPlayedBefore()`, so during a
+  first session it stays `false` until the player leaves. Hytale answers whether the universe player
+  storage holds a record of the player; the server writes that on its own save schedule, so there it
+  can turn `true` while the first session is still running, and each call lists every stored player -
+  ask once per login, not per tick.
 
 ---
 

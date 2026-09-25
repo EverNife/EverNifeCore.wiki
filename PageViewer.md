@@ -153,9 +153,10 @@ owner of the data, who knows when it changed.
 
 ## Ranking the whole player base
 
-A `/baltop` ranks **every** player, and there is no "give me every PlayerData" call to build it from.
-The player base lives in storage; only the players this server has touched are in memory, which is
-what `PlayerController.getAllLoaded()` answers and a different question from the one a ranking asks.
+A `/baltop` ranks **every** player. The player base lives in storage; only the players this server has
+touched are in memory, which is what `PlayerController.getAllLoaded()` answers and a different question
+from the one a ranking asks. `PlayerController.queryPlayers(Query)` does reach every stored player, but it
+hands back whole `PlayerData`s, unordered - a ranking wants one section, sorted and cut by the backend.
 
 The primitive is one indexed query, ordered and cut by the **backend**, which loads nothing into the
 cache:

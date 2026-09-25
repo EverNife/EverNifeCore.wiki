@@ -110,11 +110,14 @@ public class NetworkStatsSection extends AccountSection<NetworkStatsSection> {
     public long globalKills;
 
     /**
-     * Pure, associative, commutative. Return a NEW instance; never mutate this or the inputs.
+     * Pure. Return a NEW instance; never mutate this or the inputs.
      * The framework tracks what was already merged, so it need NOT be idempotent.
      */
     @Override
-    public NetworkStatsSection merge(List<NetworkStatsSection> others) {
+    public NetworkStatsSection merge(List<NetworkStatsSection> others, MergeReason reason) {
+        if (reason == MergeReason.WRITE_CONFLICT) {
+            return others.get(0);   // the backend's version of this same row: adding would count twice
+        }
         NetworkStatsSection result = new NetworkStatsSection();
         result.globalKills = this.globalKills;
         for (NetworkStatsSection other : others) result.globalKills += other.globalKills;
@@ -123,9 +126,17 @@ public class NetworkStatsSection extends AccountSection<NetworkStatsSection> {
 }
 ```
 
-`merge` is called both when linked identities' rows are coalesced **and** when a concurrent-write
-conflict is resolved - it *is* the section's convergence policy. Contrast this with a `PDSection`, which
-resolves conflicts by ADOPT_WINNER (first-wins) rather than merging.
+`merge` *is* the section's convergence policy, and `AccountSection.MergeReason` tells it which of the
+two situations called it:
+
+| `MergeReason` | When | What `others` holds |
+|---|---|---|
+| `IDENTITY_LINK` | linked identities' rows are coalesced, or an absorbed account's rows move into the canonical one | separate histories the account should hold all of - a counter adds up here. The order is undefined, so the combination must be **associative and commutative** (union sets, max/min timestamps, sum counters - fine; "keep the first one" - not). |
+| `WRITE_CONFLICT` | two servers wrote the **same** row concurrently | exactly the version the backend kept; `this` is the local one that lost the race. One history seen twice, so summing counts what both share twice - keeping the backend's version is a valid answer. |
+
+A section whose combination is the same either way (a set union, a latest-timestamp pick) ignores
+`reason`. Contrast this with a `PDSection`, which resolves conflicts by ADOPT_WINNER (first-wins)
+rather than merging.
 
 Register and read it through `PlayerController`:
 

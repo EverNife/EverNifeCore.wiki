@@ -267,6 +267,28 @@ That index holds every player under the default `playerdata.load-mode: ALL`. Und
 those seen within `playerdata.recent-days` plus whoever logged in during this run, and it is never
 pruned when a player's data is deleted - so a deleted player still answers a name until the next boot.
 
+### Querying the whole player base
+
+`PlayerController.getAllLoaded()` answers what is in memory, and that is every player only under
+`load-mode: ALL`. `PlayerController.getLoadMode()` tells which one this server runs
+(`PlayerDataAdminConfig.LoadMode.ALL` or `RECENT`). To reach every stored player regardless, query
+the base itself:
+
+```java
+import br.com.finalcraft.everydatabase.query.Query;
+
+// every player not seen since the cutoff, loaded or not
+List<PlayerData> idle = PlayerController.queryPlayers(Query.range("lastSeen", null, cutoff)).join();
+```
+
+`queryPlayers(Query)` returns a `CompletableFuture<List<PlayerData>>` and runs on the **stored** rows,
+so it filters on indexed fields (`lastSeen`, `name`, ...) and judges a loaded player by what was last
+flushed for him. A match that is loaded comes back as the live instance; one that is not comes back as
+a detached copy read for this call - never cached, so changing it persists nothing. Resolve it with
+`PlayerController.getPlayerData(uuid)` to edit him. The future fails with `IllegalStateException`
+before the controller is bootstrapped, or with the backend's error for a field it does not index;
+`getLoadMode()` throws `IllegalStateException` before bootstrap.
+
 ---
 
 ## Account keying is always on, and costs you nothing
@@ -298,7 +320,7 @@ When two writers race the same row, EveryDatabase's optimistic lock lets one win
 the conflict with a single, visible policy: **ADOPT_WINNER** (first-wins). The stored winning state is
 re-adopted **into your live instance** - plugins keep their references; the losing local changes are
 discarded rather than silently merged. If you still want your change, re-apply it and `markDirty()`
-again. (Account sections converge differently - they *merge*; see [Accounts](Accounts).)
+again. (Account sections converge differently - they *merge*, and are told why; see [Accounts](Accounts).)
 
 The write-back and conflict model is EveryDatabase's -
 [Write-Back & Conflict Resolution](https://github.com/EverNife/EveryDatabase/wiki/Write-Back-and-Conflict-Resolution)

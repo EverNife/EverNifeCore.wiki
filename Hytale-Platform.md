@@ -22,7 +22,7 @@ For how a platform plugs into the core in general, see [[Platform Abstraction]].
 | `HyECPluginExtractor` | The other provider registered in the constructor. |
 | `HyHytaleAudience` | The Hytale side of the [Events](Events) bus: mirrors an `ECEvent` into the server's own bus. |
 | `HyConfigTypes` | Registers Hytale's config types (vectors, locations) on `ConfigFactory`. |
-| `HyFCScheduler` | The real class behind the `api-contracts` scheduler stub. |
+| `HyFCScheduler` | The real class behind the `api-contracts` scheduler stub. Ticks are counted on the world's own clock - see [Scheduler and Threading](Scheduler-and-Threading#ticks-on-hytale). |
 | `HytaleFPlayer` | The `FPlayer` adapter for a Hytale `PlayerRef`. |
 | `HyVaultIntegration` / `HyPAPIIntegration` | Economy (VaultUnlocked) and PlaceholderAPI hooks. |
 | `HyCommandRegisterer` | Registers the Hytale-only debug command; the shared commands come from the core (below). |

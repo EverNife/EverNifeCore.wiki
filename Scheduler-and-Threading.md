@@ -82,6 +82,20 @@ from the main thread (it would deadlock waiting on a tick that cannot advance).
 > against `FCScheduler` keeps scheduling code portable across both platforms - see
 > [Platform Abstraction](Platform-Abstraction).
 
+### Ticks on Hytale
+
+A Hytale world's tick rate is configurable and is not Minecraft's 20, so a tick count means nothing
+until you know which clock it is on. `HyFCScheduler` takes it from the world:
+
+- `scheduleSyncInTicks(world, runnable, ticks)` and `SynchronizedAction.scheduleAndGet(world, callable,
+  ticks)` (and `schedule(...)`) wait `ticks` of **that world's** own rate.
+- `getMainWorldTps()` - the rate of the universe's default world, for code that needs to turn ticks into
+  time itself (instead of a hardcoded `ticks * 1000 / 30`).
+- `HyFCScheduler.tpsOf(World)` - a world's configured rate; `ticksToMillis(long ticks, int tps)` - the
+  conversion.
+
+With no world to ask, each falls back to the server's default rate, `TickingThread.TPS` (30).
+
 ## Moving an item: what the framework refuses off the main thread
 
 `StoredInventory` (see [GUI Framework](GUI-Framework)) is the one type in the core that **enforces**

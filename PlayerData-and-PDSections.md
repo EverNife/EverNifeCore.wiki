@@ -38,6 +38,9 @@ public class JobsSection extends PDSection {
 `markDirty()` is the whole persistence API: mutate the fields, mark the section dirty, and the flush
 pipeline writes it out. A section that is never dirtied is never written.
 
+A `BigDecimal` field reads back from storage with the scale it was written with (EveryDatabase 1.5.0 on),
+not as a `double` - so `10.50` comes back `10.50`, and `equals` on a round-tripped value holds.
+
 > 📌 **Hard size rule** - large data does **not** belong in a PDSection. A section is meant to hold the
 > *id* of a robust entity (a guild, an inventory blob, an analytics row) that lives in its own
 > collection. A section that never releases its cells (`RESIDENT`/`PRELOADED`) and grows past 100,000

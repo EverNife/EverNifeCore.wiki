@@ -38,6 +38,52 @@ what supplies them.
 It is compiled to **Java 8 bytecode**, like `common`, so a plugin whose tests run on an older
 toolchain can still use it.
 
+### Bukkit-side tests: `evernifecore-minecraft-tests`
+
+The deployable `evernifecore-minecraft` jar relocates its Jackson stack and expects the server to
+download the rest at boot, so a plugin's Bukkit-side test cannot pair it with `evernifecore-common-tests`
+cleanly. For those tests depend on the Bukkit test kit instead:
+
+```groovy
+dependencies {
+    testImplementation 'br.com.finalcraft:evernifecore-minecraft-tests:3.0.1'
+    testImplementation 'org.spigotmc:spigot-api:<the API your plugin compiles against>'
+}
+```
+
+It carries:
+
+- the Jackson + snakeyaml stack the core downloads at boot, **relocated the same way** as in the
+  deployable jar;
+- the whole `evernifecore-common-tests` engine (`Platforms`, `Plugins`, `FinalCmdTestHarness`, ...),
+  rewritten onto the relocated names;
+- `br.com.finalcraft.evernifecore.testing.minecraft.ItemWorld` - a described server with an item
+  factory, named worlds and the Bukkit config codecs:
+
+```java
+try (ItemWorld ignored = ItemWorld.withMetadata(MCDetailedVersion.v1_21_R1)) {
+    ItemStack sword = FCItemFactory.from(Material.DIAMOND_SWORD).displayName("&bDoom").build();
+    // ...
+}
+
+ItemWorld.registerConfigTypes();          // the Bukkit config codecs, once per JVM, after a platform is installed
+World lobby = ItemWorld.world("lobby");   // a named world, e.g. for a Location in a config
+```
+
+Its POM brings `evernifecore-minecraft` and `junit-jupiter` at compile scope, and `commons-lang3`,
+`jackson-annotations` and `log4j-api` at runtime (what a server would otherwise supply).
+`spigot-api` is `provided`, so it never reaches you - declare the server API your plugin compiles
+against yourself.
+
+> ⚠️ **Never put `evernifecore-common-tests` or `evernifecore-common` on the same test classpath.**
+> Their classes are already inside the kit, rewritten onto the relocated names; a second, canonical
+> copy of the same class names means whichever loads first wins.
+
+Parsers for platform types (`Player`, `World`) and the relocated storage drivers (H2/Hikari) are not in
+the kit. There is no Hytale counterpart and none is needed: `evernifecore-hytale` is published thin,
+with canonical names and a POM that brings `evernifecore-common`, so `evernifecore-common-tests` runs
+against it directly.
+
 ---
 
 ## The doubles are strict by default
@@ -56,7 +102,8 @@ code instead of describing a server.
 ECoreTestWorld world = Platforms.strict()
         .platformProviderId("test")
         .onlinePlayers(Arrays.asList(steve, alex))
-        .pluginsLoaded("Vault", "PlaceholderAPI")
+        .pluginsLoaded("Vault", "PlaceholderAPI")      // installed and running
+        .pluginsDisabled("WorldGuard")                  // installed, not running
         .papiPresent(true)
         .actionBarSupported(true)
         .mainThreadInline()          // a "hop to the main thread" runs right here
@@ -64,6 +111,11 @@ ECoreTestWorld world = Platforms.strict()
         .recordingShutdowns()
         .install();
 ```
+
+`pluginsLoaded(...)` answers `true` to both `isPluginLoaded` and `isPluginEnabled`;
+`pluginsDisabled(...)` answers only `isPluginLoaded` - a plugin that failed to enable or was disabled.
+It needs `pluginsLoaded(...)` too, even an empty one. A strict double asked either question without
+them throws.
 
 `install()` registers the double as the live platform and hands back an `ECoreTestWorld` that must be
 `close()`d; `build()` returns the `TestPlatform` without installing it.
@@ -102,6 +154,7 @@ TestFPlayerSender alex    = Senders.player("Alex", someUuid);
 
 steve.grant("myplugin.use");
 steve.online(false);                    // ... and anything still ticking for them reads this
+steve.playedBefore(true);               // hasPlayedBefore() - false until set
 ```
 
 `TestFPlayerSender.online(boolean)` exists so a test can cover what happens **after a player leaves** -

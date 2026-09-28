@@ -40,6 +40,19 @@ if (ignores.isIgnoring(target.getUniqueId(), requester.getUniqueId(), IgnoreKind
 The first UUID is the one who ignores, the second the one being ignored. A player never ignores
 themselves. What the ignored player is told, if anything, is the asking plugin's call.
 
+`isIgnoring` answers from memory, so a provider may say **no** for an ignorer who is offline. A
+caller that can wait - a mail, a party invite, a request queued for later - asks the async variant,
+which lets the provider load the ignorer's data first:
+
+```java
+ignores.isIgnoringAsync(target, sender, IgnoreKind.PRIVATE_MESSAGE).thenAccept(ignoring -> {
+    if (!ignoring) deliverMail(target, sender);
+});
+```
+
+It walks the same broader kinds, completing `true` on the first provider that says so. Never `join()`
+it on the main or chat thread - that is the storage read `isIgnoring` exists to avoid.
+
 ## Answering (an ignore plugin)
 
 ```java
@@ -49,9 +62,28 @@ public void onECPluginEnable() {
     EverNifeCore.getProviders().getIgnores().setProvider(IgnoreKind.CHAT, chatIgnores);
 }
 
-public void onECPluginDisable() {
+public void onECPluginShutdown() {
     EverNifeCore.getProviders().getIgnores().removeProvider(IgnoreKind.CHAT, chatIgnores);
 }
+```
+
+To answer for offline ignorers too, override `isIgnoringAsync` and load there; `isIgnoring` keeps
+answering from memory. Without the override the async answer is the synchronous one.
+
+```java
+private final IIgnoreProvider chatIgnores = new IIgnoreProvider() {
+    @Override
+    public boolean isIgnoring(UUID ignorer, UUID ignored) {
+        IgnoreData data = PlayerController.getLoadedSection(ignorer, IgnoreData.class);
+        return data != null && data.isIgnoring(ignored);
+    }
+
+    @Override
+    public CompletableFuture<Boolean> isIgnoringAsync(UUID ignorer, UUID ignored) {
+        return PlayerController.getPDSection(ignorer, IgnoreData.class)
+                .thenApply(data -> data.isIgnoring(ignored));
+    }
+};
 ```
 
 - **Keep the provider in a field.** `removeProvider` only removes the instance you pass, so a plugin

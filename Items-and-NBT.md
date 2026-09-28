@@ -146,13 +146,19 @@ import br.com.finalcraft.evernifecore.minecraft.itemstack.engine.ItemEngine;
 // Item -> string list (round-trips through config), plus what could not be answered.
 ItemDescription description = ItemEngine.get().read(item);
 description.getLines();      // [ "type:DIAMOND_SWORD", "amount:1", "name:&bExcalibur", ... ]
-description.getRefusals();   // parts this runtime cannot answer for
+description.getRefusals();   // parts this server is new enough for but lacks a capability to read
 description.getFailures();   // parts that broke - a defect to report, not a gap to live with
 description.isComplete();
 
 // String list -> item.
 ItemStack rebuilt = FCItemFactory.from(description.getLines()).build();
 ```
+
+A part the server is **too old** for is not a gap in a read: no item there carries its concept, and
+whatever older form of it exists is still in the tag, which `nbt:` emits. The hatch leaves out only
+what an active key already writes - on 1.7.10 an enchanted sword reads as `nbt:{ench:[...]}`, and a
+leather armour's `display.color` survives next to its `name:`. From 1.20.5 the tag is custom data only
+and the hatch leaves out nothing.
 
 `FCItemBuilder.toDataPart()` is the same reading of the item the recipe builds.
 

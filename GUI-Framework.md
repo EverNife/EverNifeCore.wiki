@@ -220,6 +220,11 @@ gui.list(() -> shop.getProducts())
 answers one page at a time for a catalogue too big to materialise, and then needs `total(Supplier)` -
 one page cannot say how many pages there are.
 
+`spillIntoPageArrows(true)` lets the page-button slots hold entries while the whole list fits on one
+page counting them: a 24-slot region with two arrows shows up to 26 entries on one screen (region
+first, then previous, then next), and from 27 on it pages over the region alone with the arrows drawn.
+Every page of a list keeps the same size either way.
+
 The source is read whenever the list renders. What makes it render again is a `dependsOn(...)` state,
 a page turn, a refresh, or the list's own clock - the source is never polled otherwise.
 

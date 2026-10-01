@@ -67,7 +67,6 @@ Put `@FinalCMD` on the class (as above) or on a single method. Its attributes:
 | `useDefaultHelp` | `CMDHelpType` | `FULL` | Controls the automatic help sub-command (see below). |
 | `validation` | `Class<? extends CMDAccessValidation>[]` | `{}` | Access gates evaluated before the command runs (see [Access validation](#access-validation)). |
 | `locales` | `FCLocale[]` | `{}` | Inline localized description for this command - the **only** declarative way to describe a command; there is no `desc` attribute. See [[Localization]]. |
-| `flags` | `boolean` | `true` | `false` stops the line from being scanned for flags, for the whole command (every SubCMD and Node): every token, `--` included, is a positional. See [Flags](Flags#commands-without-flags-flags--false). |
 
 The **sender parameter** is a portable [`FCommandSender`](Platform-Abstraction) - it works on both
 platforms. On Bukkit you may also declare a `Player` or `CommandSender` parameter directly; the
@@ -90,8 +89,7 @@ public void coins(FCommandSender sender, @Arg("<amount>") Integer amount) { ... 
 ```
 
 `@FinalCMD.SubCMD` carries `subcmd` (its names/aliases), plus `usage`, `permission`, `validation`,
-`locales` and `flags` with the same meaning as on `@FinalCMD` - `flags = false` there covers only the
-words after that subcommand's label. A sub-command with no permission of its own falls
+and `locales` with the same meaning as on `@FinalCMD`. A sub-command with no permission of its own falls
 back to the parent command's permission check only.
 
 > 📌 **Note** - `@FinalCMD.Ignore` on a method tells the scanner to skip a method that was inherited
@@ -550,8 +548,8 @@ public void set(FCommandSender sender,
 
 A visible flag gets a compact `[--network]` token on the usage line - one spelling, the one `usageName()`
 picked - and its own hover block, which is where every spelling is listed. Full syntax rules (quoting,
-`--` end-of-flags, negative numbers), the `@Arg.Flag` attributes (`insideTail` included), turning flags
-off with `flags = false`, permission-per-flag, and the manual
+`--` end-of-flags, negative numbers, when a dashed word is text), the `@Arg.Flag` attributes
+(`insideTail` included), permission-per-flag, and the manual
 `MultiArgumentos.getFlags()` escape hatch are on the dedicated [[Flags]] page.
 
 ---

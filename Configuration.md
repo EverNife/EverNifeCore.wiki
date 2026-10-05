@@ -65,10 +65,10 @@ config.setValue("spawn.icon", myItemStack);            // ItemStack -> config
 ItemStack icon = config.getValue("spawn.icon", ItemStack.class);
 ```
 
-An optional value nobody set yet reads as `null` - no `contains(path)` guard needed. A missing key asked
-for as a map-shaped type (a `Location`, say) comes back `null` from EveryConfig (1.2.0 on), and the
-Bukkit `Location` codec also reads a literal empty map (`spawn: {}`) as an unset location instead of
-failing the whole read:
+An optional value nobody set yet reads as `null` - no `contains(path)` guard needed. From EveryConfig
+1.2.0 on a missing key comes back `null` for every type, a plain POJO included (a POJO with its field
+defaults is `getValueInto(path, new T())` or `getOrSetValueIfAbsent`). The Bukkit `Location` codec also
+reads a literal empty map (`spawn: {}`) as an unset location instead of failing the whole read:
 
 ```java
 Location spawn = config.getValue("spawnPoint", Location.class);   // null when absent or {}

@@ -129,7 +129,7 @@ the hybrid, and the differences matter:
 | Adapter | `registerListener(plugin, listener)` | `registerListener(plugin, listener, buses...)` |
 |---|---|---|
 | `CrucibleForgeListener` | `CrucibleEventBus.register(plugin, bus, listener)` for `MinecraftForge.EVENT_BUS` and for FML's bus | one `register` per bus handed in |
-| `ArclightForgeListener` | `Arclight.registerForgeEvent(plugin, defaultBus, listener)` | only for buses that are a `net.minecraftforge.eventbus.api.IEventBus`; **anything else is skipped in silence** |
+| `ArclightForgeListener` | `Arclight.registerForgeEvent(plugin, defaultBus, listener)` | one `registerForgeEvent` per bus handed in; a bus that is not a `net.minecraftforge.eventbus.api.IEventBus` is **refused with an `IllegalArgumentException` before anything is registered** |
 | `ArclightNeoForgeListener` | `NeoForge.EVENT_BUS.register(listener)`, through `net.neoforged.bus.api.IEventBus` | one `register` per bus handed in; a bus that is not a `net.neoforged.bus.api.IEventBus` is **refused with an `IllegalArgumentException` before anything is registered** |
 | `ModernMohistForgeListener` | `MohistEventBus.register(defaultBus, listener)` | one `register` per bus handed in |
 | `MohistForgeListener` | scans your listener's declared methods for `@SubscribeEvent` and routes them through Mohist's own Bukkit wrapper event | **ignores the buses entirely** - it delegates to the no-bus form |
@@ -137,9 +137,9 @@ the hybrid, and the differences matter:
 Two consequences worth carrying:
 
 - **Passing a bus does not guarantee it is used.** On Mohist the parameter is discarded by design (that
-  hybrid mirrors Forge events into Bukkit rather than exposing a bus to register on); on a Forge-era
-  Arclight a bus of an unexpected type is dropped without a word. The NeoForge adapter is the one that
-  refuses out loud.
+  hybrid mirrors Forge events into Bukkit rather than exposing a bus to register on); both Arclight
+  adapters refuse a bus of an unexpected type with an `IllegalArgumentException`, before registering on
+  any of them.
 - **Mohist is the adapter that does its work in the constructor.** It wires its Bukkit bridge there, so
   it is the one that can refuse before you ever call it - naming `SubscribeEvent` when neither
   annotation resolves. The other four build without touching a Forge type and refuse only when used,

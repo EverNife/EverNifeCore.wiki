@@ -88,7 +88,8 @@ if (forgeListener != null) {
 - Crucible, Arclight and modern Mohist call each reached bus's own `unregister(Object)`. A bus that
   declares no such member is refused with an `IllegalStateException` naming its type - the other buses
   are still unregistered.
-- Mohist 1.12/1.16 removes the handlers it put in its own table. That table is safe to change while
+- Mohist 1.16.5 calls the bus's own `unregister(Object)` for each consumer it subscribed. Mohist 1.12.2
+  removes the handlers it put in its own table. That table is safe to change while
   events are being posted on another thread: a handler removed mid-post may still receive that one
   event, never a `ConcurrentModificationException`.
 
@@ -132,7 +133,7 @@ the hybrid, and the differences matter:
 | `ArclightForgeListener` | `Arclight.registerForgeEvent(plugin, defaultBus, listener)` | one `registerForgeEvent` per bus handed in; a bus that is not a `net.minecraftforge.eventbus.api.IEventBus` is **refused with an `IllegalArgumentException` before anything is registered** |
 | `ArclightNeoForgeListener` | `NeoForge.EVENT_BUS.register(listener)`, through `net.neoforged.bus.api.IEventBus` | one `register` per bus handed in; a bus that is not a `net.neoforged.bus.api.IEventBus` is **refused with an `IllegalArgumentException` before anything is registered** |
 | `ModernMohistForgeListener` | `MohistEventBus.register(defaultBus, listener)` | one `register` per bus handed in |
-| `MohistForgeListener` | scans your listener's declared methods for `@SubscribeEvent` and routes them through Mohist's own Bukkit wrapper event | **ignores the buses entirely** - it delegates to the no-bus form |
+| `MohistForgeListener` | scans your listener's declared methods for `@SubscribeEvent`. Where `MinecraftForge.EVENT_BUS` is a `net.minecraftforge.eventbus.api.IEventBus` (1.16.5) each one is subscribed **on that bus** with `addListener(priority, receiveCanceled, eventType, consumer)`; on 1.12.2 they are routed through Mohist's own Bukkit wrapper event | **ignores the buses entirely** - it delegates to the no-bus form |
 
 Two consequences worth carrying:
 
@@ -255,7 +256,7 @@ here ships Crucible's API classes and reports itself as Cauldron.
 |---|---|---|---|---|
 | 1.7.10 hybrid | `Cauldron 1.7.10-staging-9985c735` | `CrucibleForgeListener` | **completed end to end** | present after enable, gone after shutdown |
 | Mohist 1.12.2 | `Mohist git-Mohist-1.12.2-2d59d5a` | `MohistForgeListener` | call completed (see below) | present after enable, gone after shutdown |
-| Mohist 1.16.5 | `Mohist 1.16.5-8c7caaf7` | `MohistForgeListener` | call completed (see below) | present after enable, gone after shutdown |
+| Mohist 1.16.5 | `Mohist 1.16.5-8c7caaf7` | `MohistForgeListener` | **completed end to end, events delivered** - straight on the Forge bus (2026-10-05, see below) | present after enable, gone after shutdown |
 | Arclight 1.21.1 | `Arclight 1.0.1-8ec9529` (NeoForge 21.1.192) | `ArclightNeoForgeListener` (2026-10-05) | **completed end to end, events delivered** (2026-10-05, see below) | registered; says its idle notice once, as on every reachable hybrid |
 | Paper 1.21.1 | `Paper 1.21.1-133-3cb8529` | none - not a hybrid | refuses, with the message above | registered and completely inert |
 
@@ -266,12 +267,27 @@ after enable; on the four hybrids it was also confirmed gone after shutdown.
 `MinecraftForge.EVENT_BUS` was read, `CrucibleEventBus.register` resolved with three parameters and was
 invoked, and no `NoSuchFieldError` or `NoClassDefFoundError` appeared.
 
-**The two Mohist results are weaker, and the difference is worth stating.** `MohistForgeListener`
-scans the listener for `@SubscribeEvent` methods and does nothing when there are none - and the probe
-listener had none. So what those two prove is that the adapter **builds** on both eras (it resolves
-`BukkitHookForgeEvent.getEvent`, resolves the era's `@SubscribeEvent`, and registers its Bukkit bridge)
-and that the call completes. **A Forge event actually arriving at a `@SubscribeEvent` method was not
-measured.**
+**Mohist 1.16.5 does not go through Mohist's mirror, because the mirror was measured silent
+(2026-10-05).** On `Mohist 1.16.5-8c7caaf7` the bytecode of `com.mohistmc.forge.ForgeEventHandler.invoke`
+- the hook the patched `EventBus.post` calls - wraps an event into `BukkitHookForgeEvent` only when
+`Bukkit.getServer().isPrimaryThread()` answers **false**. Everything posted on the main thread, which is
+nearly all of gameplay, never reaches Bukkit: a listener registered through the mirror saw 0 of the
+entities summoned and 0 of a real player joining, with no error anywhere. So where the default bus is
+a modern `IEventBus`, the adapter hands each `@SubscribeEvent` method to the bus as a consumer, keeping
+the annotation's `priority` and `receiveCanceled`. A consumer is used rather than `register(listener)`
+so the bus has no handler class to generate against a plugin's classloader. Measured the same day on
+that server: two summoned entities delivered to an `EntityJoinWorldEvent` handler, `unregister()` run
+in the plugin's shutdown, no stack frame in the whole log.
+
+Two limits of that route: a handler over a `GenericEvent` is refused by the bus (it wants
+`addGenericListener`) and is logged as a failed registration, and events arrive on whichever thread
+posted them - Forge's own rule, where the mirror used to hand over only off-thread ones.
+
+**The Mohist 1.12.2 result is weaker.** That era's bus takes no consumer, so the mirror is still the
+route there: the adapter builds (it resolves `BukkitHookForgeEvent.getEvent`, the era's
+`@SubscribeEvent`, and registers its Bukkit bridge) and the call completes. **A Forge event actually
+arriving at a `@SubscribeEvent` method was not measured on 1.12.2**, and whether that build's mirror has
+the same main-thread gap is unknown.
 
 ### Arclight 1.21.1 runs NeoForge, and here is what was measured (2026-10-05)
 

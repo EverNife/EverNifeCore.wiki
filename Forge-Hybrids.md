@@ -119,7 +119,8 @@ does not stand between you and them.
 
 ### Which overload, and what each adapter does with it
 
-The no-bus overload uses the era's default bus - `net.minecraftforge.common.MinecraftForge.EVENT_BUS` -
+The no-bus overload uses the era's default bus - `net.minecraftforge.common.MinecraftForge.EVENT_BUS`,
+or `net.neoforged.neoforge.common.NeoForge.EVENT_BUS` where the Forge side is NeoForge -
 plus, on 1.7.10 only, FML's own `FMLCommonHandler.instance().bus()`, where that era posts `TickEvent` and
 FML's `PlayerEvent` family. From 1.8 on FML hands out `MinecraftForge.EVENT_BUS` itself (read in the
 1.12.2 bytecode), so there is one bus and it is registered once. The varargs overload takes the buses you already hold. What happens next depends on
@@ -129,17 +130,19 @@ the hybrid, and the differences matter:
 |---|---|---|
 | `CrucibleForgeListener` | `CrucibleEventBus.register(plugin, bus, listener)` for `MinecraftForge.EVENT_BUS` and for FML's bus | one `register` per bus handed in |
 | `ArclightForgeListener` | `Arclight.registerForgeEvent(plugin, defaultBus, listener)` | only for buses that are a `net.minecraftforge.eventbus.api.IEventBus`; **anything else is skipped in silence** |
+| `ArclightNeoForgeListener` | `NeoForge.EVENT_BUS.register(listener)`, through `net.neoforged.bus.api.IEventBus` | one `register` per bus handed in; a bus that is not a `net.neoforged.bus.api.IEventBus` is **refused with an `IllegalArgumentException` before anything is registered** |
 | `ModernMohistForgeListener` | `MohistEventBus.register(defaultBus, listener)` | one `register` per bus handed in |
 | `MohistForgeListener` | scans your listener's declared methods for `@SubscribeEvent` and routes them through Mohist's own Bukkit wrapper event | **ignores the buses entirely** - it delegates to the no-bus form |
 
 Two consequences worth carrying:
 
 - **Passing a bus does not guarantee it is used.** On Mohist the parameter is discarded by design (that
-  hybrid mirrors Forge events into Bukkit rather than exposing a bus to register on); on Arclight a bus
-  of an unexpected type is dropped without a word.
+  hybrid mirrors Forge events into Bukkit rather than exposing a bus to register on); on a Forge-era
+  Arclight a bus of an unexpected type is dropped without a word. The NeoForge adapter is the one that
+  refuses out loud.
 - **Mohist is the adapter that does its work in the constructor.** It wires its Bukkit bridge there, so
   it is the one that can refuse before you ever call it - naming `SubscribeEvent` when neither
-  annotation resolves. The other three build without touching a Forge type and refuse only when used,
+  annotation resolves. The other four build without touching a Forge type and refuse only when used,
   each naming the class it could not find.
 
 ---
@@ -191,7 +194,7 @@ flavor ships:
 | Order | Class probed | Adapter | Eras the branch claims |
 |---|---|---|---|
 | 1 | `io.github.crucible.api.CrucibleEventBus` | `CrucibleForgeListener` | 1.7.10 |
-| 2 | `io.izzel.arclight.api.Arclight` | `ArclightForgeListener`, unless the era check refuses it | every Arclight era that still ships `net.minecraftforge`; a NeoForge one is refused instead |
+| 2 | `io.izzel.arclight.api.Arclight` | `ArclightNeoForgeListener` where the era check says NeoForge, `ArclightForgeListener` otherwise | NeoForge 1.21.1; every Arclight era that still ships `net.minecraftforge` |
 | 3 | `com.mohistmc.forge.MohistEventBus` | `ModernMohistForgeListener` | 1.20.x |
 | 4 | `com.mohistmc.api.event.BukkitHookForgeEvent` | `MohistForgeListener` | 1.12.2, 1.16.5 |
 | 5 | `catserver.api.bukkit.ForgeEventV2` | `MohistForgeListener` | 1.16.5 - CatServer is served by the Mohist bridge and has no adapter of its own |
@@ -201,8 +204,8 @@ No match means no adapter, and `isAvailable()` answers `false` for the rest of t
 **A probe answers *flavor*, and flavor alone is not enough.** One branch can cover several Minecraft
 eras (Arclight's does), and those eras disagree on which package the Forge types live in - so a server
 whose flavor matches can still get an adapter that speaks the wrong vocabulary. The Arclight branch is
-where that bit: it now asks the era too, refusing itself where `net.neoforged.bus.api.IEventBus` is on
-the runtime and `net.minecraftforge.common.MinecraftForge` is not. The other four branches still answer
+where that bit: it now asks the era too, handing out the NeoForge adapter where
+`net.neoforged.bus.api.IEventBus` is on the runtime and `net.minecraftforge.common.MinecraftForge` is not. The other four branches still answer
 flavor only, so the gap is closed where it was measured and open everywhere else -
 [measured below](#what-has-actually-been-run-on-a-real-server).
 
@@ -253,7 +256,7 @@ here ships Crucible's API classes and reports itself as Cauldron.
 | 1.7.10 hybrid | `Cauldron 1.7.10-staging-9985c735` | `CrucibleForgeListener` | **completed end to end** | present after enable, gone after shutdown |
 | Mohist 1.12.2 | `Mohist git-Mohist-1.12.2-2d59d5a` | `MohistForgeListener` | call completed (see below) | present after enable, gone after shutdown |
 | Mohist 1.16.5 | `Mohist 1.16.5-8c7caaf7` | `MohistForgeListener` | call completed (see below) | present after enable, gone after shutdown |
-| Arclight 1.21.1 | `Arclight 1.0.1-8ec9529` | none - the era check refuses the Arclight branch (2026-08-22) | **refused up front**, with one WARN naming both classes; no stack anywhere in the run (2026-08-22, see below) | registered and completely inert - the idle notice is gone too, since the audience no longer reads this server as reachable |
+| Arclight 1.21.1 | `Arclight 1.0.1-8ec9529` (NeoForge 21.1.192) | `ArclightNeoForgeListener` (2026-10-05) | **completed end to end, events delivered** (2026-10-05, see below) | registered; says its idle notice once, as on every reachable hybrid |
 | Paper 1.21.1 | `Paper 1.21.1-133-3cb8529` | none - not a hybrid | refuses, with the message above | registered and completely inert |
 
 On all five the server log was clean of exceptions from the plugin, and the audience was on the bus
@@ -270,36 +273,45 @@ listener had none. So what those two prove is that the adapter **builds** on bot
 and that the call completes. **A Forge event actually arriving at a `@SubscribeEvent` method was not
 measured.**
 
-### Arclight 1.21.1 is refused by the era check, and here is what was measured (2026-08-22)
+### Arclight 1.21.1 runs NeoForge, and here is what was measured (2026-10-05)
 
-`Arclight 1.0.1-8ec9529` runs MC 1.21.1 on **NeoForge**, where `net.minecraftforge.*` no longer exists.
-Asked from inside the plugin on that server: `net.neoforged.bus.api.IEventBus` loads,
-`net.minecraftforge.common.MinecraftForge` does not, and neither does
-`net.minecraftforge.eventbus.api.IEventBus`. Each of the three by-name lookups the adapter needs failed
-there, and differently:
+`Arclight 1.0.1-8ec9529` runs MC 1.21.1 on **NeoForge** (21.1.192 on the server tested), where
+`net.minecraftforge.*` no longer exists: `net.neoforged.bus.api.IEventBus` loads,
+`net.minecraftforge.common.MinecraftForge` and `net.minecraftforge.eventbus.api.IEventBus` do not.
 
-| What it reaches for | On that runtime | How it failed before the era check |
-|---|---|---|
-| `Arclight.registerForgeEvent` | the class is there, but the lookup dies inside Arclight's own class remapper | a raw `NoClassDefFoundError: org/bukkit/plugin/Plugin` out of `ClassLoaderRemapper.tryDefineClass`, while the remapper listed the declared methods - so **the arity and absence guards never run**, and the type named in the failure is one the server tripped on rather than the one asked for |
-| `net.minecraftforge.common.MinecraftForge` (for `EVENT_BUS`) | absent | would be the guarded `IllegalStateException`, but the failure above happens first |
-| `net.minecraftforge.eventbus.api.IEventBus` | absent | `isModernEventBus` answers `false`, so the varargs overload registers **nothing, in silence** |
+**Why Arclight's own entry point is not used there.** `javap` on that server's jar gives
 
-There is nothing to adapt to, either: `javap -p` on that server's own jar gives
-`registerForgeEvent(org.bukkit.plugin.Plugin, net.minecraftforge.eventbus.api.IEventBus, java.lang.Object)`
-- one entry point, and the bus it takes is the Forge type this runtime does not have. No NeoForge
-overload exists to write a second adapter against.
+```text
+io.izzel.arclight.api.Arclight
+  registerForgeEvent(org.bukkit.plugin.Plugin, net.minecraftforge.eventbus.api.IEventBus, java.lang.Object)
+  registerModEvent(org.bukkit.plugin.Plugin, java.lang.Object, java.lang.Object)
+```
 
-**What changed.** The detection now asks the era alongside the brand: where the NeoForge bus is on the
-runtime and `net.minecraftforge.common.MinecraftForge` is not, the Arclight branch refuses itself, the
-detection answers `null`, and `isAvailable()` answers `false`. A caller then gets the same clean
-`IllegalStateException` a plain Bukkit server gives, instead of a `NoClassDefFoundError` thrown from
-inside the server's remapper, and one WARN names both classes and says to ask `isAvailable()` first.
-Measured on that server the same day: the WARN once, no stack trace anywhere in the run, EverNifeCore
-enabled, and a real client joining with the Bukkit `PlayerJoinEvent` reaching a plugin listener
-normally.
+The first still names the Forge bus type this runtime does not carry, and that poisons the whole
+class for a by-name lookup: listing its declared methods dies inside Arclight's own class remapper
+(a raw `NoClassDefFoundError: org/bukkit/plugin/Plugin` out of `ClassLoaderRemapper.tryDefineClass`,
+measured 2026-08-22), before `registerModEvent` can be picked. And the bytecode of the NeoForge
+implementation (`NeoForgeArclightServer.registerModEvent`) does one thing with a
+`net.neoforged.bus.api.IEventBus`: call its `register(Object)`. So `ArclightNeoForgeListener` does
+exactly that, on the bus itself, and never touches the `Arclight` class:
 
-**What is still not served.** A Forge event actually arriving at a subscriber on a NeoForge hybrid.
-Nothing here posts or receives on `net.neoforged.bus`, and no branch was written for it.
+| What it reaches for | By name |
+|---|---|
+| the default bus | `net.neoforged.neoforge.common.NeoForge.EVENT_BUS` |
+| registering | `net.neoforged.bus.api.IEventBus.register(Object)` |
+| unregistering | `net.neoforged.bus.api.IEventBus.unregister(Object)` |
+
+Both members are resolved on the **interface**, not on the class behind the bus: NeoForge loads its bus
+as a named module, and nothing says the implementing class's package is open to a plugin.
+
+**Measured on that server.** A plugin listener annotated with `net.neoforged.bus.api.SubscribeEvent`
+over `EntityJoinLevelEvent` was registered through `ForgeListener.registerListener(plugin, listener)`;
+two entities summoned from the console were both delivered to it; `ForgeRegistration.unregister()` ran
+in the plugin's shutdown; and the whole run's log carries no stack frame at all.
+
+**What a listener has to be.** Annotated for NeoForge (`net.neoforged.bus.api.SubscribeEvent`) and
+compiled against NeoForge's event types. A listener written for `net.minecraftforge` is not translated:
+on 1.21 a plugin picks its listener by mod loader, not by Minecraft version alone.
 
 ### Never run anywhere
 

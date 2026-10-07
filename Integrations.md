@@ -97,12 +97,26 @@ region-wide `canBuildOnRegion` / `canBreakOnRegion`. The bundled handlers are:
 | WorldGuard | `WorldGuardHandler` (with per-version compatibility wrappers) |
 | GriefDefender | `GriefDefenderHandler` |
 | GriefPreventionPlus | `GriefPreventionPlusHandler` |
+| EverNifeCore regions | `McRegionProtectionHandler` (named `EverNifeCore`) |
 
-**Degradation.** `ProtectionAll` includes only the handlers whose plugin is enabled. Each check is the
-**AND** of the present handlers - the action is allowed only if every installed protection plugin allows
-it. With no protection plugin installed, the handler set is empty and every check returns `true` (there is
-nothing to deny). Individual handlers (`ProtectionWorldGuard`, `ProtectionGPP`) are also available if you
-need to target one plugin directly.
+**Registration.** `ProtectionAll` is a registry of handlers, each owned by a plugin. A bundled handler is
+registered when its protection plugin enables - before or after EverNifeCore - and leaves when that plugin
+disables. EverNifeCore registers `McRegionProtectionHandler` for its own regions, which answers from the
+region flags (an area check samples the center and the eight corners). A plugin adds its own the same way:
+
+```java
+ProtectionAll.getInstance().register(ecPluginData, new MyClaimsHandler());
+```
+
+Registering the same instance twice is one registration. When a plugin disables, every handler it
+registered goes with it (`ProtectionAll.getInstance().unregisterAll(ecPluginData)` runs from the core's
+disable hook); `unregister(handler)` removes one earlier. `getProtectionHandlers()` is an unmodifiable
+snapshot in registration order.
+
+**Degradation.** Each check is the **AND** of the registered handlers - the action is allowed only if
+every one of them allows it. With nothing registered every check returns `true` (there is nothing to
+deny). Individual handlers (`ProtectionWorldGuard`, `ProtectionGPP`) are also available if you need to
+target one plugin directly.
 
 ## Play time (ontime)
 

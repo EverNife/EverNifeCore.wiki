@@ -189,8 +189,9 @@ mirrors as it always did, and the `forge` audience runs after it.
 
 ## How the adapter is chosen
 
-One probe per hybrid flavor, **first match wins**, and the class each looks for is the API class that
-flavor ships:
+The flavor comes from [`ServerSoftware`](Version-Compatibility#detecting-the-server-software) - one probe
+per hybrid, **first match wins**, the class each looks for being the API class that flavor ships - and
+the adapter from the flavor:
 
 | Order | Class probed | Adapter | Eras the branch claims |
 |---|---|---|---|
@@ -200,7 +201,7 @@ flavor ships:
 | 4 | `com.mohistmc.api.event.BukkitHookForgeEvent` | `MohistForgeListener` | 1.12.2, 1.16.5 |
 | 5 | `catserver.api.bukkit.ForgeEventV2` | `MohistForgeListener` | 1.16.5 - CatServer is served by the Mohist bridge and has no adapter of its own |
 
-No match means no adapter, and `isAvailable()` answers `false` for the rest of the run.
+No match means no adapter, and `isAvailable()` answers `false` for the rest of the run. Youer is detected (`ServerSoftware.YOUER`) but ships none of these bridges, so it gets no adapter.
 
 **A probe answers *flavor*, and flavor alone is not enough.** One branch can cover several Minecraft
 eras (Arclight's does), and those eras disagree on which package the Forge types live in - so a server

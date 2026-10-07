@@ -426,6 +426,20 @@ This one compiles fine and reads the wrong token, which is the worst kind. Grep 
 
 ---
 
+## A command registered after startup needs a command tree sync on Arclight
+
+Arclight (measured on NeoForge 1.21.1) dispatches player commands against a command tree it only
+rebuilds at the end of startup. A command put in the `CommandMap` later - on the first tick, to win an
+alias from another plugin - runs from the console but answers `Unknown or incomplete command` to
+players. Paper and Youer run it.
+
+`FinalCMDManager.registerCommand` handles it: after the core enabled, on Arclight 1.13+, it calls
+`CraftServer#syncCommands` on the next tick, once for every registration of that tick. A plugin that
+registers a command straight in the `CommandMap` does not get that, and has to call `syncCommands`
+itself (`minecraft:reload` on the console also fixes it).
+
+---
+
 ## Tab-complete answers nothing rather than answering wrong
 
 Where the framework cannot say what a position holds, the answer is an **empty list**. There is no

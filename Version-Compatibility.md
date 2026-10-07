@@ -77,6 +77,33 @@ above one built from `1` and `21` only by luck.
 `MCVersion`'s helpers answer per release **family**, so every `1.16.x` server is `v1_16` and every
 `26.2.x` server is one version.
 
+## Detecting the server software
+
+`ServerSoftware.getCurrent()` answers which server this is, detected once by a class only that software ships:
+
+| Constant | Marker class | Hybrid |
+|---|---|---|
+| `CRUCIBLE` | `io.github.crucible.api.CrucibleEventBus` | yes |
+| `ARCLIGHT` | `io.izzel.arclight.api.Arclight` | yes |
+| `YOUER` | `com.mohistmc.youer.Youer` | yes |
+| `MOHIST` | `com.mohistmc.forge.MohistEventBus` or `com.mohistmc.api.event.BukkitHookForgeEvent` | yes |
+| `CATSERVER` | `catserver.api.bukkit.ForgeEventV2` | yes |
+| `PAPER` | `io.papermc.paper.configuration.Configuration` or `com.destroystokyo.paper.PaperConfig` | no |
+| `SPIGOT` | `org.spigotmc.SpigotConfig` | no |
+| `CRAFTBUKKIT` | `org.bukkit.craftbukkit.Main` | no |
+| `UNKNOWN` | none of the above | no |
+
+The table is the detection order and the first match wins. Every hybrid bundles a Paper or Spigot API, so hybrids
+come first; Youer is a MohistMC build and comes before Mohist (Youer 1.21.1 build 920 ships none of the Mohist
+markers, but nothing promises a later build will not). Paper forks such as Purpur answer `PAPER`.
+
+```java
+if (ServerSoftware.ARCLIGHT.isCurrent()) { ... }
+if (ServerSoftware.getCurrent().isHybrid()) { ... }
+```
+
+`MCServerType` is something else: the owner's personal server networks, not server software.
+
 ## Writing version-aware code
 
 The idiom is to gate a call behind a version check so the same JAR runs everywhere. The item builder does

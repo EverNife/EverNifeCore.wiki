@@ -447,8 +447,12 @@ answer the same questions under the same names - the shared half is the `IParseC
 | `previouslyParsed(name, Class)` | the value of the parameter that declared exactly that name |
 | `captured(nodePath, Class)` | what an ancestor node captured, **keyed by node path** because a path may capture the same type twice |
 
-`ParseCall` adds `getArgumento()` (EMPTY when the parser is answering without a token) and
-`isFlagValue()`. `ContextualParseCall` adds the three things only a command invocation has:
+`ParseCall` adds `getArgumento()` (EMPTY when the parser is answering without a token),
+`isFlagValue()` and `getExecutor()`: the object whose method the dispatch is about to invoke - for a verb
+of a mounted node, that node's instance (the nested instance, for a verb of a nested node class), and
+null when the parser runs outside a dispatch. A parser reads it to learn what it runs under; the region
+parser, for one, tests it for the `RegionScope` interface to give a bare region name the node's owner.
+`TabContext.getExecutor()` hands tab completion the same object. `ContextualParseCall` adds the three things only a command invocation has:
 `getArgumentos()`, `getHelpContext()` and `getHelpLine()`. Those three are deliberately **not** on the
 shared interface - the same engine also serves a config file, where none of them exists.
 

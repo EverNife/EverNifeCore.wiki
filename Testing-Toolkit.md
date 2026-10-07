@@ -118,7 +118,11 @@ It needs `pluginsLoaded(...)` too, even an empty one. A strict double asked eith
 them throws.
 
 `install()` registers the double as the live platform and hands back an `ECoreTestWorld` that must be
-`close()`d; `build()` returns the `TestPlatform` without installing it.
+`close()`d; `build()` returns the `TestPlatform` without installing it. `close()` is strict about the
+global event bus: a listener watch or native audience that was not there at `install()` and still is
+fails the close with an `AssertionError` naming each one, so a test that leaks bus state is caught by
+name instead of changing some later class's gate counts. It stops the region singletons
+(`RegionRuntime.shutdown()`) first - the engine started them, so they are not the test's leak.
 
 ### What a `TestPlatform` records
 
@@ -286,12 +290,15 @@ log line.
 | `EventBuses.installExceptionHandler(bus, handler)` | swaps the handler of any bus - the global one included - and hands back the previous one to restore |
 | `new FailingExceptionHandler()` | the handler that fails the test: a broken subscriber or watch callback becomes an `AssertionError` at the post, with the real failure as its cause |
 | `new RecordingExceptionHandler()` | the handler that writes failures down and throws nothing: `getFailures()` (subscription or watch, event, throwable), `getFailureCount()`, `reset()` |
-| `new RecordingAudience()` | a native audience with no native bus behind it: `getDispatched()`, `getDispatchedOf(Class)`, `setHasListeners(boolean)`, `getGateChecks()`, `reset()` |
+| `new RecordingAudience()` | a native audience with no native bus behind it: `getDispatched()`, `getDispatchedOf(Class)`, `setHasListeners(boolean)`, `getGateChecks()`, `getGateCheckLog()`, `reset()` |
 | `Plugins.fakePluginData(name, dir)` / `Plugins.forget(name)` | a ready `ECPluginData` for a plugin that exists only for the test - to own subscriptions and watches - and its removal |
 
 `RecordingAudience` implements the audience gate as `hasListeners(Class<? extends IECEvent> eventType)`
-- the bus asks per class, before any event exists - and counts every ask in `getGateChecks()`, so zero
-is the proof the bus never even considered the audience. `setHasListeners(...)` flips the gate but does
+- the bus asks per class, before any event exists - and records every ask in `getGateCheckLog()`
+(event type, thread, the codebase frames that led to it; `getGateChecks()` is its size), so zero is the
+proof the bus never even considered the audience, and a non-zero count names who asked. The bus asks on
+its own too - every listener-watch refresh (`addNativeAudience`, `subscribe`) and every post from any
+thread - so a test measuring one action calls `reset()` right before it. `setHasListeners(...)` flips the gate but does
 **not** tell the bus by itself: a test driving the listener watches calls
 `bus.refreshListenerWatches()` afterwards, exactly as a real native audience does when its own
 listeners appear or vanish.

@@ -61,7 +61,7 @@ Put `@FinalCMD` on the class (as above) or on a single method. Its attributes:
 | Attribute | Type | Default | Purpose |
 |---|---|---|---|
 | `aliases` | `String[]` | *(required)* | Command names. First is primary, the rest are aliases. |
-| `permission` | `String` | `""` | Permission node required to run/see the command. Empty = no permission. |
+| `permission` | `String` | `""` | Permission node required to run/see the command, checked by the framework (the Bukkit command carries none, so a player without it is told which permission is missing). Empty = no permission. |
 | `usage` | `String` | `""` | Usage line shown in help, but **only legal when the method declares no `@Arg` and no `@Arg.Flag`** (see [Automatic help](#automatic-help)). |
 | `helpHeader` | `String` | `""` | Header text for the auto-help screen (rendered centered with a rule). |
 | `useDefaultHelp` | `CMDHelpType` | `FULL` | Controls the automatic help sub-command (see below). |

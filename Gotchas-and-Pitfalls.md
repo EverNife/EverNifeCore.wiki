@@ -440,6 +440,18 @@ itself (`minecraft:reload` on the console also fixes it).
 
 ---
 
+## A command's name is visible to players who cannot run it
+
+The `@FinalCMD` permission is checked by the framework, not by Bukkit: the Bukkit command carries no
+permission. From 1.13 a Bukkit permission removes the command from the player's command tree, and the
+player gets the vanilla `Unknown or incomplete command` instead of the message naming the missing
+permission. The cost is that the command NAME is offered to everyone: in the command tree a 1.13+
+client tab-completes from, and in the command-name completion of a pre-1.13 server. Arguments and
+subcommands stay hidden - the framework's own tab answers those, by the same access rules as the
+dispatch. Running it still refuses, and says why.
+
+---
+
 ## Tab-complete answers nothing rather than answering wrong
 
 Where the framework cannot say what a position holds, the answer is an **empty list**. There is no

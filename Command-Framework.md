@@ -209,6 +209,29 @@ public class CMDArena {
 A `null` field is instantiated through the type's no-arg constructor. The class a field mounts must
 **not** carry `@FinalCMD.Node` itself - the segment would be declared twice, and that is refused.
 
+#### A node with no label of its own
+
+`@FinalCMD.Node(subcmd = "")` mounts a node that is not a segment: its verbs (and its labeled child nodes)
+answer right under the parent, as if declared there, while the node's `permission`, `validation` and
+`locales` still apply to each of them - in dispatch, tab and help. It is how a plugin puts a reusable verb
+set at the root of its own command:
+
+```java
+@FinalCMD(aliases = {"fprotect", "fp"})
+public class FProtectCommand {
+    //define, flag, group... answer as /fprotect define, each gated by finalprotection.region
+    @FinalCMD.Node(subcmd = "", permission = "finalprotection.region")
+    private final RegionCommandNode regions = new RegionCommandNode(manager, SelectionSpec.cuboid(), "finalprotection.region");
+}
+```
+
+- A lifted verb that clashes with a sibling of the parent is refused at mount, naming both - so is the same
+  class lifted twice into one parent.
+- The node is never typed, so it cannot declare `@FinalCMD.Capture` or `@FinalCMD.Execute`: give it a label,
+  or move the method to the parent.
+- Only the empty label alone means this. An empty `@FinalCMD.SubCMD` label, or `subcmd = {"", "x"}`, is still
+  refused ("declares an empty label").
+
 ### The capture eats a fixed number of tokens
 
 `@FinalCMD.Capture` marks **at most one** method per node class. Its `@Arg` parameters are the tokens the

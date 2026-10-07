@@ -200,9 +200,18 @@ network one. `setPlayer` carries the same `--network`/`-n` flag alongside its ow
   bad value on a required positional - the command never runs with a bogus flag value. If the parser
   answers that the value is *missing* (an explicitly empty `--title ''`, say), the answer is the
   command's own usage line, exactly as for a positional - never a silent abort.
-- **A flag written twice is refused, not resolved.** A flag holds one value, so `--page 1 --page 2` is
-  two answers to one question - and an alias counts as the same flag, so `--page 1 -p 2` is too. Neither
-  value is taken:
+- **Whether a flag may repeat depends on its declared type.** An alias counts as the same flag
+  (`--page 1 -p 2` is the page flag twice):
+
+  | Declared as | Written more than once |
+  |---|---|
+  | `String` | every occurrence joined by one space: `--note stay --note out` -> `"stay out"` (an empty one adds nothing) |
+  | `List<E>` | each occurrence parsed by `E`'s parser, in order (`ArrayList`) |
+  | `Set<E>` | the same, first arrival of each kept, in order (`LinkedHashSet`) |
+  | anything else (`Boolean`, numbers, ...) | refused - neither value is taken |
+
+  A `List`/`Set` must name its element (`List<String>`, `Set<ObjectNode>`); a raw one is refused at mount, and
+  its `def()` is one occurrence. The refusal for the other types reads:
 
   > The flag `[--page]` was written twice - it holds one value, so keep the one you meant
 

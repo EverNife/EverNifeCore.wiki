@@ -75,6 +75,23 @@ that generation of WorldEdit; guard your calls with `apiLoaded`. The version-spe
 compatibility used by the protection layer lives separately - see
 [Version Compatibility](Version-Compatibility).
 
+**Reading a player's selection.** `McWorldEditSelectionBridge.selectionOf(Player)` returns the player's WorldEdit
+selection in the world they stand in as a region `Shape` - a polygonal selection keeps its Y span, any other
+selection (cuboid, sphere, cylinder, convex) is the box of its extremes - or `null` without WorldEdit or while the
+selection is incomplete. It works on WorldEdit 6 and 7; what to do with the shape (create a region, seed a
+selection) is the calling plugin's choice:
+
+```java
+Shape shape = McWorldEditSelectionBridge.selectionOf(player);
+if (shape != null) {
+    manager.create(name, player.getWorld().getName(), shape);
+}
+```
+
+`WEPlatform`, the version adapter behind it, never fails to load without WorldEdit: check
+`WEPlatform.isPresent()` before `WEPlatform.getInstance()`, which throws `IllegalStateException` when the plugin
+is missing.
+
 ## Land protection
 
 `ProtectionAll` aggregates every supported land-protection plugin behind the `ProtectionHandler`

@@ -1,0 +1,173 @@
+# In-Server Conformance
+
+**What this page covers:** `ECoreConformance` - the plugin that runs the core's conformance suites
+inside a real server, and the driver that runs it across the whole server matrix. It is this
+repository's own check-up: it is never shipped with the core and no published artifact carries it.
+
+The unit suite proves the core against doubles. Some questions only a live server answers: does a tag
+written on an item survive on 1.7.10, does a GUI window open with the size the client expects, does a
+placeholder resolve through a real PlaceholderAPI, which platform did the core detect. `ECoreConformance`
+asks those questions where they happen.
+
+---
+
+## The module
+
+```
+conformance/
+  common/      :conformance:common     the contract: suites, cases, verdicts, the runner, the
+                                       ENCTEST marker writer and the NDJSON report - no Bukkit
+  minecraft/   :conformance:minecraft  the Bukkit plugin ECoreConformance (/ecoreconformance, /ecc)
+  scripts/     conformance-matrix.py   the matrix driver (stdlib Python) and its offline test
+```
+
+```bash
+./gradlew :conformance:minecraft:shadowJar   # conformance/minecraft/build/libs/ECoreConformance-3.0.1.jar
+./gradlew :conformance:common:test :conformance:minecraft:test
+```
+
+The plugin is an `ECBukkitPlugin` with `depend: [EverNifeCore]`; its commands go through the core's own
+`@FinalCMD` framework. Its jar carries the same relocations as the deployable core (one
+`applyCoreRelocations` in the root build file) and the three `*Conformance` classes of
+`evernifecore-common-tests` (without JUnit). `checkLinkage` scans the module like the rest of
+`:minecraft`, so a suite that calls an API a supported server lacks fails the build unless the call is
+guarded by version and allowlisted.
+
+The default build never needs the test framework that drives the matrix: the module depends only on
+the core.
+
+---
+
+## Running it by hand
+
+Drop `EverNifeCore-3.0.1.jar` and `ECoreConformance-3.0.1.jar` into `plugins/`, start the server, then:
+
+| command | what it does |
+|---|---|
+| `/ecc list` | the suites, in the order `run all` takes them |
+| `/ecc run <suite\|all> [--player <p>] [--cid <id>]` | runs the suites' main cases |
+| `/ecc write <suite\|all> ...` / `/ecc read <suite\|all> ...` | the halves that must survive a restart (`nbt`, `playerdata`): write, restart, read |
+| `/ecc gui <screen> <player>` | opens one sample screen and leaves it open, for a client to look at |
+| `/ecc click <player>` | hands the player the selection wand and arms the recorder for one block click |
+| `/ecc text <player>` | sends the text-metrics lines, for a client to read back what it drew |
+
+Cases that need a player are `SKIPPED` without `--player`, and a skipped case never fails a suite.
+`--cid` tags every marker of the run (one is minted when omitted).
+
+| suite | what it checks |
+|---|---|
+| `items` | the selection wand, an item tag line and `setUnbreakable` survive on the real server |
+| `nbt` | `FCNBTUtil` end to end - text, items, entities, players, tile entities, block and chunk data, files; `write`/`read` across a restart |
+| `platform` | `PlatformConformance`, `ECEventConformance` (the region events) and `EconomyConformance` against the registered platform |
+| `version` | detected version, server software, NMS, world height, action bar, PlaceholderAPI detection |
+| `commands` | registration, dispatch and tab-complete on the real command map, registering twice, `/list` owned by the core |
+| `gui` | 11 screens: open, window type and size, title, close seen once as `PLAYER_CLOSED` |
+| `scheduler` | main-thread hand-off from async, next tick and sync runs never inline |
+| `playerdata` | a `PDSection` written before a restart reads back after it (`write`/`read` only) |
+| `events` | an `ECEvent` reaches the bus and the Bukkit `@EventHandler` once; Forge detection matches the server |
+| `selection-click` | a real block click of the wand reaches the selection listener |
+| `particles` | the outline renderer draws every style |
+| `text-metrics` | glyph widths, chat-line width and centering; `/ecc text` lets a client read the lines back |
+| `hooks` | PlaceholderAPI present/absent, and the economy provider without Vault |
+
+---
+
+## What a run reports
+
+Every case comes out three ways.
+
+A human line in the server log:
+
+```
+[ECoreConformance] nbt/item-pdc REFUSED expected=true since=1.14 ...
+[ECoreConformance] nbt summary 12/12 (0 skipped) on 1.7.10 ...
+```
+
+An `ENCTEST` marker - one flat JSON object per line, the protocol a test harness reads off the log:
+
+```
+ENCTEST {"v":1,"e":"suite_start","t":<ms>,"cid":"<cid>","runId":"<r>","suite":"ecore-items","total":3}
+ENCTEST {"v":1,"e":"test_result","t":<ms>,"cid":"<cid>","runId":"<r>","suite":"ecore-items","test":"wand","ok":true,"durationMs":1,"error":null}
+ENCTEST {"v":1,"e":"suite_end","t":<ms>,"cid":"<cid>","runId":"<r>","suite":"ecore-items","passed":3,"failed":0,"skipped":0,"durationMs":49,"report":"reports/<r>.ndjson"}
+```
+
+And the same events in `plugins/ECoreConformance/reports/<runId>.ndjson`, one per line, `suite_end` last.
+
+The verdicts: `PASS`, `FAIL`, `REFUSED` and `SKIPPED`. A `REFUSED` is a call the server turned down; it
+is `ok` only when the refusal was expected. Version-dependent cases go through `Verdict.since(...)`,
+which writes `expected=<is a refusal expected here> since=<version>` into the detail and turns a call
+that quietly succeeds below its version into a `FAIL` - the version table is wrong then. A case that
+throws is a `FAIL` naming the exception. A `SKIPPED` case emits no `test_result`; it is counted in
+`suite_end.skipped`.
+
+---
+
+## A new suite
+
+```java
+public final class MySuite implements ConformanceSuite {
+
+    @Override
+    public String getId() {
+        return "my";            // bare id; markers say "ecore-my"
+    }
+
+    @Override
+    public List<ConformanceCase> getCases(ConformanceContext ctx) {
+        return Arrays.asList(
+                ConformanceCase.of("answers-now", () -> Verdict.of(somethingHolds(), "detail")),
+                ConformanceCase.later("answers-next-tick", () -> futureVerdictWithItsOwnTimeout()));
+    }
+}
+```
+
+Then one more entry in `Suites.all()` - the registry is a list, never a classpath scan. Rules that keep
+the suite honest:
+
+- `getId()` and `getCases(...)` must not touch Bukkit: the registry is built in the headless command
+  tests. Only the case bodies run against the server.
+- A case that answers on a later tick uses `ConformanceCase.later` and completes its own future,
+  timeout included; the runner waits as long as it takes.
+- A version-dependent case uses `Verdict.since(...)` with a `*_SINCE` constant at the top of the suite.
+- A case that needs a player goes through `PlayerCases`, which skips it when there is none.
+- Write/read pairs override `getWriteCases`/`getReadCases`.
+- A failing case is a defect to explain - in the core, or in the suite's expectation, corrected with the
+  value read on the server. Never loosen a case until it passes.
+
+---
+
+## The matrix driver
+
+`conformance/scripts/conformance-matrix.py` runs the plugin across the server matrix through the test
+framework's command-line client, one call per step. For each flavor (`crucible-1.7.10`,
+`mohist-1.12.2`, `mohist-1.16.5`, `arclight-1.21.1`, `paper-1.21.1`):
+
+1. boots the server with the core jar from this tree, `ECoreConformance` and the harness (plus
+   PlaceholderAPI on `paper-1.21.1`); a routed plugin that does not enable fails the flavor;
+2. joins a headless player of the matching client version, ops it, arms `/ecc click` and has it click
+   a block;
+3. `ecc run all`, then `ecc write all`;
+4. opens each of the 11 screens and records both sides: what the server says is open
+   (`gui/<screen>.server.json`) and what the client drew (`gui/<screen>.client.json`);
+5. restarts the server, reconnects the player, waits until the server sees it online, `ecc read all`;
+6. collects the markers through the framework's event reader into `events.ndjson`, copies the plugin's
+   NDJSON reports, and stops everything.
+
+```bash
+./gradlew :minecraft:shadowJar :conformance:minecraft:shadowJar
+python -I conformance/scripts/conformance-matrix.py                       # all five flavors
+python -I conformance/scripts/conformance-matrix.py --flavors paper-1.21.1 --keep
+```
+
+Output in `build/conformance/`: one folder per flavor (`events.ndjson`, `reports/`, `gui/`,
+`summary.md`) and a `summary.md` with the suite x flavor matrix of `passed/failed/skipped`. The exit
+code is 0 only when every flavor booted and every suite ended with `failed=0`. `--dry-run` prints the
+planned calls and touches nothing; `--keep` leaves the servers and clients up for inspection.
+
+---
+
+## See also
+
+- [Testing Toolkit](Testing-Toolkit) - the headless conformance suites the `platform` suite reuses
+- [Version Compatibility](Version-Compatibility) - the version branches several suites pin
+- [Building from Source](Building-from-Source) - `checkLinkage` and the shadow jars

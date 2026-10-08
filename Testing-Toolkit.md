@@ -275,6 +275,9 @@ Every `check`/`checkAll` here **reports** rather than throws: it returns one lin
 empty list when the subject conforms, so the caller decides whether that is an assertion failure or a
 log line.
 
+These run headless against whatever you hand them. [In-Server Conformance](In-Server-Conformance)
+runs the same three against the platform a real server registered, inside the server.
+
 ---
 
 ## Other helpers
@@ -393,4 +396,5 @@ Two practical corollaries:
 - [PlayerData and PDSections](PlayerData-and-PDSections) - what `PlayerDataWorld` boots
 - [Platform Abstraction](Platform-Abstraction) - what `PlatformConformance` holds an `IPlatform` to
 - [Economy](Economy) - `EconomyConformance`
+- [In-Server Conformance](In-Server-Conformance) - the same suites inside a real server, across the matrix
 - [Building from Source](Building-from-Source) - the toolchains and the Gradle tasks

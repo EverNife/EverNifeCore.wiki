@@ -46,4 +46,5 @@
 - [Forge Hybrids](Forge-Hybrids)
 - [Building from Source](Building-from-Source)
 - [Testing Toolkit](Testing-Toolkit)
+- [In-Server Conformance](In-Server-Conformance)
 - [Gotchas & Pitfalls](Gotchas-and-Pitfalls)

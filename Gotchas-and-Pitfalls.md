@@ -521,8 +521,10 @@ unknown keys, which is why the same code works everywhere else.
 
 The core's own writes are immune: `editNbt`, `nbt:`, `setUnbreakable` below 1.11 and the region selection
 tool all land in a server-backed stack (a `CraftItemStack`), and the builder hands that stack back - keep the
-one `build()` returned. What still hits it is your own write onto a plain stack, such as
-`FCNBTUtil.getFrom(plainStack).setString(...)`: build the item through `FCItemFactory` and `editNbt` instead.
+one `build()` returned. What still hits it is a write through `FCNBTUtil.getFrom(item)`: it applies every
+change back through `ItemMeta` whatever the stack is, so on 1.7.10 a custom key written that way does not
+reach `item` even when it came out of an inventory. Build the item through `FCItemFactory` and `editNbt`
+instead.
 
 ---
 

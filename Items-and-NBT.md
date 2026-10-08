@@ -118,6 +118,11 @@ ItemStack tagged = FCItemFactory.from(Material.PAPER)
 reads, and it is the one door that refuses out loud - a query has no reduced answer, so on a runtime
 with no working NBT it throws naming what is missing instead of answering an empty tag.
 
+A recipe that writes into the tag builds a server-backed stack (a `CraftItemStack`): a plain Bukkit
+`ItemStack` can only carry a tag through its `ItemMeta`, and the 1.7.10 metadata drops every key it does
+not know. Keep the stack `build()` returned - see
+[On 1.7.10 a custom tag written onto a plain `ItemStack` is lost](Gotchas-and-Pitfalls#on-1710-a-custom-tag-written-onto-a-plain-itemstack-is-lost).
+
 `nbt:` means **custom data on every version**. From 1.20.5 on the server keeps that under
 `minecraft:custom_data` and offers a typed side as well, which has its own key: `components:`.
 

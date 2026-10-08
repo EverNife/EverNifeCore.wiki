@@ -310,12 +310,15 @@ public class CMDList {
                 .build();
     }
 
-    @FinalCMD(aliases = {"list"})
+    @FinalCMD(aliases = {"playerlist"})
     public void onCommand(FCommandSender sender, @Arg("[page]") PageVisualization page) {
         Page.ONLINE.send(page, sender);
     }
 }
 ```
+
+The core's real list is `/playerlist`. It also takes `/list` only when `Settings.Commands.LIST_ALIAS` is
+`true` in EverNifeCore's `config.yml`; the default `false` leaves the server's own `/list` in place.
 
 ---
 

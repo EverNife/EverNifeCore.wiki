@@ -511,6 +511,21 @@ genuinely free - the sender, the label, the path, the help line.
 
 ---
 
+## On 1.7.10 a custom tag written onto a plain `ItemStack` is lost
+
+Below 1.20.5 an item's tag lives in the server's own item. A plain Bukkit `ItemStack` (`new ItemStack(...)`,
+or a `clone()` of one) has no such item: the nbt library writes into a server copy and brings the result back
+through the stack's `ItemMeta`. On 1.7.10 (Crucible included) the metadata keeps only the keys it knows, so
+every custom key is dropped on the way back - no error, the tag is simply not there. Newer servers keep
+unknown keys, which is why the same code works everywhere else.
+
+The core's own writes are immune: `editNbt`, `nbt:`, `setUnbreakable` below 1.11 and the region selection
+tool all land in a server-backed stack (a `CraftItemStack`), and the builder hands that stack back - keep the
+one `build()` returned. What still hits it is your own write onto a plain stack, such as
+`FCNBTUtil.getFrom(plainStack).setString(...)`: build the item through `FCItemFactory` and `editNbt` instead.
+
+---
+
 ## For contributors: `mavenLocal` + a version that never moves compiles green against an API that is gone
 
 The project version is **3.0.1 and stays 3.0.1** - it is not bumped for an API break, a rename or a

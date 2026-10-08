@@ -317,8 +317,8 @@ public class CMDList {
 }
 ```
 
-The core's real list is `/playerlist`. It also takes `/list` only when `Settings.Commands.LIST_ALIAS` is
-`true` in EverNifeCore's `config.yml`; the default `false` leaves the server's own `/list` in place.
+The core's real list is `/playerlist`, and it also takes `/list` while `Settings.Commands.LIST_ALIAS` in
+EverNifeCore's `config.yml` is `true` (the default). Set it to `false` to keep the server's own `/list`.
 
 ---
 

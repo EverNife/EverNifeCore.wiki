@@ -123,6 +123,42 @@ A recipe that writes into the tag builds a server-backed stack (a `CraftItemStac
 not know. Keep the stack `build()` returned - see
 [On 1.7.10 a custom tag written onto a plain `ItemStack` is lost](Gotchas-and-Pitfalls#on-1710-a-custom-tag-written-onto-a-plain-itemstack-is-lost).
 
+### `FCNBTUtil` - nbt outside a recipe
+
+`minecraft.util.FCNBTUtil` is the one door for nbt anywhere else. Every read and write on a live object is
+scoped: `read*` hands the tag to a function and returns its answer, `modify*` hands it to an editor and applies
+every change in one round trip. A tag never leaves its scope - returning it, or a piece of it, from a `read*`
+function throws - so nothing holds a stale view of an object that changed meanwhile.
+
+| Target | Read | Write | Needs |
+|---|---|---|---|
+| SNBT text | `parse(String)`, `isEmpty(ReadableNBT)` | `createEmpty()` | - |
+| Item | `readItem(item)` (read-only copy), `readItem(item, fn)` | `modifyItem(item, editor)` -> `ItemStack` | - |
+| Entity, players included (whole tag) | `readEntity(entity, fn)` | `modifyEntity(entity, editor)` | - |
+| Entity plugin data (PDC) | `readEntityData(entity, fn)` | `modifyEntityData(entity, editor)` | 1.14 |
+| Tile entity (whole tag) | `readTileEntity(state, fn)` | `modifyTileEntity(state, editor)` | - |
+| Tile entity plugin data (PDC) | `readTileEntityData(state, fn)` | `modifyTileEntityData(state, editor)` | 1.14 |
+| Plugin data on any block position | `readBlockData(block, fn)` | `modifyBlockData(block, editor)` | 1.16.4 |
+| Plugin data on a chunk | `readChunkData(chunk, fn)` | `modifyChunkData(chunk, editor)` | 1.16.4 |
+| Gzipped `.dat` file | `readFile(file)` (a missing file reads empty) | `writeFile(file, nbt)` | - |
+
+Below the version in the last column the call throws an `NbtApiException` naming the version it needs.
+
+```java
+String questId = FCNBTUtil.readItem(item, nbt -> nbt.getString("quest_id"));
+
+ReadableNBT nbt = FCNBTUtil.readItem(item);          // several values, one copy
+String id = nbt.getString("quest_id");
+Integer stage = nbt.getInteger("stage");
+
+item = FCNBTUtil.modifyItem(item, tag -> tag.setInteger("stage", 3));
+```
+
+**Continue with the stack `modifyItem` returns.** On a stack the server owns - what
+`player.getInventory().getItem(slot)` hands out - the write lands on the player's item in place and the same
+object comes back: no `setItem` needed. A `new ItemStack(...)` is copied into a server-owned stack that carries
+the write, and is left as it was.
+
 `nbt:` means **custom data on every version**. From 1.20.5 on the server keeps that under
 `minecraft:custom_data` and offers a typed side as well, which has its own key: `components:`.
 

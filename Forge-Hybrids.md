@@ -353,3 +353,5 @@ asked on all four hybrids, and on all four the only thing that happened was the 
 - [Version Compatibility](Version-Compatibility) - the eras this core spans, and why reflection is
   refused on the Bukkit side.
 - [Gotchas & Pitfalls](Gotchas-and-Pitfalls) - the short version of the by-name trap.
+- [Version Compatibility - NMS](Version-Compatibility#nms-ecnmsutils) - the embedded ECNmsUtils bridge, whose item
+  dictionary reads Forge's `OreDictionary` and the modded item tags of a hybrid.

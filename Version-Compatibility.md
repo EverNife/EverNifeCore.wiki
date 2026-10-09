@@ -161,9 +161,58 @@ A reference that a supported server genuinely cannot resolve but that a guard ke
 is declared in `tools/linkage-allowlist.txt`, one line per reference, each naming the guard. A
 reference with **no** guard is a defect, not an allowlist entry.
 
+`shadowJar` then runs `checkEmbeddedLinkage` over the finished jar: every reference a class in it makes
+to a `br/com/finalcraft/` class has to land on a class **and** member the jar itself carries, with the
+shape the call was compiled for. That is the guard for the libraries embedded from other repositories
+(EveryLibs, EveryDatabase, EveryConfig, ECNmsUtils): each compiles against its own idea of the others, and
+a member missing from the version the jar actually carries would otherwise surface only on a server. The
+relocated packages libby downloads at runtime (`br/com/finalcraft/everydatabase/libs/`) are not in the jar
+by design and are not asked about; a class only another platform loads is declared in the same allowlist
+as `embedded class <reference> <site>  # <the guard>`.
+
+## NMS (ECNmsUtils)
+
+What has to touch the server's own classes (`net.minecraft.*`, `org.bukkit.craftbukkit.*`) lives in
+**ECNmsUtils** (`br.com.finalcraft:ECNmsUtils`), a separate library with its own repository and version
+that depends on nothing of the core. `evernifecore-minecraft` embeds it unrelocated, so a plugin that
+compiles against the core already sees `br.com.finalcraft.ecnmsutils.*`.
+
+```java
+import br.com.finalcraft.ecnmsutils.NMSUtils;
+
+if (NMSUtils.isSupported()) {
+    String id = NMSUtils.get().items().getRegistryName(itemStack);       // "minecraft:stone"
+    Object handle = NMSUtils.get().entities().asMinecraft(entity);
+    List<String> names = NMSUtils.get().registries().oreDictionary().getOreNamesFrom(itemStack);
+}
+```
+
+- **One subject per accessor**: `items()` (registry name, `fromRegistryName(id, amount, meta)`, localized
+  name, `asBukkit`/`asMinecraft`, `validateHandle`, `isTool/isSword/isArmor/isHelmet/isChestplate/isLeggings/isBoots`),
+  `entities()` (registry name, `asBukkit`/`asMinecraft`, `isFakePlayer`), `worlds()` (`asBukkit`/`asMinecraft`)
+  and `registries().oreDictionary()`.
+- **`NMSUtils.get()` is never `null`.** On a revision the library has no bridge for, every subject throws
+  `UnsupportedOperationException` naming the server it saw; code that can run there branches on
+  `NMSUtils.isSupported()`. `NMSUtils.revision()` answers which bridge is serving (`V1_7_R4`, `V1_12_R1`,
+  `V1_16_R3`, `V1_20_R1`, `V1_20_R2`, `V1_21_R1`).
+- **The revision is ECNmsUtils' own reading** of the CraftBukkit package and `Bukkit.getBukkitVersion()`,
+  not `MCVersion`: Paper 1.21.1, which has no relocated package, resolves through the reported release.
+- **The item dictionary exists on every served revision**, in that revision's own names: the Forge
+  `OreDictionary` up to 1.12.2 (`logWood`, `ingotCopper`), the item tags from 1.16.5 on (`minecraft:logs`,
+  `c:ingots/copper`), modded entries included on a hybrid. Nothing translates between the two vocabularies.
+  On plain Spigot 1.12.2, which has neither, it answers empty.
+- `items().asBukkit(Object)` is a mirror on 1.7.10 (writes reach the Minecraft stack) and a copy everywhere
+  else.
+
+The item identifier grammar `<registry name> [amount] [meta] [{snbt}]` is the core's, not the library's:
+`FCItemUtils.fromMinecraftIdentifier` splits it, asks `items().fromRegistryName(...)` and applies the snbt
+through the NBT-API, the same route `getMinecraftIdentifier` reads it back with. The `nms` suite of
+[In-Server Conformance](In-Server-Conformance) proves the bridge on the five servers of the matrix.
+
 ## CraftBukkit access by reflection
 
-Nothing in EverNifeCore compiles against `net.minecraft.*` or `org.bukkit.craftbukkit.*`. Where the core
+Outside the embedded ECNmsUtils, nothing in EverNifeCore compiles against `net.minecraft.*` or
+`org.bukkit.craftbukkit.*`. Where the core
 genuinely needs an implementation class (a handful of spots, such as resolving `CraftPlayer`), it builds
 the class name as a string and looks it up at runtime - the class resolves against the real server, so no
 compile-time jar is needed. This is why the build needs no CraftBukkit dependency at all - see

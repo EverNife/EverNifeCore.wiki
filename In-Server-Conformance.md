@@ -59,7 +59,7 @@ Cases that need a player are `SKIPPED` without `--player`, and a skipped case ne
 | `items` | the selection wand, an item tag line and `setUnbreakable` survive on the real server |
 | `nbt` | `FCNBTUtil` end to end - text, items, entities, players, tile entities, block and chunk data, files; `write`/`read` across a restart |
 | `platform` | `PlatformConformance`, `ECEventConformance` (the region events) and `EconomyConformance` against the registered platform |
-| `version` | detected version, server software, NMS, world height, action bar, PlaceholderAPI detection |
+| `version` | detected version, server software, the NMS revision with the two strings it was resolved from, world height, action bar, PlaceholderAPI detection |
 | `commands` | registration, dispatch and tab-complete on the real command map, registering twice, `/list` owned by the core |
 | `gui` | 11 screens: open, window type and size, title, close seen once as `PLAYER_CLOSED` |
 | `scheduler` | main-thread hand-off from async, next tick and sync runs never inline |
@@ -69,6 +69,7 @@ Cases that need a player are `SKIPPED` without `--player`, and a skipped case ne
 | `particles` | the outline renderer draws every style |
 | `text-metrics` | glyph widths, chat-line width and centering; `/ecc text` lets a client read the lines back |
 | `hooks` | PlaceholderAPI present/absent, and the economy provider without Vault |
+| `nms` | the embedded ECNmsUtils bridge: item registry names both ways, localized name, handle, tool and armor slots, entity and world round trips, fake player, the item dictionary in the revision's own names (`logWood` up to 1.12.2, `minecraft:logs` after) |
 
 ---
 

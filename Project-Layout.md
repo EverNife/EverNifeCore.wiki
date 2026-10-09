@@ -61,7 +61,9 @@ integrations, and version detection.
 
 The default `jar` task is disabled - `minecraft:build` alone produces nothing useful. The shadow jar
 bundles the runtime dependencies and **relocates** them under `br.com.finalcraft.libs.*` so they never
-clash with other plugins. The output is `EverNifeCore-<version>.jar` (its `archiveBaseName` is
+clash with other plugins. The FinalCraft libraries (EveryLibs, EveryDatabase, EveryConfig, and ECNmsUtils,
+the NMS bridge) ride along unrelocated, and `shadowJar` checks that every reference to one of them lands
+inside the jar - see [Version Compatibility](Version-Compatibility#checklinkage---the-build-refuses-what-a-supported-server-cannot-link). The output is `EverNifeCore-<version>.jar` (its `archiveBaseName` is
 `EverNifeCore` - note this is not a Maven coordinate; the published API artifact is
 `evernifecore-minecraft`).
 

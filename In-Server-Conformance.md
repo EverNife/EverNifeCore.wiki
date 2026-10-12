@@ -154,6 +154,19 @@ framework's command-line client, one call per step. For each flavor (`crucible-1
 6. collects the markers through the framework's event reader into `events.ndjson`, copies the plugin's
    NDJSON reports, and stops everything.
 
+The driver reads two environment variables and refuses to start (exit code 2, before any call,
+`--dry-run` included) when either is missing:
+
+| Variable | Value |
+|---|---|
+| `MCTF_HOME` | the test framework's root; its `final-artifacts/` carries the harness and the companion mods |
+| `MCTF_CLI` | the framework's `mctf.py` client |
+
+The matrix is a maintainer tool that needs the framework's daemon running; the Gradle build and the
+unit tests do not need it. The PlaceholderAPI routed into `paper-1.21.1` (2.11.6 - 2.11.2 dies in its
+static init on 1.21.1) comes from a public repository: `:conformance:minecraft:shadowJar` copies it to
+`conformance/minecraft/build/matrix/PlaceholderAPI.jar`, the driver's default `--papi-jar`.
+
 ```bash
 ./gradlew :minecraft:shadowJar :conformance:minecraft:shadowJar
 python -I conformance/scripts/conformance-matrix.py                       # all five flavors

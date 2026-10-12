@@ -12,8 +12,8 @@ your own plugin, you don't need to build it - see [[Installation]] for the Maven
   everything, tests included. There is no compiler pin anywhere - see
   [[Java Versions and Toolchains|Java-Versions-and-Toolchains]] for why.
 - **The Gradle wrapper** (`./gradlew`) - no separate Gradle install needed.
-- For the `minecraft` module only: a set of **local/private JARs** (paid or unobtainable plugins).
-  See [Private dependencies](#private-dependencies) below.
+- Network access: every dependency resolves by coordinate - see
+  [Third-party dependencies](#third-party-dependencies) below.
 
 Point `JAVA_HOME` at your JDK 25 and use the wrapper:
 
@@ -78,27 +78,33 @@ full EveryDatabase stack - see [[Hytale Platform]].
 
 ---
 
-## Private dependencies
+## Third-party dependencies
 
-Several `compileOnly` dependencies are paid or otherwise unobtainable plugins resolved from local
-`flatDir` paths: `FeatherBoard`, `AuthMe`,
-`GriefPreventionPlus`, `griefdefender-bukkit`, `PlaceholderAPI`, `MVdWPlaceholderAPI`, `ProtocolLib`,
-and the older WorldGuard/WorldEdit dist jars. The directories holding them (and the Crucible server
-jar `checkLinkage` reads) come from the `ENC_LOCAL_LIBS` environment variable, separated by the
-platform path separator (`;` on Windows). Without it the `minecraft` modules and `checkLinkage` fail
-with a message naming the variable.
+Every dependency resolves by a coordinate; a clean clone builds with nothing from your machine. The plugin
+APIs the Bukkit side compiles against (`compileOnly`, versions in `gradle/libs.versions.toml`) come from
+their own repositories, each filtered to its groups:
 
-**Which modules need them:**
+| API | Coordinate | Repository |
+|---|---|---|
+| AuthMe | `fr.xephi:authme:5.4.0` | CodeMC `maven-public` |
+| PlaceholderAPI | `me.clip:placeholderapi:2.11.6` | extendedclip `releases` |
+| WorldGuard / WorldEdit 7 | `worldguard-bukkit` + `worldguard-core` 7.0.5, `worldedit-bukkit` + `worldedit-core` 7.2.5 | EngineHub |
+| WorldGuard / WorldEdit 6 | `com.sk89q:worldguard:6.1`, `worldguard-legacy:6.2`, `worldedit-bukkit` + `worldedit-core` 6.0 | EngineHub |
+| GriefDefender, GriefPreventionPlus | `com.griefdefender:griefdefender-bukkit:2.2.1`, `net.kaikk.mc:GriefPreventionPlus:13.3` | `EverNife/Petrus-Github-Maven` |
 
-| Module | Needs the private flatDir jars? |
-|---|---|
-| `common` | No - compiles cleanly on its own |
-| `api-contracts` | No |
-| `libby` | No |
-| `minecraft` (+ its `modules/*`) | Yes - won't compile without them |
+The WorldGuard/WorldEdit coordinates are non-transitive: the 7.x Gradle metadata pins gson/guava with
+`strictly`, which fights the server API. `Petrus-Github-Maven` is a git repository in Maven layout,
+served from `https://github.com/EverNife/Petrus-Github-Maven/raw/master`, for jars no public repository
+carries. `checkLinkage` reads the 1.7.10 API from a Crucible release on GitHub (an `ivy` repository in
+`tools/linkcheck.gradle`; the tag is `crucible` in the catalog).
 
-So you can build and test `common`, `api-contracts`, and `libby` without any private jars; only the
-`minecraft` module requires them.
+The sibling FinalCraft libraries (EveryDatabase, EveryConfig, EveryLibs, ECNmsUtils) come from
+`https://maven.petrus.dev/public`; `mavenLocal`, filtered to their groups, sits in front of it for
+iterating across repositories.
+
+A GitHub Actions workflow (`.github/workflows/build.yml`) runs `./gradlew build` on JDK 25 for every push
+and pull request to `master`. To prove the same locally, build a fresh clone with an empty local Maven
+repository: `./gradlew build -Dmaven.repo.local=<empty dir>`.
 
 ### CraftBukkit is **not** needed
 
@@ -114,8 +120,7 @@ strings that resolve against the real server at runtime. The Bukkit API floor is
 
 - **All versions live in `gradle/libs.versions.toml`** (the version catalog), including the project
   version itself (`[versions].evernifecore`, currently **3.0.1**). Add or bump a version there, never
-  inline in a module. The only inline coordinates left are the `flatDir` jars, which have no
-  group/version to catalog.
+  inline in a module.
 - **Publishing** (`./gradlew publish`) targets `https://maven.petrus.dev/public` and requires the
   env vars `PETRUSMAVEN_ACTOR` and `PETRUSMAVEN_TOKEN`. The published artifacts are
   `evernifecore-minecraft`, `evernifecore-common`, `evernifecore-common-relocated`, and

@@ -79,6 +79,6 @@ whenever you want the layer beneath the framework:
 
 ## Reference & help
 
-- **[Building from Source](Building-from-Source)** - JDKs, Gradle, the private `flatDir` dependencies.
+- **[Building from Source](Building-from-Source)** - JDKs, Gradle, where every dependency comes from.
 - **[Java Versions & Toolchains](Java-Versions-and-Toolchains)** - Jabel, Java 8 bytecode, the JDK 25 toolchain.
 - **[Gotchas & Pitfalls](Gotchas-and-Pitfalls)** - behavioral traps worth knowing before you hit them.

@@ -123,7 +123,7 @@ that sits on top of it is on [PlayerData & PDSections](PlayerData-and-PDSections
 
 ## See also
 
-- [Building from Source](Building-from-Source) - JDKs, Gradle, the private `flatDir` dependencies.
+- [Building from Source](Building-from-Source) - JDKs, Gradle, where every dependency comes from.
 - [Architecture Overview](Architecture-Overview) - how the pieces talk at runtime.
 - [Platform Abstraction](Platform-Abstraction) - providers and the platoverride pattern.
 - [Java Versions & Toolchains](Java-Versions-and-Toolchains) - the bytecode caps and toolchain.

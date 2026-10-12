@@ -81,9 +81,12 @@ full EveryDatabase stack - see [[Hytale Platform]].
 ## Private dependencies
 
 Several `compileOnly` dependencies are paid or otherwise unobtainable plugins resolved from local
-`flatDir` paths (declared in the root `build.gradle`): `FeatherBoard`, `BossShopPro`, `AuthMe`,
+`flatDir` paths: `FeatherBoard`, `BossShopPro`, `AuthMe`,
 `GriefPreventionPlus`, `griefdefender-bukkit`, `PlaceholderAPI`, `MVdWPlaceholderAPI`, `ProtocolLib`,
-and the older WorldGuard/WorldEdit dist jars.
+and the older WorldGuard/WorldEdit dist jars. The directories holding them (and the Crucible server
+jar `checkLinkage` reads) come from the `ENC_LOCAL_LIBS` environment variable, separated by the
+platform path separator (`;` on Windows). Without it the `minecraft` modules and `checkLinkage` fail
+with a message naming the variable.
 
 **Which modules need them:**
 

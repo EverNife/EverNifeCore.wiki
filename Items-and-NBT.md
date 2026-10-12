@@ -261,4 +261,4 @@ no server at all, without a single reflection hack in the item path. See `ItemRe
 
 - [Configuration](Configuration) - `ItemStack` is a registered config type, so you can store one directly.
 - [Version Compatibility](Version-Compatibility) - which item features exist on which Minecraft version.
-- [Integrations](Integrations) - BossShopPro item translation uses the data-part layer.
+- [Integrations](Integrations) - the optional third-party plugins EverNifeCore talks to.

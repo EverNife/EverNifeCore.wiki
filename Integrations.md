@@ -154,17 +154,9 @@ OntimeManager.removeProvider(provider);      // shutdown -> boolean
 successor registered never evicts it (and gets `false`). After a removal the answer is the core's
 fallback - **zero for everyone** - not the Bukkit statistic default.
 
-## BossShopPro
-
-EverNifeCore ships a BossShopPro customizer (`ECItemStackTranslator`) and its own shop types
-(`ECShop` / `ECConfigShop`) that let a shop item carry EverNifeCore NBT data parts. This is an advanced,
-opt-in integration for servers already running BossShopPro; see [Items and NBT](Items-and-NBT) for the
-data-part layer it builds on.
-
 ## See also
 
 - [Placeholders](Placeholders) - resolving and registering placeholders.
-- [Items and NBT](Items-and-NBT) - the data-part system BossShop items use.
 - [Version Compatibility](Version-Compatibility) - WorldGuard/WorldEdit version wrappers.
 - [Architecture Overview](Architecture-Overview) - where integrations are initialized in the startup
   sequence.

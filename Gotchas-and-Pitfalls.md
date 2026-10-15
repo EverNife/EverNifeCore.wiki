@@ -371,6 +371,67 @@ tooltip if the plugin is meant to run on both. See [[FancyText]].
 
 ---
 
+## On Hytale the regions stop only what the public API lets them
+
+The core reaches the Hytale server through its **public API only**: no Hyinit, no mixin. Hyinit is a
+third-party mixin bootstrapper - the server starts through `Hyinit-X.jar` instead of `HytaleServer.jar`
+and loads mixin jars from `earlyplugins/` - and region plugins built on it rewrite server methods to
+close what no event reports. The core does not, so on 0.7.1 these happen inside any region, whatever
+its flags say:
+
+| What passes | Why nothing can stop it | Where the server does it |
+|---|---|---|
+| Walking over an item picks it up | the automatic pickup ticks with no event; only the manual pickup has one (`InteractivelyPickupItemEvent`) | `PlayerItemEntityPickupSystem` |
+| Fire spreading, a fluid flowing in from next door | fire is a fluid, and fluid ticks fire no event - there is no FLUID source on Hytale | `FluidTicker` |
+| Items dropped on death (keep-inventory) | no event before the drop | `DeathSystems$DropPlayerDeathItems` |
+| Tools wearing down | no event before durability drops | `ItemUtils.canDecreaseItemStackDurability` |
+| Commands run inside a region | no event before a command runs | `CommandManager.runCommand` |
+| An explosion as a whole | there is no explosion event: **`deny-explosion` has no effect**; the blocks are still kept one by one as a BREAK by `environment:explosion` | - |
+
+Two cases are covered by an event but not proven on a server, because they need a real client's
+interaction chain (the test framework has no Hytale client): a harvest with the use key reaches the
+regions only if it fires `UseBlockEvent.Pre`, and failing the chain of a denied use
+(`InteractionChain.setServerState(Failed)`) is what keeps the client from playing it out.
+
+A spawn is **not** a gap: the creature the regions deny is removed in `onEntityAdded`, before it ever
+ticks (measured: 0 of 5 ticks). See [[Hytale Platform|Hytale-Platform]] for what the regions do cover.
+
+---
+
+## A denied block on Hytale is denied on every hit, but told once a second
+
+Breaking a block on Hytale is a run of hits, and each one is a `DamageBlockEvent` the regions decide:
+a denied block gets no crack at all. Without a floor the `deny-message` would go out on every hit (5
+messages for 5 hits, measured). `deny-block-break` therefore starts with a trigger interval of 1 s
+(`DenyBlockBreakFlag.getDefaultTriggerInterval()`): the denial is never spaced, only the message. It
+is the flag's `triggerInterval` setting, so it changes like any other flag setting.
+
+---
+
+## For contributors: the Hytale jar relocates `org.bson`, the server API does not
+
+`:hytale:shadowJar` embeds the EveryDatabase stack and relocates `org.bson` to
+`br.com.finalcraft.everydatabase.libs.bson`. The Hytale server ships its own, unrelocated `org.bson`,
+and its API takes it (`ItemStack.withMetadata(String, BsonValue)`). Code in `:hytale` that passes a
+`BsonValue` to the server compiles, but in the deployed jar the call names the relocated class and
+dies with `NoSuchMethodError` on the server - the unit tests, which run unrelocated, never see it. Go
+through the server's codecs instead: `item.withMetadata(key, Codec.BOOLEAN, Boolean.TRUE)` and
+`item.getFromMetadataOrNull(key, Codec.BOOLEAN)`, as `HySelectionItems` does. `ItemDataPartMetadata` and
+`ComparableItemComplex` still hand `Bson*` to the server API and break the same way there.
+
+---
+
+## For contributors: the synthetic Hytale player never acknowledges a teleport
+
+A real client answers every teleport, and only then does the server drop its `PendingTeleport`. The
+test framework's synthetic player never answers, so every `Teleport` stays pending on it forever - and
+`HyRegionMoveSystem` leaves a player alone while a teleport is pending, which is right for a client
+(his position has not caught up) but means the synthetic player is never followed again after its
+first teleport. A server-side check that teleports it answers for it: the Hytale `ECoreConformance`
+does it through `HyWorld.acknowledgeTeleport(playerRef)` after a `deny-entry` revert.
+
+---
+
 ## A message sent from an async task loses `${label}` unless you pass the context
 
 `${label}` and `${subcmd}` come from the command scope of the **sending thread**. A message delivered
@@ -586,3 +647,4 @@ compiles cleanly there and then fails at runtime on a 1.7.10 server - only code 
 - [[Logging and Debug Modules|Logging-and-Debug-Modules]] - the `{}` format in full, and the debug
   switches an admin flips.
 - [[Forge Hybrids|Forge-Hybrids]] - the by-name Forge route in full, and the hybrids it has run on.
+- [[Hytale Platform|Hytale-Platform]] - what the region protection covers on Hytale, and how.

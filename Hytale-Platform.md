@@ -4,10 +4,10 @@ EverNifeCore has a second platform implementation for **Hytale**, alongside the 
 in the `hytale` module and provides the same `common` core to a Hytale server through its own
 `IPlatform` implementation.
 
-> **Maturity.** The Hytale port is **under active development**. It compiles on this branch and
-> mirrors the Bukkit bootstrap, but it has not had the same real-server validation the Bukkit
-> platform has. Treat it as a work in progress: the API shape is settling, and not every subsystem
-> is proven end-to-end. The Bukkit platform is the mature, validated target.
+> **Maturity.** The Hytale port is **under active development**. It mirrors the Bukkit bootstrap, and
+> its region protection is proven on a real 0.7.1 server by `ECoreConformance` (flavor `hytale-0.7.1`,
+> see [[In-Server Conformance|In-Server-Conformance]]); other subsystems have not had the real-server
+> validation the Bukkit platform has. The Bukkit platform is the mature, validated target.
 
 For how a platform plugs into the core in general, see [[Platform Abstraction]].
 
@@ -26,6 +26,8 @@ For how a platform plugs into the core in general, see [[Platform Abstraction]].
 | `HytaleFPlayer` | The `FPlayer` adapter for a Hytale `PlayerRef`. |
 | `HyVaultIntegration` / `HyPAPIIntegration` | Economy (VaultUnlocked) and PlaceholderAPI hooks. |
 | `HyCommandRegisterer` | Registers the Hytale-only debug command; the shared commands come from the core (below). |
+| `HyFinalCMDPluginCommand` | A `@FinalCMD` on the server: the first label is the command's name, every other label an alias (`AbstractCommand.addAliases`, before registration - the server takes none after). |
+| `hytale.region` | The region protection: `HyRegionSystems`, `HyRegionMoveSystem`, `HyRegionContexts`, `HySelectionItems`, `HyParticleOutlineRenderer` - see [Regions on Hytale](#regions-on-hytale). |
 
 ### Bootstrap
 
@@ -83,21 +85,126 @@ Storage backends work the same way as on Bukkit - the admin picks one in `storag
 
 ---
 
+## Regions on Hytale
+
+The region engine is the one in `:common` - the same `RegionManager`, flags and `RegionLookup` the
+Bukkit side asks. What the Hytale module adds is the part that asks it, so a plugin's regions protect
+on Hytale with the API it already uses on Bukkit.
+
+### ECS Systems, registered once, gated by need
+
+Blocks, damage and spawns are ECS events on Hytale, handled by Systems, and **the server takes a
+System only during `setup()`**, before the worlds start. `HyRegionSystems.register(plugin)` therefore
+puts every region System on the core's entity store once, from
+`EverNifeCoreHytalePlugin.onECPluginEnablePost` (still inside `setup()`); a second call returns `false`.
+The Systems stay on the server for its whole life. What switches one on and off is `EventSourceUsage`:
+every `handle` first asks `EventSourceUsage.get().isNeeded(source)` and, while no region needs that
+source, returns before building a context. On Bukkit the same need registers and unregisters a
+listener; here it is a boolean read per event.
+
+| Game event | System | Source | Actor |
+|---|---|---|---|
+| `BreakBlockEvent`, `DamageBlockEvent` (each hit) | `EntityEventSystem`, query `Archetype.empty()` | BREAK | whoever acts: player or NPC |
+| `DamageBlockEvent` dispatched at the store, nobody acting | `WorldEventSystem<EntityStore, DamageBlockEvent>` | BREAK | `environment:explosion` |
+| `PlaceBlockEvent` | `EntityEventSystem` | PLACE | the placer; the block key is the item in hand |
+| `UseBlockEvent.Pre`, `UseEntityEvent.Pre` | `EntityEventSystem` | INTERACT | the user; a denied block use also fails its interaction chain |
+| `InteractionChainStartEvent` (`Secondary`, `Ability1-4`) | `EntityEventSystem` | INTERACT | the user - hammer, bucket, hoe, light, portals |
+| `Damage` | `DamageEventSystem` in `DamageModule.get().getFilterDamageGroup()` | DAMAGE | the attacker (a projectile, with its shooter as root); else `environment:<cause>` |
+| an `NPCEntity` added with `AddReason.SPAWN` | `RefSystem.onEntityAdded` | SPAWN | `environment:spawn`, the creature as victim |
+
+A denial cancels the event - damage is cancelled, never zeroed, which would still knock back and play
+the hit. The `deny-message` comes from the flag, inside `RegionLookup.decide`, not from the System.
+`Regions.disabled-worlds` works as on Bukkit (`HyRegionContexts.isDisabled(world)`). Worlds report
+themselves to the core: `AddWorldEvent`/`RemoveWorldEvent` call `HyPlatform.fireWorldLoaded` /
+`fireWorldUnloaded`.
+
+### Actors and keys
+
+`HyRegionContexts` builds the contexts. A player acts as himself and is his own root
+(`ECEntityType.PLAYER`). An NPC gets its type from what the server exposes,
+`WorldSupport.getDefaultPlayerAttitude()`: `HOSTILE` is `MONSTER`, every other attitude `ANIMAL`, an NPC
+with no `WorldSupport` is `NPC` - and it never has a player behind it. Anything else is `OTHER`. Keys
+are `hytale:<asset id>` exactly as the server spells it (`hytale:Sheep`, `hytale:Tool_Hoe_Crude`). The
+public API names no block type for a placement, nor for the block an interaction chain starts at: a
+placement is keyed by the item in hand, and a chain's block is `hytale:Unknown`.
+
+### Explosions come block by block
+
+0.7.1 fires **no explosion event**. An explosion reaches the regions only as one `DamageBlockEvent` per
+block, dispatched at the whole store with no actor, which the core decides as a BREAK by
+`environment:explosion`: a `deny-block-break` region keeps its blocks while the outside breaks.
+**`deny-explosion` has no effect on Hytale** - there is no event to cancel the whole explosion with -
+and its javadoc says so.
+
+### Borders: a per-tick System
+
+There is no move event either. `HyRegionMoveSystem` is an `EntityTickingSystem` over every
+`PlayerRef`: each tick it reads where the player stands, and asks `RegionMovementTracker` only when that
+is another block or another world. A denied step puts a `Teleport` back to the verdict's `revertTo`
+through the `CommandBuffer`. The first tick a player is seen is a `JOIN` (a login inside a region, or
+the first tick after some region came to need MOVE); a position reached through a teleport is a
+`TELEPORT`, one in another world a `WORLD_CHANGE`. While a teleport is still pending the player is
+left alone - his position has not caught up. `PlayerDisconnectEvent` ends his session (`onQuit`). The
+tick has no event object, so `nativeEvent` is `null` on Hytale.
+
+### Wand, outline and spawn
+
+- **Wand.** `HySelectionItems` marks a game item with the metadata `enc:selection`; an `ItemSpec` that
+  names another platform's item (`minecraft:golden_hoe`) becomes `Tool_Hoe_Crude`. The public API has
+  no display name on an item, so the spec's name and lore are not written. A left click
+  (`DamageBlockEvent`/`BreakBlockEvent`) adds a point, a right click (`UseBlockEvent.Pre` or a
+  `Secondary` chain) removes the last, crouching + right click confirms - all through
+  `SelectionTool.handleClick`, and the click is cancelled. A held left click hits the same block again
+  and again; clicking the last point again adds nothing.
+- **Outline.** `HyParticleOutlineRenderer` sends one particle system per point to the viewer alone
+  (`ParticleUtil.spawnParticleEffect` with only his `Ref`): `Dust_Sparkles_Fine` for the viewer's own
+  regions, `Torch_Fire` for someone else's, `Torch_Fire_Green` for an intersection,
+  `Block_Gem_Sparks` for a selection.
+- **Spawn.** A creature the regions deny is removed in `onEntityAdded`, through the `CommandBuffer` of
+  the same tick. Measured on 0.7.1 it never ticks (0 of 5 ticks seen; the server's own spawn call
+  returns nothing). A creature added on `LOAD` - out of a chunk or a prefab - already existed and is
+  never asked.
+
+### Client prediction: why there is no `client-prediction` setting
+
+On Hytale the server decides and the client learns afterwards: a denied break or placement flickers
+for a moment on the client. The server's TriggerVolumes could instead push rules the client predicts
+by itself (`NoDestroyRule`/`NoBuildRule`, sent as `UpdateClientRuleVolumes`). Measured with 100 regions,
+median of 200 ticks, in two runs: publishing them as native rules cost 0.93 and 1.36 ms per
+publication and -0.004 / +0.010 ms per tick (inside the noise), against about 23-24 ms per publication
+for the core's own path - so it passes on cost. It is **discarded on meaning**: the server applies those
+rules to *everyone* inside the volume, with no members, no owner, no bypass and no `DenySettings`, so it
+would deny on the server a player the region allows. A flicker is cheaper than a wrong denial: there is
+no `Regions.hytale.client-prediction` setting, and the core's check is the only one.
+
+### A plugin's own event source
+
+A plugin that adds a source for an event only it produces registers the `EventSource` and its flag as
+on Bukkit, then puts **its own System on its own entity store in its `setup()`**, once, with
+`EventSourceUsage.get().isNeeded(source)` as the first line of `handle` and `HyRegionContexts` to build
+the context. There is no `RegionListeners.follow` on Hytale: the server takes the System only in
+`setup()`, so it stays registered and the need is read per event.
+
+---
+
 ## Pinned server API
 
 The Hytale server API is pinned in the version catalog:
 
 ```toml
-hytale-server = "0.5.9"
+hytale-server = "0.7.1"
 ```
 
-It is pinned on purpose: a floating version lets an unannounced API change break the module without
-anything in this repository having moved. Bump `hytale-server` deliberately when you want to build
-against a newer API, and expect to fix up call sites.
+The pin keeps an unannounced API change from breaking the module while nothing in this repository
+moved - but it always follows the **latest** server release. The server is in beta and moves fast: when
+`https://maven.hytale.com/release/com/hypixel/hytale/Server/maven-metadata.xml` lists a newer
+`<release>`, bump `hytale-server` and fix what breaks. Older Hytale versions are not supported, and
+there is no module per version.
 
-The Hytale-specific dependencies (`VaultUnlocked`, `placeholderapi-hytale`) are `compileOnly`; the
-`manifest.json` declares a required dependency on `Hytale:EntityModule` and optional dependencies on
-the PlaceholderAPI and VaultUnlocked Hytale plugins.
+The Hytale-specific dependencies (`VaultUnlocked` 2.20.1, `placeholderapi-hytale` 1.0.8) are
+`compileOnly` with `transitive = false` (VaultUnlocked 2.20.1 names a metrics artifact no public
+repository carries). The `manifest.json` declares a required dependency on `Hytale:EntityModule` and
+optional dependencies on the PlaceholderAPI and VaultUnlocked Hytale plugins.
 
 ---
 
@@ -109,3 +216,5 @@ the PlaceholderAPI and VaultUnlocked Hytale plugins.
 - [[Java Versions and Toolchains|Java-Versions-and-Toolchains]] - why Hytale is plain Java 25.
 - [[Building from Source|Building-from-Source]] - `:hytale:shadowJar` and the Hytale repositories.
 - [[Storage Backends]] - the `storage.yml` backend picker (and the MySQL caveat above).
+- [[In-Server Conformance|In-Server-Conformance]] - the `hytale-0.7.1` flavor that proves the regions on a real server.
+- [[Gotchas and Pitfalls|Gotchas-and-Pitfalls]] - what the public Hytale API leaves the regions unable to stop.

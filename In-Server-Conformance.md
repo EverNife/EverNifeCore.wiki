@@ -18,12 +18,14 @@ conformance/
   common/      :conformance:common     the contract: suites, cases, verdicts, the runner, the
                                        ENCTEST marker writer and the NDJSON report - no Bukkit
   minecraft/   :conformance:minecraft  the Bukkit plugin ECoreConformance (/ecoreconformance, /ecc)
+  hytale/      :conformance:hytale     the Hytale plugin EverNife:ECoreConformance (/ecc), Java 25
   scripts/     conformance-matrix.py   the matrix driver (stdlib Python) and its offline test
 ```
 
 ```bash
 ./gradlew :conformance:minecraft:shadowJar   # conformance/minecraft/build/libs/ECoreConformance-3.0.1.jar
-./gradlew :conformance:common:test :conformance:minecraft:test
+./gradlew :conformance:hytale:shadowJar      # conformance/hytale/build/libs/ECoreConformance-3.0.1-Hytale.jar
+./gradlew :conformance:common:test :conformance:minecraft:test :conformance:hytale:test
 ```
 
 The plugin is an `ECBukkitPlugin` with `depend: [EverNifeCore]`; its commands go through the core's own
@@ -33,7 +35,10 @@ The plugin is an `ECBukkitPlugin` with `depend: [EverNifeCore]`; its commands go
 `:minecraft`, so a suite that calls an API a supported server lacks fails the build unless the call is
 guarded by version and allowlisted.
 
-The default build never needs the test framework that drives the matrix: the module depends only on
+The Hytale plugin is a `JavaPlugin` whose `manifest.json` depends on `EverNife:EverNifeCore`; it reuses
+`:conformance:common` (suites, runner, markers, NDJSON) and goes through the same `@FinalCMD` framework.
+
+The default build never needs the test framework that drives the matrix: the modules depend only on
 the core.
 
 ---
@@ -69,7 +74,21 @@ Cases that need a player are `SKIPPED` without `--player`, and a skipped case ne
 | `particles` | the outline renderer draws every style |
 | `text-metrics` | glyph widths, chat-line width and centering; `/ecc text` lets a client read the lines back |
 | `hooks` | PlaceholderAPI present/absent, and the economy provider without Vault |
+| `regions` | the core's flags registered, a plugin's own event source followed by need both ways, a denied break, flag settings across a restart (`write`/`read`) |
 | `nms` | the embedded ECNmsUtils bridge: item registry names both ways, localized name, handle, tool and armor slots, entity and world round trips, fake player, the item dictionary in the revision's own names (`logWood` up to 1.12.2, `minecraft:logs` after) |
+
+### On Hytale
+
+Drop `EverNifeCore-3.0.1-Hytale.jar` and `ECoreConformance-3.0.1-Hytale.jar` into `mods/`, start the
+server, then `ecc list` and `ecc run <suite|all> [--player <p>] [--cid <id>]` from the console. There
+is no `write`/`read` half, no GUI and no client: the cases fire the game's own ECS events themselves
+(`store.invoke(ref, event)`), with the player found by name.
+
+| suite | what it checks |
+|---|---|
+| `platform` | the core detected `HYTALE`; the region SPIs (wand, outline) are the real ones; the region Systems take a second `register` as a no-op |
+| `regions` | a source followed by need (no region: the System decides nothing; with one: inside cancelled, outside not); a break by an NPC denied inside; an explosion keeping the inside of `deny-block-break`; `deny-entry` reverted with its `deny-message`; the wand closing a shape; a denied spawn that never ticks; one `deny-message` for a run of hits; the outline sent |
+| `cost` | median server tick with the move System needed, and the client-prediction measurement (native rule volumes against the core's own path, 100 regions) |
 
 ---
 
@@ -140,7 +159,7 @@ the suite honest:
 ## The matrix driver
 
 `conformance/scripts/conformance-matrix.py` runs the plugin across the server matrix through the test
-framework's command-line client, one call per step. For each flavor (`crucible-1.7.10`,
+framework's command-line client, one call per step. For each Minecraft flavor (`crucible-1.7.10`,
 `mohist-1.12.2`, `mohist-1.16.5`, `arclight-1.21.1`, `paper-1.21.1`):
 
 1. boots the server with the core jar from this tree, `ECoreConformance` and the harness (plus
@@ -153,6 +172,20 @@ framework's command-line client, one call per step. For each flavor (`crucible-1
 5. restarts the server, reconnects the player, waits until the server sees it online, `ecc read all`;
 6. collects the markers through the framework's event reader into `events.ndjson`, copies the plugin's
    NDJSON reports, and stops everything.
+
+The Hytale flavor `hytale-0.7.1` is run only when named (`--flavors hytale-0.7.1`) and goes another way:
+
+1. boots the server with the core, `ECoreConformance` and the framework's Hytale harness routed into
+   `mods/`; the flavor fails unless `EverNife:ECoreConformance` enabled;
+2. joins the framework's synthetic player (`player_join`) - there is no headless Hytale client;
+3. `ecc run all --player <bot>` and waits for the three `suite_end` markers;
+4. reads what only the player's side shows - the `deny-entry` message, the count of break denials, the
+   outline's particle packets - off the framework's view of the player;
+5. copies the `[ECoreConformance] <suite>/<case>` lines of the server log into the flavor's
+   `summary.md` and the NDJSON reports, and stops the server. There is no restart.
+
+The synthetic player never acknowledges a teleport, so the suite answers for it
+(`HyWorld.acknowledgeTeleport`) - see [[Gotchas and Pitfalls|Gotchas-and-Pitfalls]].
 
 The driver reads two environment variables and refuses to start (exit code 2, before any call,
 `--dry-run` included) when either is missing:
@@ -171,6 +204,9 @@ static init on 1.21.1) comes from a public repository: `:conformance:minecraft:s
 ./gradlew :minecraft:shadowJar :conformance:minecraft:shadowJar
 python -I conformance/scripts/conformance-matrix.py                       # all five flavors
 python -I conformance/scripts/conformance-matrix.py --flavors paper-1.21.1 --keep
+
+./gradlew :hytale:shadowJar :conformance:hytale:shadowJar
+python -I conformance/scripts/conformance-matrix.py --flavors hytale-0.7.1
 ```
 
 Output in `build/conformance/`: one folder per flavor (`events.ndjson`, `reports/`, `gui/`,

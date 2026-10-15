@@ -408,16 +408,19 @@ is the flag's `triggerInterval` setting, so it changes like any other flag setti
 
 ---
 
-## For contributors: the Hytale jar relocates `org.bson`, the server API does not
+## For contributors: the Hytale jar links against the server's `org.bson`
 
-`:hytale:shadowJar` embeds the EveryDatabase stack and relocates `org.bson` to
-`br.com.finalcraft.everydatabase.libs.bson`. The Hytale server ships its own, unrelocated `org.bson`,
-and its API takes it (`ItemStack.withMetadata(String, BsonValue)`). Code in `:hytale` that passes a
-`BsonValue` to the server compiles, but in the deployed jar the call names the relocated class and
-dies with `NoSuchMethodError` on the server - the unit tests, which run unrelocated, never see it. Go
-through the server's codecs instead: `item.withMetadata(key, Codec.BOOLEAN, Boolean.TRUE)` and
-`item.getFromMetadataOrNull(key, Codec.BOOLEAN)`, as `HySelectionItems` does. `ItemDataPartMetadata` and
-`ComparableItemComplex` still hand `Bson*` to the server API and break the same way there.
+`:hytale:shadowJar` embeds the EveryDatabase stack relocated, except `org.bson`: the Hytale server ships
+its own and its API takes and returns it (`ItemStack.getMetadata()`, `withMetadata(BsonDocument)`,
+`Codec.encode/decode`), so the jar carries no bson of its own and the embedded Mongo driver links
+against the server's copy. `Bson*` passed to the server API therefore works, as in
+`ItemDataPartMetadata` and `ComparableItemComplex` (proved in a live server by the
+`platform/metadata-*` cases of the Hytale `ECoreConformance`). Two things follow:
+
+- Do not add a `relocate 'org.bson'` to `hytale/build.gradle` - it brings back `NoSuchMethodError` on
+  every call that hands a `Bson*` to the server, which the unrelocated unit tests never see.
+- The server has no `bson-record-codec` and no Kotlin codecs. The driver probes for both by name and
+  goes on without them, so a Mongo backend on Hytale has no codec for Java records.
 
 ---
 

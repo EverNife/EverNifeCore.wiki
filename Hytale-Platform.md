@@ -26,7 +26,7 @@ For how a platform plugs into the core in general, see [[Platform Abstraction]].
 | `HytaleFPlayer` | The `FPlayer` adapter for a Hytale `PlayerRef`. |
 | `HyVaultIntegration` / `HyPAPIIntegration` | Economy (VaultUnlocked) and PlaceholderAPI hooks. |
 | `HyCommandRegisterer` | Registers the Hytale-only debug command; the shared commands come from the core (below). |
-| `HyFinalCMDPluginCommand` | A `@FinalCMD` on the server: the first label is the command's name, every other label an alias (`AbstractCommand.addAliases`, before registration - the server takes none after). |
+| `HyFinalCMDPluginCommand` | A `@FinalCMD` on the server: the first label is the command's name, every other label an alias (`AbstractCommand.addAliases`, before registration - the server takes none after). A player's command (chat or `sudo`) arrives with the `PlayerRef` as the sender - `Player` is not a `CommandSender` - and `FCHytaleUtil.adapt(CommandSender)` turns it into that player's `FPlayer`. |
 | `hytale.region` | The region protection: `HyRegionSystems`, `HyRegionMoveSystem`, `HyRegionContexts`, `HySelectionItems`, `HyParticleOutlineRenderer` - see [Regions on Hytale](#regions-on-hytale). |
 
 ### Bootstrap

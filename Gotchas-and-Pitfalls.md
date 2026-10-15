@@ -412,15 +412,16 @@ is the flag's `triggerInterval` setting, so it changes like any other flag setti
 
 `:hytale:shadowJar` embeds the EveryDatabase stack relocated, except `org.bson`: the Hytale server ships
 its own and its API takes and returns it (`ItemStack.getMetadata()`, `withMetadata(BsonDocument)`,
-`Codec.encode/decode`), so the jar carries no bson of its own and the embedded Mongo driver links
+`Codec.encode/decode`), so the jar carries none of the bson core and the embedded Mongo driver links
 against the server's copy. `Bson*` passed to the server API therefore works, as in
 `ItemDataPartMetadata` and `ComparableItemComplex` (proved in a live server by the
 `platform/metadata-*` cases of the Hytale `ECoreConformance`). Two things follow:
 
 - Do not add a `relocate 'org.bson'` to `hytale/build.gradle` - it brings back `NoSuchMethodError` on
   every call that hands a `Bson*` to the server, which the unrelocated unit tests never see.
-- The server has no `bson-record-codec` and no Kotlin codecs. The driver probes for both by name and
-  goes on without them, so a Mongo backend on Hytale has no codec for Java records.
+- The server has no `bson-record-codec` (`org.bson.codecs.record`), so the jar carries that one module,
+  unrelocated, for the driver's probe by name to find it. The Kotlin codecs are absent on both sides: the
+  driver probes for them and goes on without.
 
 ---
 

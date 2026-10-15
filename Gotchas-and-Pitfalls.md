@@ -421,14 +421,13 @@ through the server's codecs instead: `item.withMetadata(key, Codec.BOOLEAN, Bool
 
 ---
 
-## For contributors: the synthetic Hytale player never acknowledges a teleport
+## For contributors: never answer a teleport for the synthetic Hytale player
 
-A real client answers every teleport, and only then does the server drop its `PendingTeleport`. The
-test framework's synthetic player never answers, so every `Teleport` stays pending on it forever - and
-`HyRegionMoveSystem` leaves a player alone while a teleport is pending, which is right for a client
-(his position has not caught up) but means the synthetic player is never followed again after its
-first teleport. A server-side check that teleports it answers for it: the Hytale `ECoreConformance`
-does it through `HyWorld.acknowledgeTeleport(playerRef)` after a `deny-entry` revert.
+A real client answers every teleport, and only then does the server drop its `PendingTeleport`;
+`HyRegionMoveSystem` leaves a player alone while one is pending. The test framework's synthetic player
+answers each teleport itself, as a client would, so a server-side check only reads whether one is
+still pending (`HyWorld.isTeleportPending(playerRef)` in the Hytale `ECoreConformance`). Removing the
+`PendingTeleport` by hand races that answer and leaves the check measuring nothing.
 
 ---
 

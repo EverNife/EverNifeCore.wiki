@@ -142,7 +142,8 @@ There is no move event either. `HyRegionMoveSystem` is an `EntityTickingSystem` 
 `PlayerRef`: each tick it reads where the player stands, and asks `RegionMovementTracker` only when that
 is another block or another world. A denied step puts a `Teleport` back to the verdict's `revertTo`
 through the `CommandBuffer`. The first tick a player is seen is a `JOIN` (a login inside a region, or
-the first tick after some region came to need MOVE); a position reached through a teleport is a
+the first tick after some region came to need MOVE), and a `deny-entry` region with `expelFoundInside`
+sends him out from that same tick; a position reached through a teleport is a
 `TELEPORT`, one in another world a `WORLD_CHANGE`. While a teleport is still pending the player is
 left alone - his position has not caught up. `PlayerDisconnectEvent` ends his session (`onQuit`). The
 tick has no event object, so `nativeEvent` is `null` on Hytale.

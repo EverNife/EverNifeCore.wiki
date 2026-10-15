@@ -74,7 +74,7 @@ Cases that need a player are `SKIPPED` without `--player`, and a skipped case ne
 | `particles` | the outline renderer draws every style |
 | `text-metrics` | glyph widths, chat-line width and centering; `/ecc text` lets a client read the lines back |
 | `hooks` | PlaceholderAPI present/absent, and the economy provider without Vault |
-| `regions` | the core's flags registered, a plugin's own event source followed by need both ways, a denied break, flag settings across a restart (`write`/`read`) |
+| `regions` | the core's flags registered, a plugin's own event source followed by need both ways, a denied break, a bot found inside a region that starts denying entry (`expelFoundInside`) sent to its fixed point, flag settings across a restart (`write`/`read`) |
 | `nms` | the embedded ECNmsUtils bridge: item registry names both ways, localized name, handle, tool and armor slots, entity and world round trips, fake player, the item dictionary in the revision's own names (`logWood` up to 1.12.2, `minecraft:logs` after) |
 
 ### On Hytale
@@ -87,7 +87,7 @@ is no `write`/`read` half, no GUI and no client: the cases fire the game's own E
 | suite | what it checks |
 |---|---|
 | `platform` | the core detected `HYTALE`; the region SPIs (wand, outline) are the real ones; the region Systems take a second `register` as a no-op |
-| `regions` | a source followed by need (no region: the System decides nothing; with one: inside cancelled, outside not); a break by an NPC denied inside; an explosion keeping the inside of `deny-block-break`; `deny-entry` reverted with its `deny-message`; the wand closing a shape; a denied spawn that never ticks; one `deny-message` for a run of hits; the outline sent |
+| `regions` | a source followed by need (no region: the System decides nothing; with one: inside cancelled, outside not); a break by an NPC denied inside; an explosion keeping the inside of `deny-block-break`; `deny-entry` reverted with its `deny-message`; a player found inside a region that starts denying entry (`expelFoundInside`) sent to its fixed point; the wand closing a shape; a denied spawn that never ticks; one `deny-message` for a run of hits; the outline sent |
 | `cost` | median server tick with the move System needed, and the client-prediction measurement (native rule volumes against the core's own path, 100 regions) |
 
 ---

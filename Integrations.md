@@ -58,22 +58,37 @@ expansion for you. See [Placeholders](Placeholders) for the replacer side of the
 
 ## WorldEdit
 
-`WorldEditIntegration` provides schematic pasting. It initializes only when WorldEdit is present (the
-Bukkit entry point guards the call and swallows any load error), exposing an `apiLoaded` flag and a
-`worldEditPlugin` handle:
+WorldEdit is reached through `WEPlatform` - ask `WEPlatform.isPresent()` first; `getInstance()` throws without it.
+Its adapter matches the installed generation (WorldEdit 6 up to 1.12, WorldEdit 7 after).
+`FCBlockArrayClipboard.paste(world, to, pasteAir, copyEntities, transform)` pastes through WorldEdit's own
+`ClipboardHolder` and returns the `EditSession`, so `editSession.undo(...)` takes the paste back. Formats are
+`.schematic` (both generations) and `.schem` (WorldEdit 7), picked per file by `getClipboardManager().getFormat(file)`.
+The version-specific WorldGuard compatibility lives separately - see [Version Compatibility](Version-Compatibility).
 
-```java
-import br.com.finalcraft.evernifecore.minecraft.integration.WorldEditIntegration;
+### Region terrain
 
-if (WorldEditIntegration.apiLoaded) {
-    WorldEditIntegration.pasteSchematic(schematicFile, targetLocation, customMask);
-}
-```
+`RegionManager.getTerrain()` is the `RegionTerrain` of one owner's regions: two ways to put a region's ground back,
+neither of which takes part in protection.
 
-This path is written against the WorldEdit 6 API (`com.sk89q.worldedit.*`), so it targets servers running
-that generation of WorldEdit; guard your calls with `apiLoaded`. The version-specific WorldGuard
-compatibility used by the protection layer lives separately - see
-[Version Compatibility](Version-Compatibility).
+- **The journal.** `track(region[, TrackChangesSettings])` turns the `track-changes` core flag on. The core then keeps
+  the original state of every position changed inside it - the first change wins - but only for a change that
+  happened: on Bukkit a `MONITOR` listener (`ignoreCancelled = true`) records breaks, places, the blocks an explosion
+  destroys, and armor stands and hanging entities broken; on Hytale a System ordered after the deciding one records
+  breaks, hits and places (blocks only: no block components, no entities). Fire, fluids and pistons are not recorded.
+  `restoreJournal(region, blocksPerTick)` puts it back in reverse order, a budget per tick on the world thread; what a
+  stop leaves undone stays in the journal. `TrackChangesSettings` choose `persistence` (`MEMORY`, the default, or
+  `DISK`: `<owner data>/regions/terrain/<region>/journal.json`) and the content (`blocks`, `nbt`, `entities`, all on).
+- **Snapshots.** `snapshot(region[, TerrainContent])` saves the region's bounding box as
+  `<owner data>/regions/terrain/<region>/<stamp>.<ext>`, keeping the `getSnapshotRetention()` newest (3 unless set).
+  On Bukkit it is a WorldEdit `.schem` (`.schematic` on WorldEdit 6) plus a `.entities` file beside it; without
+  WorldEdit it fails, naming WorldEdit and the journal. On Hytale it is a `.prefab.json` written by the server's
+  `PrefabStore`, its corners in a `.box` file (a prefab keeps no world position).
+  `restoreSnapshot(region, index, blocksPerTick)` puts the `index`-th newest back block by block, never one paste in
+  one tick.
+
+Both post a `RegionTerrainEvent` (`SNAPSHOT`, `RESTORE_START`, `RESTORE_END`; `isJournal()` tells which). Blocks are
+read and written through `IPlatform.getTerrainAccess()` (`ITerrainAccess`); the test engine answers it with
+`TestTerrain`. A captured state is opaque and belongs to the server version that captured it.
 
 **Reading a player's selection.** `McWorldEditSelectionBridge.selectionOf(Player)` returns the player's WorldEdit
 selection in the world they stand in as a region `Shape` - a polygonal selection keeps its Y span, any other

@@ -91,6 +91,11 @@ The region engine is the one in `:common` - the same `RegionManager`, flags and 
 Bukkit side asks. What the Hytale module adds is the part that asks it, so a plugin's regions protect
 on Hytale with the API it already uses on Bukkit.
 
+Region terrain (`RegionTerrain`, see [Integrations](Integrations)) works here too: `HyTerrainAccess` reads and writes
+blocks through the chunk sections, one terrain System per block event (each its own class - the server refuses a
+System class twice) feeds the journal after the deciding System, and a snapshot is a prefab saved through
+`PrefabStore`. The Hytale journal keeps blocks only - no block components and no entities.
+
 ### ECS Systems, registered once, gated by need
 
 Blocks, damage and spawns are ECS events on Hytale, handled by Systems, and **the server takes a

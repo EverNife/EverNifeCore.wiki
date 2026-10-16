@@ -118,8 +118,7 @@ present the instant the class initializes.
 4. The **Bukkit side**: `McConfigManager.initialize`, `McCommandRegisterer.registerCommands`.
 5. Listeners: `PlayerLoginListener`, `PlayerInteractListener`, `PluginListener`, and the
    AuthMe-vs-Vanilla login variant chosen by whether AuthMe is enabled.
-6. `WorldEditIntegration.initialize()` if WorldEdit is present.
-7. `FCTickUtil.getTickCount()` starts the tick counter.
+6. `FCTickUtil.getTickCount()` starts the tick counter.
 
 **Shutdown.** `onECPluginShutdownPre()` closes the open GUIs, then takes both audiences off the bus -
 the mirror closes where it was opened:

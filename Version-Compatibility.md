@@ -237,6 +237,9 @@ their names, **these are WorldGuard / WorldEdit compatibility layers, not NMS co
 region and cuboid APIs of those plugins, whose shapes changed across WorldGuard 6 / 7 and WorldEdit 6 / 7.
 The core selects the right wrapper for the running server so the [protection](Integrations) and world-edit
 integrations present one stable interface regardless of the installed WorldGuard/WorldEdit generation.
+Neither plugin is required: `WGPlatform.isPresent()` / `WEPlatform.isPresent()` say whether it is installed, and
+loading `WGPlatform` or `WGFlags` without WorldGuard does not throw. A region snapshot (`RegionTerrain.snapshot`) is the
+one feature that needs WorldEdit on Bukkit; the change journal works without it.
 
 A fourth, `modern`, exists for a different reason: it is the only module compiled against a post-flip
 API, and it holds the 1.21+ shape of the types described above. Its counterpart, the pre-flip shape,

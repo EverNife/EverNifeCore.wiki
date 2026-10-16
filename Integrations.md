@@ -80,11 +80,13 @@ neither of which takes part in protection.
   `DISK`: `<owner data>/regions/terrain/<region>/journal.json`) and the content (`blocks`, `nbt`, `entities`, all on).
 - **Snapshots.** `snapshot(region[, TerrainContent])` saves the region's bounding box as
   `<owner data>/regions/terrain/<region>/<stamp>.<ext>`, keeping the `getSnapshotRetention()` newest (3 unless set).
-  On Bukkit it is a WorldEdit `.schem` (`.schematic` on WorldEdit 6) plus a `.entities` file beside it; without
-  WorldEdit it fails, naming WorldEdit and the journal. On Hytale it is a `.prefab.json` written by the server's
-  `PrefabStore`, its corners in a `.box` file (a prefab keeps no world position).
+  On Bukkit it is a WorldEdit `.schem` (`.schematic` on WorldEdit 6) plus a `.entities` file beside it, with the tile
+  entities' data left out when `nbt` is off; without WorldEdit it fails, naming WorldEdit and the journal (listing
+  still works). On Hytale it is a `.prefab.json` written by the server's `PrefabStore` with the box's prefab-copyable
+  entities, its corners in a `.box` file (a prefab keeps no world position). Every snapshot has a `.version` file with
+  the game version that took it (`ITerrainAccess.getGameVersion()`).
   `restoreSnapshot(region, index, blocksPerTick)` puts the `index`-th newest back block by block, never one paste in
-  one tick.
+  one tick, and refuses a snapshot taken on another game version.
 
 Both post a `RegionTerrainEvent` (`SNAPSHOT`, `RESTORE_START`, `RESTORE_END`; `isJournal()` tells which). Blocks are
 read and written through `IPlatform.getTerrainAccess()` (`ITerrainAccess`); the test engine answers it with

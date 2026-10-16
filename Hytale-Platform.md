@@ -94,7 +94,8 @@ on Hytale with the API it already uses on Bukkit.
 Region terrain (`RegionTerrain`, see [Integrations](Integrations)) works here too: `HyTerrainAccess` reads and writes
 blocks through the chunk sections, one terrain System per block event (each its own class - the server refuses a
 System class twice) feeds the journal after the deciding System, and a snapshot is a prefab saved through
-`PrefabStore`. The Hytale journal keeps blocks only - no block components and no entities.
+`PrefabStore`, entities included (collected as the builder tools do, spawned back with `AddReason.LOAD`). The Hytale
+journal keeps blocks only - no block components, and no entities: the server fires no event when an entity is removed.
 
 ### ECS Systems, registered once, gated by need
 

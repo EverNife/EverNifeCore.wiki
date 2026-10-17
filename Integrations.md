@@ -63,6 +63,15 @@ Its adapter matches the installed generation (WorldEdit 6 up to 1.12, WorldEdit 
 `FCBlockArrayClipboard.paste(world, to, pasteAir, copyEntities, transform)` pastes through WorldEdit's own
 `ClipboardHolder` and returns the `EditSession`, so `editSession.undo(...)` takes the paste back. Formats are
 `.schematic` (both generations) and `.schem` (WorldEdit 7), picked per file by `getClipboardManager().getFormat(file)`.
+`WEPlatform.adaptWorld(world)` is the WorldEdit world every copy, paste and restore of the core works on - pass it to
+WorldEdit yourself (an `EditSession` for an undo) so you work on the same one.
+
+**1.7.10 needs WorldEdit Forge in `mods/`.** On Crucible the WorldEdit 6 plugin loads without its NMS adapter, and its
+world reads and writes no tile entity data: a copy, a paste or a region snapshot keeps the chest and loses its items,
+keeps the sign and loses its text, with no error. Install [WorldEdit Forge](https://github.com/GTNewHorizons/worldedit-gtnh)
+(`worldedit-gtnh`) in `mods/` next to the plugin, as Crucible's maintainers advise; `adaptWorld` then answers the mod's
+world, which carries that data. With the plugin and without the mod the core logs one warning at boot naming the mod.
+Other versions, 1.12.2 included, keep the plugin's world.
 The version-specific WorldGuard compatibility lives separately - see [Version Compatibility](Version-Compatibility).
 
 ### Region terrain
@@ -81,7 +90,7 @@ neither of which takes part in protection.
 - **Snapshots.** `snapshot(region[, TerrainContent])` saves the region's bounding box as
   `<owner data>/regions/terrain/<region>/<stamp>.<ext>`, keeping the `getSnapshotRetention()` newest (3 unless set).
   On Bukkit it is a WorldEdit `.schem` (`.schematic` on WorldEdit 6) plus a `.entities` file beside it, with the tile
-  entities' data left out when `nbt` is off; without WorldEdit it fails, naming WorldEdit and the journal (listing
+  entities' data left out when `nbt` is off (on 1.7.10 that data is kept only with WorldEdit Forge, above); without WorldEdit it fails, naming WorldEdit and the journal (listing
   still works). On Hytale it is a `.prefab.json` written by the server's `PrefabStore` with the box's prefab-copyable
   entities, its corners in a `.box` file (a prefab keeps no world position). Every snapshot has a `.version` file with
   the game version that took it (`ITerrainAccess.getGameVersion()`).

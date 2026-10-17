@@ -256,6 +256,8 @@ plugin-API compatibility shims. They compile to Java 8 bytecode for the 1.7.10 f
 - **1.7.10** is the oldest supported floor (validated on Crucible + Java 21). Item/GUI NBT depends on the
   bundled Item-NBT-API resolving the server's mappings; on some non-standard forks the NBT self-test may
   report a failure at boot, in which case only item/GUI NBT is affected - see [Items and NBT](Items-and-NBT).
+  WorldEdit there keeps tile entities (chest items, sign text) only with WorldEdit Forge
+  (https://github.com/GTNewHorizons/worldedit-gtnh) in `mods/` beside the plugin - see [Integrations](Integrations).
 - **1.8 - 1.20.4** run on Spigot/Paper with versioned packages, so the package alone names the revision.
 - **1.20.5 onwards** dropped the versioned package; the reported release is what detection reads there.
 - **26.x** is the year-based scheme (year, drop, hotfix): `26.1`, `26.1.1`, `26.1.2`, `26.2`. The

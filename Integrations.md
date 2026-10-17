@@ -74,7 +74,7 @@ neither of which takes part in protection.
   the original state of every position changed inside it - the first change wins - but only for a change that
   happened: on Bukkit a `MONITOR` listener (`ignoreCancelled = true`) records breaks, places, the blocks an explosion
   destroys, and armor stands and hanging entities broken; on Hytale a System ordered after the deciding one records
-  breaks, hits and places (blocks only: no block components, no entities). Fire, fluids and pistons are not recorded.
+  breaks, hits and places (blocks, and with `nbt` their block entity - a chest's items - but no entities). Fire, fluids and pistons are not recorded.
   `restoreJournal(region, blocksPerTick)` puts it back in reverse order, a budget per tick on the world thread; what a
   stop leaves undone stays in the journal. `TrackChangesSettings` choose `persistence` (`MEMORY`, the default, or
   `DISK`: `<owner data>/regions/terrain/<region>/journal.json`) and the content (`blocks`, `nbt`, `entities`, all on).

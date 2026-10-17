@@ -592,6 +592,22 @@ on an item taken from an inventory (measured on Crucible).
 
 ---
 
+## Hybrids: `getBlockReplacedState()` names the new block, and Crucible skips small moves
+
+Two Bukkit events lie on the Forge hybrids, both measured in a live server:
+
+- On Crucible 1.7.10 and Arclight 1.21.1, `BlockPlaceEvent.getBlockReplacedState()` is read from the world
+  after the place, so it reports the block just placed (stone over air reads as stone). The core's
+  `track-changes` journal therefore takes a place's original from what the player's right click found at
+  that position before the place (`PlayerInteractEvent`), falling back to the event. Your own listener that
+  needs the replaced block has to do the same.
+- Crucible fires no `PlayerMoveEvent` for a step under about 1/16 of a block, and compares each packet with the
+  previous one, not with the last fired position. The drift a player keeps after releasing the keys can cross a
+  block border with no event at all. The core's region movement watches a player for 40 ticks after each denied
+  step and sends such a drift back; a listener of yours that gates on `PlayerMoveEvent` alone can be crossed.
+
+---
+
 ## For contributors: `mavenLocal` + a version that never moves compiles green against an API that is gone
 
 The project version is **3.0.1 and stays 3.0.1** - it is not bumped for an API break, a rename or a

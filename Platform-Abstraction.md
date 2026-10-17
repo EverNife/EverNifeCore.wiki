@@ -71,7 +71,10 @@ core calls into. Its surface, grouped:
   the main thread, deferred otherwise - the bridge async storage callbacks use to touch game state
   safely) and `runOnMainThreadNextTick(Runnable/Supplier)` (always deferred, even when called from
   the main thread - what `IECPluginBootstrap.runOnFirstTick()` and the first-boot legacy import
-  rely on).
+  rely on). `runOnWorldThreadNextTick(world, task)` is the one that paces work a piece per tick: it
+  runs on the world's thread on its next tick, never the current one (Bukkit: a one-tick delay - a
+  zero-delay task scheduled from a running one may run in the same tick; Hytale: once the world's
+  tick counter moved).
 - **Lazy bootstrap hooks** - `registerConfigTypes()` and `registerArgParsers()` (see below).
 
 ### The two lazy hooks

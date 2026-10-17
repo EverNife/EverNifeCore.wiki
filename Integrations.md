@@ -88,7 +88,10 @@ neither of which takes part in protection.
   `restoreSnapshot(region, index, blocksPerTick)` puts the `index`-th newest back block by block, never one paste in
   one tick, and refuses a snapshot taken on another game version.
 
-Both post a `RegionTerrainEvent` (`SNAPSHOT`, `RESTORE_START`, `RESTORE_END`; `isJournal()` tells which). Blocks are
+Both post a `RegionTerrainEvent` (`SNAPSHOT`, `RESTORE_START`, `RESTORE_TICK`, `RESTORE_END`; `isJournal()` tells which):
+`getNanos()` is how long the snapshot's write or one restore tick took on the world thread, `getBlocks()` what that tick
+put back. A restore runs its first tick at once and each next one through `IPlatform.runOnWorldThreadNextTick`, so
+`blocksPerTick` is a real per-tick budget. Blocks are
 read and written through `IPlatform.getTerrainAccess()` (`ITerrainAccess`); the test engine answers it with
 `TestTerrain`. A captured state is opaque and belongs to the server version that captured it.
 

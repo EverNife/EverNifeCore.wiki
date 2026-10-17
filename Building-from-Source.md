@@ -103,10 +103,13 @@ The sibling FinalCraft libraries (EveryDatabase, EveryConfig, EveryLibs, ECNmsUt
 iterating across repositories.
 
 A GitHub Actions workflow (`.github/workflows/build.yml`) runs `./gradlew build` on JDK 25 for every push
-and pull request to `master`. When the newest `CHANGELOG.MD` entry names a version that has no GitHub
-release yet, the same push publishes it: `v<version>`, a pre-release while the version has an `-alpha.N`
-suffix, carrying `EverNifeCore-<version>.jar`, `EverNifeCore-<version>-Hytale.jar` and the entry as
-`CHANGELOG-<version>.md` (also the release notes). Adding a changelog entry is how a version is released.
+and pull request to `master`. Finished changes collect under `## [Unreleased]` at the top of
+`CHANGELOG.MD`, which never releases. When the newest versioned entry names a version that has no GitHub
+release yet, the same push publishes it: `v<version>`, a pre-release while the version has a `-` suffix
+(`-alpha.N`), carrying `EverNifeCore-<version>.jar`, `EverNifeCore-<version>-Hytale.jar` and the entry as
+`CHANGELOG-<version>.md` (also the release notes). Moving the `[Unreleased]` lines under a new
+`## [<version>] - <date>` heading is how a version is released; if they are split across several new
+entries, only the newest gets a release.
 To prove the build locally, build a fresh clone with an empty local Maven
 repository: `./gradlew build -Dmaven.repo.local=<empty dir>`.
 

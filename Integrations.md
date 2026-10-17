@@ -92,10 +92,12 @@ neither of which takes part in protection.
   On Bukkit it is a WorldEdit `.schem` (`.schematic` on WorldEdit 6) plus a `.entities` file beside it, with the tile
   entities' data left out when `nbt` is off (on 1.7.10 that data is kept only with WorldEdit Forge, above); without WorldEdit it fails, naming WorldEdit and the journal (listing
   still works). On Hytale it is a `.prefab.json` written by the server's `PrefabStore` with the box's prefab-copyable
-  entities, its corners in a `.box` file (a prefab keeps no world position). Every snapshot has a `.version` file with
+  entities and, only while `nbt` is on, each block's entity (a chest's items), its corners in a `.box` file (a prefab keeps no world position). Every snapshot has a `.version` file with
   the game version that took it (`ITerrainAccess.getGameVersion()`).
   `restoreSnapshot(region, index, blocksPerTick)` puts the `index`-th newest back block by block, never one paste in
-  one tick, and refuses a snapshot taken on another game version.
+  one tick, and refuses a snapshot taken on another game version. The file holds the bounding box, but the restore
+  puts back only the blocks and entities the region's shape holds: a polygon leaves the corners of its box as they
+  are. It completes with the blocks it wrote.
 
 Both post a `RegionTerrainEvent` (`SNAPSHOT`, `RESTORE_START`, `RESTORE_TICK`, `RESTORE_END`; `isJournal()` tells which):
 `getNanos()` is how long the snapshot's write or one restore tick took on the world thread, `getBlocks()` what that tick

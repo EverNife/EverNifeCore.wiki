@@ -94,10 +94,11 @@ on Hytale with the API it already uses on Bukkit.
 Region terrain (`RegionTerrain`, see [Integrations](Integrations)) works here too: `HyTerrainAccess` reads and writes
 blocks through the chunk sections, one terrain System per block event (each its own class - the server refuses a
 System class twice) feeds the journal after the deciding System, and a snapshot is a prefab saved through
-`PrefabStore`, entities included (collected as the builder tools do, spawned back with `AddReason.LOAD`). With `nbt`
-on, the journal and the prefab both keep each block's block entity - a chest's items - read with
-`BlockComponentSection.copyBlockHolder` and put back with `BlockEntity.setBlockEntity` over the empty one placing the
-block seeds; the journal stores it as `ChunkStore.REGISTRY.serialize` JSON. The journal keeps no entities: the server
+`PrefabStore`, entities included (collected as the builder tools do, spawned back with `AddReason.LOAD`). The
+prefab always keeps each block's block entity - a chest's items; `nbt` does not apply to it - and the journal keeps it
+with `nbt` on. Both read it with `BlockComponentSection.copyBlockHolder` and put it back with
+`BlockEntity.setBlockEntity` over the empty one placing the block seeds; the journal stores it as
+`ChunkStore.REGISTRY.serialize` JSON. The journal keeps no entities: the server
 fires no event when an entity is removed.
 
 ### ECS Systems, registered once, gated by need

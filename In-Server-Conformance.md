@@ -187,6 +187,36 @@ The Hytale flavor `hytale-0.7.1` is run only when named (`--flavors hytale-0.7.1
 The synthetic player never acknowledges a teleport, so the suite answers for it
 (`HyWorld.acknowledgeTeleport`) - see [[Gotchas and Pitfalls|Gotchas-and-Pitfalls]].
 
+### Flavors in parallel
+
+Every flavor runs in its own worker, all of them at once by default; `--parallel N` caps how many run
+together (`--parallel 1` is one after the other). The results, the `summary.md` and the exit code come
+out in the order the flavors were asked, and a flavor whose worker throws is a failed flavor naming the
+exception - the others carry on. The driver keeps the framework's daemon from being stampeded:
+
+- boots (`mc_start`, `mc_hmc_start`) reach the daemon at least 12 s apart;
+- a boot refused for the daemon's budget (`START_LIMIT_REACHED`, `CLIENT_LIMIT_REACHED`) is a wait, not a
+  failure: it is asked again every 10 s for up to 30 min;
+- the end of a half waits on `mc_await` for the next `suite_end` of its cid, not on a poll;
+- a GUI screen is read as soon as the server has the container open and the client drew it (or said why
+  it cannot), polling every 0.5 s for up to 5 s;
+- a headless client that dies in its own join (seen under load: a NeoForge network-filter race, the
+  1.7.10 `GuiConnecting` NPE) is replaced once, and so is one that does not come back after the restart;
+- on Hytale a throwaway synthetic player (`EccWarmUp`) joins before the bot: the harness gives a join a
+  fixed 10 s, and generating the spawn area of a fresh universe beside five other servers can take
+  longer. A boot whose bot join still misses is booted once more - asking again on the same server
+  hits the player the late join left behind.
+
+All six flavors together take five servers, five clients and the Hytale server at once, so the daemon
+needs room for them: `MCTF_MCP_MAX_RESERVED_GB` = 42, `MCTF_MCP_MAX_RUNNING` = 6 and
+`MCTF_MCP_MAX_HMC_RUNNING` = 6 in `~/.mctf/config.json`, read only when the daemon starts (relaunch it with
+no server up after changing them). With that, the six flavors run in about 5-7 minutes instead of the
+~21 of one after another. If the machine cannot hold six, `--parallel 3` halves the load.
+
+Each flavor writes `<out>/<flavor>/driver.log`: what its worker did and how long each stage took
+(`start`, `join`, `run`, `write`, `gui+text`, `restart`, `read`, `collect`, `stop`), the same lines it
+echoes to stdout prefixed with the flavor.
+
 The driver reads two environment variables and refuses to start (exit code 2, before any call,
 `--dry-run` included) when either is missing:
 
@@ -207,10 +237,15 @@ python -I conformance/scripts/conformance-matrix.py --flavors paper-1.21.1 --kee
 
 ./gradlew :hytale:shadowJar :conformance:hytale:shadowJar
 python -I conformance/scripts/conformance-matrix.py --flavors hytale-0.7.1
+
+# everything at once (the default parallelism is the number of flavors asked)
+python -I conformance/scripts/conformance-matrix.py \
+    --flavors crucible-1.7.10,mohist-1.12.2,mohist-1.16.5,arclight-1.21.1,paper-1.21.1,hytale-0.7.1
 ```
 
 Output in `build/conformance/`: one folder per flavor (`events.ndjson`, `reports/`, `gui/`,
-`summary.md`) and a `summary.md` with the suite x flavor matrix of `passed/failed/skipped`. The exit
+`summary.md`, `driver.log`) and a `summary.md` with the suite x flavor matrix of `passed/failed/skipped`,
+ending with the matrix wall time the driver also prints last. The exit
 code is 0 only when every flavor booted and every suite ended with `failed=0`. `--dry-run` prints the
 planned calls and touches nothing; `--keep` leaves the servers and clients up for inspection.
 

@@ -74,7 +74,7 @@ Cases that need a player are `SKIPPED` without `--player`, and a skipped case ne
 | `particles` | the outline renderer draws every style |
 | `text-metrics` | glyph widths, chat-line width and centering; `/ecc text` lets a client read the lines back |
 | `hooks` | PlaceholderAPI present/absent, and the economy provider without Vault |
-| `regions` | the core's flags registered, a plugin's own event source followed by need both ways, a denied break, a bot found inside a region that starts denying entry (`expelFoundInside`) sent to its fixed point, flag settings across a restart (`write`/`read`) |
+| `regions` | the core's flags registered, a plugin's own event source followed by need both ways, a denied break, a bot found inside a region that starts denying entry (`expelFoundInside`) sent to its fixed point, flag settings across a restart (`write`/`read`), and for each of the sources `fire-spread`, `respawn`, `item-drop`, `item-pickup` and `vehicle` its listener off while no region needs it and on the server once one does (`LegacyPickup` on 1.7.10) |
 | `nms` | the embedded ECNmsUtils bridge: item registry names both ways, localized name, handle, tool and armor slots, entity and world round trips, fake player, the item dictionary in the revision's own names (`logWood` up to 1.12.2, `minecraft:logs` after) |
 
 ### On Hytale

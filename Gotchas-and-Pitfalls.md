@@ -381,12 +381,17 @@ its flags say:
 
 | What passes | Why nothing can stop it | Where the server does it |
 |---|---|---|
-| Walking over an item picks it up | the automatic pickup ticks with no event; only the manual pickup has one (`InteractivelyPickupItemEvent`) | `PlayerItemEntityPickupSystem` |
+| Walking over an item picks it up | the automatic pickup ticks with no event; only the manual pickup has one (`InteractivelyPickupItemEvent`), and `deny-item-pickup` decides that one | `PlayerItemEntityPickupSystem` |
 | Fire spreading, a fluid flowing in from next door | fire is a fluid, and fluid ticks fire no event - there is no FLUID source on Hytale | `FluidTicker` |
 | Items dropped on death (keep-inventory) | no event before the drop | `DeathSystems$DropPlayerDeathItems` |
 | Tools wearing down | no event before durability drops | `ItemUtils.canDecreaseItemStackDurability` |
 | Commands run inside a region | no event before a command runs | `CommandManager.runCommand` |
 | An explosion as a whole | there is no explosion event: **`deny-explosion` has no effect**; the blocks are still kept one by one as a BREAK by `environment:explosion` | - |
+
+Every flag that needs a source Hytale never raises - `spawn-point` (RESPAWN), the `deny-vehicle` family (VEHICLE),
+`deny-fire-spread` (FIRE_SPREAD), `deny-fluid-flow` (FLUID), `deny-explosion` (EXPLOSION), a plugin's flag on any of
+them - says so at boot, one WARN line per flag: `HyRegionSystems.SERVED_SOURCES` is what Hytale raises, declared through
+`FlagRegistry.setServedSources`. A region may still hold such a flag; nothing enforces it there.
 
 Two cases are covered by an event but not proven on a server, because they need a real client's
 interaction chain (the test framework has no Hytale client): a harvest with the use key reaches the

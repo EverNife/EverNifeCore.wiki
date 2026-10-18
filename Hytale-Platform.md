@@ -120,6 +120,8 @@ listener; here it is a boolean read per event.
 | `UseBlockEvent.Pre`, `UseEntityEvent.Pre` | `EntityEventSystem` | INTERACT | the user; a denied block use also fails its interaction chain |
 | `InteractionChainStartEvent` (`Secondary`, `Ability1-4`) | `EntityEventSystem` | INTERACT | the user - hammer, bucket, hoe, light, portals |
 | `Damage` | `DamageEventSystem` in `DamageModule.get().getFilterDamageGroup()` | DAMAGE | the attacker (a projectile, with its shooter as root); else `environment:<cause>` |
+| `DropItemEvent.Drop` | `EntityEventSystem` | ITEM_DROP | the dropper; the key is the item |
+| `InteractivelyPickupItemEvent` | `EntityEventSystem` | ITEM_PICKUP | the one picking up - only the pickup asked for; walking over an item raises nothing |
 | an `NPCEntity` added with `AddReason.SPAWN` | `RefSystem.onEntityAdded` | SPAWN | `environment:spawn`, the creature as victim |
 
 A denial cancels the event - damage is cancelled, never zeroed, which would still knock back and play

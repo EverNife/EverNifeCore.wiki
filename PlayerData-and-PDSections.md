@@ -204,6 +204,14 @@ sequenceDiagram
     Note over L,S: the cell is released after the idle grace<br/>RESIDENT and PRELOADED never leave
 ```
 
+**Every login loads them, a rejoin included.** The login sections are loaded on every login, also when
+the player's `PlayerData` is still in memory - a rejoin after the idle grace released the sections, or the
+first login after a boot with `load-mode: ALL` put every `PlayerData` in the cache. A lookup does not:
+`PlayerController.getPlayerData(...)` and `getOrCreate(...)` resolve the `PlayerData` and load no section
+at all, so an admin command reading an offline player never drags that player's `ONLINE` sections in.
+`reloadPlayerData(uuid)` is the explicit reload: it drops the in-memory state and loads the login sections
+again.
+
 The price is one read per section at every login. `LAZY` is how you opt out for cold data; it runs
 exactly the same resolution, just later. The admin can override your choice per section with
 `pdsections.<plugin>.<id>.lifecycle` - what a server can afford on the login path is their call, not

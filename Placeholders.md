@@ -174,6 +174,58 @@ guildReplacer.apply("&7Rank: %member_rank_Alice%", guild); // -> "&7Rank: Office
 > 📌 **Note** - manipulators are an advanced tool for a *family* of placeholders keyed by an argument.
 > For a fixed set of keys, plain `addParser(...)` is simpler and faster.
 
+### Blocks - `[x]` and `[x?]`
+
+A `{closure}` takes one or more of any character and is cut by the literal that follows it, so an argument
+with an `_` in it splits in the wrong place. A **block** does not: `[x]` starts at `[` and ends at the `]`
+that balances it, and `ctx.getArgs("[x]")` reads it as `PlaceholderArgs`. `[x?]` is a block that may be
+left out together with the `_` before it - `battle_win` and `battle_win_[top=3]` are one manipulator.
+
+```java
+replacer.addManipulator("players_[region]_top_[options?]", (data, ctx) -> {
+    String region = ctx.getArgs("[region]").getValue();              // positional: [arena_red]
+    PlaceholderArgs options = ctx.getArgs("[options]").allowOnly("index", "sort");
+    int index = options.getInt("index", 1);                          // [index=2|sort=entry]
+    Sort sort = options.getEnum("sort", Sort.class, Sort.NAME);
+    return topOf(region, sort, index);
+});
+```
+
+| written in the block | read as |
+|---|---|
+| `[arena_red]` | positional `arena_red` |
+| `[index=2\|sort=entry]` | `index=2`, `sort=entry` |
+| `[sort=name,entry]` | `sort` = `name`, `entry` |
+| `[abra[ca]dabra]` | `abra[ca]dabra` (a balanced pair is text) |
+| `['abra]cadabra']` or `[abra\]cadabra]` | `abra]cadabra` (quotes or a backslash keep `] [ \| = , {` as text) |
+| `[fallback={player_name}]` | the replacer's own `player_name`, resolved first; `\{` keeps it literal |
+
+`%` never fits inside: PlaceholderAPI closes the token at the first `%`. A block that breaks the grammar
+(no closing `]`, a quote never closed) leaves the placeholder as written. A value the parser refuses -
+`getInt`/`getEnum`/`getBoolean` on the wrong text, a key outside `allowOnly` - answers
+`[<block>: <what failed>]` where the value would be, e.g. `[options: index must be a number, got 'x']`.
+`PlaceholderArgs` is immutable and equal by content whatever the key order, so it can key a cache.
+
+### Region placeholders
+
+`RegionPlaceholders.register(replacer, scope)` adds the 35 region placeholders to any replacer:
+`in_region`, `in_region_[name]`, `region_count`, and every operation on the player's region
+(`region_<op>`) or a named one (`region_[name]_<op>`) - `name` (display name, else the id),
+`name_[fallback='...']`, `has_display_name`, `description`, `id`, `full_id`, `plugin_owner`, `world`, `priority`,
+`parent`, `expires_in`, `min_x`..`max_z`, `center_x`..`center_z`, `volume`, `players_count`, `players_<n>`
+(alphabetical), `players_[index=n|sort=entry]`, `players_list`, `time_inside`, `has_player_[name]`,
+`flag_[flag]` (the region's effective value, no player), `has_flag_[flag]`, `flags_count`, `groups_count`,
+`group_[group]_members_count`. `RegionPlaceholderScope.everyRegion()` sees every region by full id
+(`[theduel:arena1]`); `ownedBy(plugin)` sees only that plugin's, by bare name (`[arena1]`). What does not exist
+answers `""`. The players inside a region and a flag's value are read at most once a second per region.
+The core serves `%evernifecore_region_...%` over every region whenever PlaceholderAPI is present; a plugin
+adds its own prefix in one line (declare PlaceholderAPI a soft dependency so it enables first):
+
+```java
+RegionPlaceholders.register(PAPIIntegration.createPlaceholderIntegration(pluginData, "theduel", IPlayerData.class),
+        RegionPlaceholderScope.ownedBy(pluginData));
+```
+
 ---
 
 ## PlaceholderAPI integration
@@ -203,7 +255,8 @@ papi.addParser("coins", pd -> pd.getPDSection(Profile.class).join().coins);
 ```
 
 The integration auto-detects legacy vs modern PlaceholderAPI and registers the hook accordingly; you
-just add parsers.
+just add parsers. On Bukkit `isPAPIPresent()` answers true only once PlaceholderAPI is enabled - its classes
+alone are not enough, and it is asked anew on every call.
 
 ---
 

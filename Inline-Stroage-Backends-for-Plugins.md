@@ -193,7 +193,8 @@ Consequences worth knowing before you reach for it:
 | **One home per entity type** | A `RefRegistry` holds one manager per type, and this facade shares your plugin's registry with your PDSections and your `ECStorage`. A type already registered through your `ECStorage` cannot be registered here too. |
 | **Only after the storage boot** | `of(...)` throws `StorageUnavailableException` before the core's `PlayerController` has bootstrapped - reach for it from your `onEnable`, never a static initializer. |
 
-`defaultCodec(Class)` here is **ref-aware by default** (unlike `ECStorage`'s, which is not): a `Ref`
+`defaultCodec(Class)` here is **ref-aware**, as `ECStorage.defaultCodec` is too (that one resolves against the
+registry of the `ECStorage` handle, shared with your PDSections when it was opened with a plugin): a `Ref`
 field in a network entity resolves against your plugin's registry, so it reaches your PDSections, your
 AccountSections and your `ECStorage` entities. Framework rows (`Account`, `ServerCooldownRow`) bind to
 the **global** registry instead, and resolution only walks **upward** - your entities reach theirs,

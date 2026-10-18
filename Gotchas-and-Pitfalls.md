@@ -420,6 +420,54 @@ is the flag's `triggerInterval` setting, so it changes like any other flag setti
 
 ---
 
+## The settings files of the core's flags live in the core's folder
+
+A flag keeps its server-wide settings in `regions/flags/<flag>.yml` inside the data folder of the plugin
+that **owns the flag** - and only while files are in use (`Regions.generate-global-settings-configuration-files`
+in EverNifeCore's `config.yml`, `false` by default; a flag can force its own file on or off through
+`getSettingsFilePolicy()`). The core owns the 50 flags of `CoreFlags`, so `deny-block-break.yml`,
+`deny-entry.yml` and the rest are written under `plugins/EverNifeCore/regions/flags/`, never under the folder
+of the protection plugin whose regions use them. Only a plugin's own flags (FinalProtection's
+`blocked-commands`) land in that plugin's folder. A file left behind while files are off is ignored, and
+the log says so. A reload of the owner re-reads its flags' files; a reload of EverNifeCore re-reads every
+plugin's, since its key decides which files are in use. See
+[[Regions|Regions#settings]].
+
+---
+
+## `CuboidSelection` keeps the real Y
+
+`math.game.selection.CuboidSelection` stores the two corners as given and clamps Y only to the height of
+the region grid (`RegionGridOptions.getCurrent()`, which follows the server's world height). A selection
+from y 60 to y 70 is 11 blocks tall, and `getVolume()` counts them - older builds flattened it to the top
+of the world. Code that wants the whole column says so: `expandVert()` stretches the selection to the grid's
+floor and ceiling. The region system's own selection (`SelectionTool`) keeps the real Y too; convert it to a
+full column in your `onConfirm` (`CuboidShape.ofUnboundedY`).
+
+---
+
+## An animal spawned through the API vanishes within a second on crucible-1.7.10 and mohist-1.16.5
+
+`world.spawnEntity(location, EntityType.PIG)` returns a valid pig, and about one second later - before any
+restart - it is no longer among the world's entities, on the `crucible-1.7.10` and `mohist-1.16.5` servers
+of the conformance matrix. A control pig nobody touched vanishes the same way, so it is not what a plugin
+wrote to it. `mohist-1.12.2`, `arclight-1.21.1` and `paper-1.21.1` keep both, across a restart too. The
+cause was not investigated (the test servers' world settings, or the hybrid). A test or feature that needs
+an entity to stay there on those two servers uses one that never despawns - the NBT battery switched to a
+minecart, which persists on all five.
+
+---
+
+## On Crucible a plugin's log line has no `[Plugin]` prefix
+
+The core logs through each plugin's own `JavaPlugin.getLogger()`. On Paper and Spigot the line comes out as
+`[FinalProtection] ...`; on Crucible 1.7.10 the plugin name is not printed, so a warning has to say by itself
+what it is about. That is why the region system's warnings name their subject in the text
+(`Region overlaps: the <source> provider failed ...`, `Ignoring <file>: ... flag <key> runs on its defaults ...`) instead of relying on
+the prefix to tell a reader which plugin, and which part of it, spoke.
+
+---
+
 ## For contributors: the Hytale jar links against the server's `org.bson`
 
 `:hytale:shadowJar` embeds the EveryDatabase stack relocated, except `org.bson`: the Hytale server ships

@@ -189,8 +189,8 @@ if (NMSUtils.isSupported()) {
 
 - **One subject per accessor**: `items()` (registry name, `fromRegistryName(id, amount, meta)`, localized
   name, `asBukkit`/`asMinecraft`, `validateHandle`, `isTool/isSword/isArmor/isHelmet/isChestplate/isLeggings/isBoots`),
-  `entities()` (registry name, `asBukkit`/`asMinecraft`, `isFakePlayer`), `worlds()` (`asBukkit`/`asMinecraft`)
-  and `registries().oreDictionary()`.
+  `entities()` (registry name, `asBukkit`/`asMinecraft`, `isFakePlayer`), `blocks()` (the registry name of a
+  block `Material`, since ECNmsUtils 2.1.0), `worlds()` (`asBukkit`/`asMinecraft`) and `registries().oreDictionary()`.
 - **`NMSUtils.get()` is never `null`.** On a revision the library has no bridge for, every subject throws
   `UnsupportedOperationException` naming the server it saw; code that can run there branches on
   `NMSUtils.isSupported()`. `NMSUtils.revision()` answers which bridge is serving (`V1_7_R4`, `V1_12_R1`,
@@ -208,6 +208,15 @@ The item identifier grammar `<registry name> [amount] [meta] [{snbt}]` is the co
 `FCItemUtils.fromMinecraftIdentifier` splits it, asks `items().fromRegistryName(...)` and applies the snbt
 through the NBT-API, the same route `getMinecraftIdentifier` reads it back with. The `nms` suite of
 [In-Server Conformance](In-Server-Conformance) proves the bridge on the five servers of the matrix.
+
+## World height: `IPlatform.getWorldHeight(world)`
+
+`EverNifeCore.getPlatform().getWorldHeight(worldName)` answers the block Y range of a world, both ends
+inclusive (`WorldHeight.getMinY()` / `getMaxY()`), and never throws. On Bukkit from 1.17 it reads the world
+itself (`World.getMinHeight()`, `getMaxHeight() - 1`), so the nether and the end start at 0 where the
+overworld starts at -64. Below 1.17 a loaded world answers `0..getMaxHeight() - 1`; a world that is not loaded
+answers `0..255`, or `-64..319` from 1.18. Hytale answers one height for every world (`ChunkUtil.MIN_Y..HEIGHT_MINUS_1`). A region shape with an
+unbounded Y (`CuboidShape.ofUnboundedY`) is read against this range - the `info` verb prints both.
 
 ## CraftBukkit access by reflection
 

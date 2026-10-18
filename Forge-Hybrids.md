@@ -345,6 +345,22 @@ asked on all four hybrids, and on all four the only thing that happened was the 
 
 ---
 
+## Modded blocks, items and mobs in the regions
+
+A region flag filters by key (`only=[...]`, `actors=[pixelmon:*]`), and on a hybrid the key of a modded block
+has to name the mod. `RegionContexts.key(Material)` therefore climbs a ladder, first rung that answers wins:
+
+1. the server's own registry through ECNmsUtils - `NMSUtils.get().blocks().getRegistryName(material)` (the
+   `blocks()` accessor arrived in ECNmsUtils 2.1.0), `items().getRegistryName(stack)` for an item,
+   `entities().getRegistryName(entity)` for a mob - wherever `NMSUtils.isSupported()`. A modded block comes back
+   as `modid:name`;
+2. Bukkit's `Keyed` - from 1.13 for blocks and items, from 1.14 for entity types;
+3. `bukkit:<constant>` (the enum name, lowercased) - a name Bukkit made up, and its namespace says so.
+
+A rung that throws (a mod material the bridge cannot map back to a block) falls to the next one. On 1.7.10 the
+entity registry writes no namespace: a bare `Pig` is read as the platform's own and a `modid.Name` as the mod's
+(`minecraft:PrimedTnt`, `modid:Name`). Before 1.13 one block key covers every meta (`minecraft:wool`).
+
 ## See also
 
 - [Events](Events) - the bus, the audiences, and how to write one of your own.

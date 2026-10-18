@@ -170,6 +170,47 @@ captured stream. `TestFPlayerSender` goes further and reads the rich text back:
 `hoverTextOfMessageContaining(snippet)`, `clickValueOfMessageContaining(snippet)`,
 `anyMessageContains(snippet)`, plus `assertAnyMessageContains` / `assertNoMessageSent`.
 
+### Senders at a point: `at(world, x, y, z)`
+
+A `TestFPlayerSender` has **no location** until a test places it: `getLocation()` returns `null`. The
+command paths never read it; region code does - `RegionLookup.resolve(flag, player)`, `at(player)`, the
+`here` verb - so a region test stands the player somewhere first:
+
+```java
+TestFPlayerSender steve = Senders.player("Steve").at("world", 5, 64, 5);   // getLocation() answers this from now on
+steve.teleportTo(otherLocation);                                         // moves it too, and records it in getTeleports()
+```
+
+### Regions: `RegionWorld`
+
+`RegionWorld` is one plugin that owns regions: its `ECPluginData`, an in-memory `ECStorage` that counts
+calls (`getBackend().callsTo("save")`), its `RegionManager` already loaded, and - shared by every
+`RegionWorld` open at once - a region clock that moves only when told and a region scheduler that runs
+only when told. It needs a platform with `mainThreadInline()` and `worldEvents()`.
+
+```java
+try (RegionWorld prot = RegionWorld.open("FakeProt", tempDir)) {
+    Region arena = prot.cuboid("arena", "world", 0, 0, 0, 10, 10, 10);   // an AssertionError names a refusal
+    prot.advance(Duration.ofMinutes(6));                                // the clock moves, nothing runs yet
+    prot.runDue();                                                      // the due tasks run once (sweeper, writes)
+    List<RegionRemovedEvent> removed = prot.recorded(RegionRemovedEvent.class);
+}
+```
+
+`openUnloaded(...)` gives a manager that never loaded - what a plugin sees while its regions are still
+loading. `flush()` writes the owner's pending changes now; `getLookup()` is the one global lookup every
+manager publishes to, so two `RegionWorld`s open in one test are two owners over the same lookup.
+
+### The Bukkit event pipeline: `BukkitEventWorld`
+
+Inside this repository (not published), `minecraft/src/test/.../testkit/BukkitEventWorld` runs Bukkit's
+real `SimplePluginManager` over a `Server` double that answers the main thread and a scheduler that
+queues, with EverNifeCore enabled on top and its two native audiences on the global bus.
+`install(tempDir)` in a try-with-resources (it puts `Bukkit.server`, the shared handler lists and the
+global bus back on `close()`), then `listen(type, handler)` as a plugin would, `subscribe(...)` on the
+bus, `registerECListener(listener)` the way `ECListener.register` does, and `getPlatform()` for what was
+logged. The on-demand producers, the `ProtectionAll` bridge and the Bukkit side of the event bus are tested on it.
+
 ---
 
 ## The fake plugin

@@ -76,6 +76,23 @@ core calls into. Its surface, grouped:
   zero-delay task scheduled from a running one may run in the same tick; Hytale: once the world's
   tick counter moved).
 - **Lazy bootstrap hooks** - `registerConfigTypes()` and `registerArgParsers()` (see below).
+- **Worlds** (what the [region system](Regions) reads) - `getWorldHeight(world)` (the block Y range, both ends
+  inclusive, never throws; see [Version Compatibility](Version-Compatibility#world-height-iplatformgetworldheightworld)),
+  `getWorldSpawn(world)` (the world's own spawn, `null` for a world that is not loaded), `isWorldThread(world)`,
+  `runOnWorldThread(world, task)` (inline on the owning thread, queued otherwise; exceptional for a world with no
+  thread) and `onWorldLoaded` / `onWorldUnloaded` (process-long listeners, the core registers once).
+- **Region seams** - each answers an honest "cannot" instead of `null`:
+  - `getOutlineRenderer()` -> `IOutlineRenderer` (region outlines and live selections; `NONE` draws nothing);
+  - `getSelectionItems()` -> `ISelectionItems` (the selection tool item; `NONE` gives none);
+  - `getTerrainAccess()` -> `ITerrainAccess` (blocks and entities by position for the terrain journal and
+    snapshots; `UNSUPPORTED`);
+  - `getPlayerState()` -> `region.playerstate.IPlayerStateAccess` - what the session flags read and change on a
+    player: clock, weather, flight, game mode (`ECGameMode`), effects, health (`damage(player, amount, ignoreArmor)`),
+    food and commands. Each is a `Capability` (`TIME`, `WEATHER`, `FLIGHT`, `GAME_MODE`, `EFFECTS`, `HEALTH`, `FOOD`,
+    `COMMAND`) the platform declares through `supports(capability)`; a call outside them throws, and
+    `UNSUPPORTED` supports nothing. Bukkit has all eight (game modes as the version has them,
+    `supportsGameMode(mode)`); Hytale has no `WEATHER` and no `FOOD`, and a flag that needs one says so at boot
+    (`RegionFlag.getNeededCapabilities()`). Tests: `Platforms...playerState()` / `TestPlayerState`.
 
 ### The two lazy hooks
 

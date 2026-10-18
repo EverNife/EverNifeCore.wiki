@@ -388,6 +388,30 @@ EverNifeCore.getEventBus().subscribe(getPluginData(), ECAccountMergedEvent.class
 });
 ```
 
+### Region events
+
+The [region system](Regions) posts its own family, all `extends ECEvent` (package
+`region.event`, base `RegionEvent` with `getRegion()` and `getOwner()`), each **only when something listens**
+(`postIfListened`) and on the thread of whoever made the change. The bus carries every plugin's regions, so a
+subscriber that cares about its own filters by `getOwner()`.
+
+| Event | Fired when | Carries |
+|---|---|---|
+| `RegionCreatedEvent` | a region was created and is already indexed - not cancellable, a plugin refuses with a `RegionPolicy` | `getOverlaps()` |
+| `RegionRemovedEvent` | a region left the index | `getCause()`: `API` and `EXPIRED` delete it from storage, `OWNER_DISABLED` and `WORLD_UNLOADED` only unindex it |
+| `RegionRedefinedEvent` | its shape changed | `getOldShape()`, `getNewShape()` |
+| `RegionChangedEvent` | a property with no event of its own changed | `getType()`: `PRIORITY`, `PARENT`, `TAGS`, `METADATA`, `EXPIRES_AT`, `DISPLAY_NAME`, `DESCRIPTION`, `FLAG_SETTINGS` (the region's own settings override of one flag was set or removed) |
+| `RegionFlagChangedEvent` | a local flag value of the region or of one of its groups changed | `getFlag()`, `getGroup()` (null for the region's own), `getOldValue()`, `getNewValue()`, `getCause()` (`SET`, `REMOVED`, `EXPIRED`) |
+| `RegionGroupChangedEvent` | an access group changed | `getGroup()`, `getChange()` (`CREATED`, `REMOVED`, `MEMBER_ADDED`, `MEMBER_REMOVED`, `MEMBER_EXPIRED`, `PERMISSION_SET`, `PREDICATE_SET`, `PRIORITY_SET`, `CHECK_SET`), `getPlayer()` |
+| `RegionEnterEvent` / `RegionLeaveEvent` | a player is about to cross a border (leaves are posted before enters) | `getPlayer()`, `getFrom()`, `getTo()`, `getCause()`, `getNativeEvent(Class)`, `get/setMessage` |
+| `RegionTerrainEvent` | a terrain snapshot or restore step ran | `getType()` (`SNAPSHOT`, `RESTORE_START`, `RESTORE_TICK`, `RESTORE_END`), `isJournal()`, `getBlocks()`, `getNanos()` |
+| `RegionLoadFailedEvent` | a load of an owner's regions failed (the manager tries again by its policy) | `getOwner()`, `getWorld()`, `getError()` - not a `RegionEvent`: there is no region |
+
+The two border events extend `RegionBoundaryEvent` and are `ECCancellable`, but only a crossing whose
+`MoveCause.isCancellable()` - `MOVE`, `TELEPORT`, `VEHICLE` - can be stopped; a `JOIN`, `QUIT`, `RESPAWN`,
+`WORLD_CHANGE` or a region created, removed or changed around the player already happened. Each declares its own
+Bukkit handler list, so a plain `@EventHandler` hears it too.
+
 ## Threading
 
 **The producer's contract: build and post on the same thread.**

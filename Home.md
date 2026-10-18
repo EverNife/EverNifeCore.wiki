@@ -36,6 +36,7 @@ This wiki is the **developer guide**.
 | Read/write commented YAML config                              | [Configuration](Configuration)                                     |
 | Log with `{}` messages, and give admins debug switches        | [Logging & Debug Modules](Logging-and-Debug-Modules)               |
 | Fire and hear events on one bus, on both platforms            | [Events](Events)                                                   |
+| Protect named areas with flags, groups and sessions           | [Regions](Regions)                                                 |
 | Schedule sync/async tasks (virtual threads)                   | [Scheduler & Threading](Scheduler-and-Threading)                   |
 | Build item stacks with NBT                                    | [Items & NBT](Items-and-NBT)                                       |
 | Open inventory GUIs, and regions a player may edit            | [GUI Framework](GUI-Framework)                                     |

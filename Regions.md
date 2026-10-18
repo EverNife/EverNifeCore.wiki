@@ -1,0 +1,592 @@
+# Regions
+
+**What this page covers:** the region system of the core - named areas with rules (flags), who they
+apply to (groups, bypass), what asks them (event sources and the on-demand listeners), what happens while a
+player is inside (sessions), the command verbs a plugin mounts, terrain, selection, threads and Hytale. It is
+written for whoever builds a protection plugin, an arena, a plot system or a spawn on top of the core.
+
+The core is the **engine**: index, flag resolution, movement sessions, listeners, persistence and the
+command verbs. It creates no region by itself and ships no command that creates one - `/ecore region
+here|info|list` only reads. A plugin creates regions through the API or by mounting the `RegionCommandNode`
+in its own command; FinalProtection is the reference consumer. Nothing here touches WorldGuard: the old
+bridge (`WGPlatform`, `ProtectionAll`) is a separate subject, see [[Integrations]].
+
+Everything lives in `br.com.finalcraft.evernifecore.region` (`:common`) unless a platform module is named.
+
+**On this page:**
+[Model](#the-model) -
+[RegionManager](#regionmanager-load-create-remove) -
+[Flags](#flags) -
+[Flag catalog](#the-flag-catalog) -
+[Settings](#settings) -
+[Groups and resolution](#groups-and-resolution) -
+[Event sources](#event-sources-and-the-on-demand-listeners) -
+[Sessions](#sessions-entering-staying-leaving) -
+[Commands](#commands-the-regioncommandnode) -
+[Placeholders](#placeholders) -
+[Events](#events) -
+[Terrain](#terrain) -
+[Selection](#selection) -
+[Threads](#threads) -
+[Hytale](#hytale) -
+[Internal pieces](#public-but-internal)
+
+---
+
+## The model
+
+A `Region` belongs to one plugin (its owner) and one world, and has a shape.
+
+| Property | API | Notes |
+|---|---|---|
+| Id | `getId()` -> `RegionId` (`owner:name`) | both parts lowercased; owner `[a-z0-9_.-]{1,64}`, name `[a-z0-9_-]{1,64}` (flags and groups share the name rule) |
+| Shape | `getShape()` | `CuboidShape.of(a, b)` / `ofUnboundedY(a, b)`, `PolygonShape.of(pointsXZ, minY, maxY)` / `ofUnboundedY(points)`, `WorldShape.INSTANCE` (the whole world) |
+| Priority | `get/setPriority(int)` | higher is asked first; regions of the same priority form a band |
+| Parent | `get/setParent(Region)` | same owner and same world; the children carry its values (below) |
+| Tags | `getTags()`, `addTag`, `removeTag` | free labels; `RegionManager.getByTag`, `RegionLookup.byTag` |
+| Metadata | `get/setMetadata(JsonNode)` | the plugin's own data, stored with the region |
+| Display name, description | `get/setDisplayName`, `get/setDescription` | free text with colors and spaces; the `info` verb shows both |
+| Expiry | `get/setExpiresAt(Instant)` | the sweeper removes the region when it passes, with `RegionRemovedEvent.Cause.EXPIRED` |
+| Persistence | `getPersistence()` | `PERSISTENT` (stored) or `TRANSIENT` (indexed and evented, never stored; gone when the owner disables or the world unloads) |
+| Players inside | `getPlayersInside()`, `contains(...)` | |
+
+A `RegionOptions` (immutable: `defaults()` plus `withPriority`, `withParent`, `withPersistence`,
+`withExpiresAt`, `withTags`, `withMetadata`, `withPolicy`) sets them at creation. A cuboid keeps the real Y of
+its corners; `ofUnboundedY` covers the whole column, read against `IPlatform.getWorldHeight(world)`.
+
+---
+
+## RegionManager: load, create, remove
+
+The regions of ONE plugin, stored in that plugin's own `ECStorage` (collection `regions`, one entity per
+region). `RegionManager.of(pluginData, storage)` is memoized per owner (`ofIfPresent(pluginData)` reads it);
+one storage per owner - a second owner on the same storage, or another storage for the same owner without
+`close()`, is an `IllegalStateException`.
+
+```java
+RegionManager regions = RegionManager.of(pd, storage);
+regions.setForeignAccess(true);          //never stored: say it on every enable
+
+RetryPolicy policy = RetryPolicy.attempts(5).every(Duration.ofSeconds(2)).giveUpAfter(Duration.ofSeconds(30));
+regions.load(policy)
+        .exceptionally(neverLoaded -> {
+            EverNifeCore.getPlatform().shutdown("MyPlugin could not load its regions");
+            return null;
+        })
+        .join();
+```
+
+- **`load(RetryPolicy)`** reads every region of the owner, of every world, off the calling thread, and
+  completes on the first try that succeeds or fails once the policy gives up (the message names the tries,
+  the time and the last cause, also its `getCause()`). Every failed try posts a `RegionLoadFailedEvent` and
+  leaves the owner with no regions. `load()` without a policy retries every 30 s forever, and its future
+  answers only the first try. `RetryPolicy` (`util.retry`): `attempts(n)`, `.every(d)` or
+  `.backoff(first, multiplier, max)`, `.giveUpAfter(total)`, `forever(d)`.
+- **`whenLoaded()`** completes when the first load succeeds, after however many failed tries; `isLoaded()`
+  is the lock-free question. A manager that stores nothing starts loaded.
+- **`create` is locked until the regions are loaded.** `create(name, world, shape[, options])` before that
+  throws `IllegalStateException`: the index lacks the stored regions, so the name check and the overlap policy
+  would run against half the truth. Create from `regions.whenLoaded().thenRun(...)`, or check `isLoaded()`.
+  The `define` verb answers "still loading" instead.
+- **A refusal is a result, never an exception**: a name in use, an invalid name, a parent of another owner or
+  world, a policy that refuses an overlap. `CreationResult.isCreated()`, `getRegion()`, `getOverlaps()`,
+  `getRefusal()` (text that already says what to do).
+- **Overlaps**: `dryRun(world, shape)` lists what the shape would share blocks with (`Overlap`, with an
+  `OverlapSource`: `OURS_SAME_OWNER`, `OURS_OTHER_OWNER`, `TRIGGER_VOLUMES`). `RegionPolicy.allowAll()` is the
+  default; `RegionPolicy.refuseIfTouches(sources...)` refuses. Between polygons and the world shape the test is
+  by bounding box. Another system reports its own volumes through `OverlapProviders.register(owner, provider)`;
+  a provider that throws is left out of that check with a warning.
+- **Change and remove**: `redefine(region, shape)`, `remove(region)` (throws when it has children) or
+  `remove(region, RemoveStrategy.CASCADE | ORPHAN_CHILDREN)`. Reads: `get(name)`, `getAll()`,
+  `getByWorld(world)`, `getByTag(tag)`.
+- **Persistence**: every change is written off the caller's thread, a tick later; `flush()` writes the pending
+  ones now. The default `onECPluginShutdownPre` closes the manager (writing what is pending), unregisters the
+  owner's flags and event sources and stops its usage watches - override it only calling `super`.
+
+`RegionLookup.get()` is the global, lock-free read side of every owner's regions: `at(...)` (by point, block,
+`FLocation` or player), `in(world, shape)`, `byId`, `byOwner`, `byTag`, `byWorld`, `all()`.
+
+---
+
+## Flags
+
+A flag is a subclass of `RegionFlag<T>` registered in `FlagRegistry.get()` - never a listener of its own. Its key
+(`FlagKey`, `owner:name`) names the plugin that registers it; registering under another owner is an
+`IllegalArgumentException`. A region (or one of its groups) holds a value per flag:
+
+```java
+arena.setFlag(CoreFlags.DENY_BLOCK_BREAK, Tristate.TRUE);
+arena.setFlag(CoreFlags.GREETING, "§aWelcome to the arena");
+arena.setFlag(CoreFlags.DENY_PVP, Tristate.FALSE, Duration.ofMinutes(5));   //temporary: the permanent value comes back after
+arena.removeFlag(CoreFlags.GREETING);
+```
+
+`getFlag(flag)` is the region's LOCAL value only - no group, no parent, no neighbour. `setFlag` with a flag
+that is not registered throws; a stored value of a flag that is absent stays raw in `getUnknownFlags()` and
+comes back live when the flag registers again.
+
+**What each flag declares:** its `FlagType` (`FlagTypes.TRISTATE`, `INTEGER`, `DOUBLE`, `TEXT`, `LOCATION`
+`world|x|y|z`, `WEATHER`, `AMOUNT_EVERY` `2 every 5s`, `EFFECT` `speed:2`, `TEXT_LIST` (`;`-separated),
+`EFFECT_LIST` (`,`-separated), `listOf(type, separator)`, `enumOf(Enum.class)`, `jackson(id, Pojo.class)` typed as
+`k=v k2="two words"`); its default (`getDefault()`, `null` = the flag does nothing where nobody sets it); how a
+tie between regions of one band resolves (`resolveTie`); the event sources it needs (`getNeeds()`); its
+`FlagCategory` - `PROTECTION` (asked about an action), `SESSION` (an effect while the player is inside) or
+`DATA` (only carries a value); whether a bypass lifts it (`isBypassable()`).
+
+**Tristate.** `Tristate.TRUE`, `FALSE`, `UNDEFINED`. A flag's name says what TRUE does: `deny-pvp = TRUE`
+denies PvP. Every `DenyFlag` defaults to FALSE and resolves a tie to TRUE.
+
+**A value of type `TEXT` is the rest of the line, stored literally - quotes included.** `/fp flag arena
+deny-message Protected area` stores `Protected area`; typed with quotes, the player sees the quotes. Write
+text values without quotes. This differs on purpose from a command flag (`--x 'Two Words'`) and from
+settings (`--fs key="a b"`), where quotes group words and disappear.
+
+**Refinements and the flag hierarchy.** A flag may refine another of the same type (`getParent()`, fixed at
+construction, registered first): `deny-block-break-mobs` refines `deny-block-break`. For an action both
+`applies` to, the refinement is the flag asked - the most specific one that speaks about the action answers
+for it, and its parent is not asked. Where no region defines the refinement it reads the value of its nearest
+defined ancestor, and the decision stays the refinement's own. `RegionLookup.resolve` and `explain` climb the
+same way: `explain(CoreFlags.DENY_BLOCK_BREAK_MOBS, region, null)` in a region that only sets
+`deny-block-break = TRUE` answers TRUE, `getFlag()` names `deny-block-break`, and the steps show the
+refinement's own look first and then the climb. Defined, a refinement never climbs: `deny-block-break-mobs =
+FALSE` frees mobs where `deny-block-break = TRUE` still holds everyone else.
+
+**Region hierarchy.** A region that does not define a flag reads its parent's (and its groups'), then the
+grandparent's - a `Resolution.Reason.INHERITED` value. A parent never competes in its own priority band while one
+of its children is a candidate: the child speaks for it (`SKIPPED_ANCESTOR`).
+
+### Writing a flag
+
+```java
+public final class DenyBucketFlag extends DenyFlag {
+
+    public DenyBucketFlag() {
+        super(FlagKey.of(MyFlags.OWNER, "deny-bucket"), EventSource.INTERACT);
+    }
+
+    @Override
+    public boolean applies(ActionContext context) {
+        if (!(context instanceof BlockContext)) {
+            return false;
+        }
+        TypeKey held = ((BlockContext) context).getItemInHandKey();
+        return held != null && held.matches("minecraft:*bucket");
+    }
+
+    @Override
+    public String getDescription() {   //header of regions/flags/deny-bucket.yml
+        return "TRUE: buckets cannot be used in the region.";
+    }
+}
+
+FlagRegistry.get().register(pd, new DenyBucketFlag());   //before load(): stored values link on register
+```
+
+- **Protection**: extend `DenyFlag` (its `decide` is final) and narrow `applies`; `InteractDenyFlag` adds the
+  `only`/`except` lists, `ActorDenyFlag` is a refinement by actor (`new ActorDenyFlag(key, parent,
+  description, "animal", "monster")`). The inherited `onApplied` sends the region's `deny-message` to a denied
+  player.
+- **Session**: `FlagCategory.SESSION`, `EventSource.MOVE` in the needs, and `onEnter` / `onLeave` /
+  `onRevalidate`; `getRevalidation()` says when the value is checked again for a player who did not cross a
+  border (`Revalidation.onBoundary()` default, `interval(d)`, `everyLookup()`, `custom(...)`). A flag that changes
+  the player's state and gives it back on leaving extends `PlayerStateFlag<T>`; one that acts on an interval
+  implements `TickingFlag<T>` and needs `EventSource.TICK`.
+- **Data**: `FlagCategory.DATA` with `EventSource.NONE`, like `teleport-point`.
+
+Unregistering is automatic in the default `onECPluginShutdownPre` (`FlagRegistry.get().unregisterAll(owner)`);
+stored values go back to raw and nothing is deleted.
+
+---
+
+## The flag catalog
+
+The core registers 50 flags (`CoreFlags.all()`, owner `evernifecore`, each a public static field of
+`CoreFlags`). "deny" = a `DenyFlag`: Tristate, default FALSE, a tie resolves TRUE, TRUE denies what it
+applies to. A value "with no default" does nothing where no region sets it. Every flag is lifted by the
+bypass permissions except `deny-pvp`. The Hytale column says where Hytale differs; "boot warning" means the
+flag has no effect there and the core logs one WARN line for it at boot.
+
+### Protection
+
+| Key | Value | Source | What it does | Hytale |
+|---|---|---|---|---|
+| `deny-pvp` | deny | DAMAGE | cancels damage to a player or fake player when a player is behind the attacker; **not bypassable** | same, a projectile carries its shooter |
+| `invincible` | deny | DAMAGE | cancels damage dealt to a player by an entity or a block explosion | cancels every damage to a player, environment causes included |
+| `deny-damage-animals` | deny | DAMAGE | animals cannot be hurt | an animal is an NPC whose attitude is not hostile |
+| `deny-damage-from-mobs` | deny | DAMAGE | a monster or animal with no player behind it cannot hurt a player | same |
+| `deny-block-break` | deny, trigger 1 s | BREAK | breaking, a mob changing a block, burning, pistons, the blocks of an explosion | every hit of a break is asked |
+| `deny-block-break-mobs` | refines `deny-block-break` | BREAK | the same, for animals and monsters as the actor (an enderman, a creeper's blast) | an explosion is the environment's, never a mob's |
+| `deny-block-break-environment` | refines `deny-block-break` | BREAK | fire burning, a block or entity-less explosion | every explosion |
+| `deny-block-break-fake-players` | refines `deny-block-break` | BREAK | fake players (`FCBukkitUtil.isFakePlayer`) | never matches: Hytale has no fake player |
+| `deny-block-place` | deny | PLACE | placing, a mob placing, lighting fire (not its spread), pistons | the block is the item in hand |
+| `deny-block-place-environment` | refines `deny-block-place` | PLACE | fire lit by lava or lightning | not verified |
+| `deny-block-place-fake-players` | refines `deny-block-place` | PLACE | fake players | never matches |
+| `deny-fire-spread` | deny | FIRE_SPREAD | fire spreading (`BlockIgniteEvent` SPREAD, `BlockSpreadEvent` of fire) | boot warning |
+| `deny-fluid-flow` | deny | FLUID | a fluid flowing in from outside the region | boot warning |
+| `deny-explosion` | deny | EXPLOSION | cancels the whole explosion | boot warning: the blocks are still kept one by one by `deny-block-break` |
+| `deny-explosion-mobs` | refines `deny-explosion` | EXPLOSION | explosions of animals and monsters (a creeper) | boot warning |
+| `deny-interact` | deny, `TypeFilterSettings` | INTERACT | using a block or an entity | use events and the Secondary/Ability1-4 interaction chains |
+| `deny-interact-blocks` | refines `deny-interact` | INTERACT | using a block | in an interaction chain the block key is `hytale:Unknown` |
+| `deny-interact-entities` | refines `deny-interact` | INTERACT | using an entity | same |
+| `deny-spawn` | deny, `TypeFilterSettings` | SPAWN | creatures spawning (spawn eggs pass) | the NPC added with `AddReason.SPAWN` is removed before it ticks |
+| `deny-spawn-monster` | refines `deny-spawn` | SPAWN | monsters | a hostile NPC |
+| `deny-spawn-animal` | refines `deny-spawn` | SPAWN | animals | a non-hostile NPC |
+| `deny-item-pickup` | deny, `TypeFilterSettings` | ITEM_PICKUP | picking items up (any living entity from 1.12, only players before) | only the interactive pickup has an event |
+| `deny-item-drop` | deny, `TypeFilterSettings` | ITEM_DROP | a player dropping items | same |
+| `deny-vehicle` | deny | VEHICLE | placing, breaking or entering a vehicle | boot warning |
+| `deny-vehicle-place` | refines `deny-vehicle` | VEHICLE | placing one (before 1.13: the use of the minecart or boat item) | boot warning |
+| `deny-vehicle-break` | refines `deny-vehicle` | VEHICLE | breaking one | boot warning |
+| `deny-vehicle-enter` | refines `deny-vehicle` | VEHICLE | entering one | boot warning |
+| `deny-entry` | deny, `EntryDenySettings`, trigger 250 ms | MOVE | entering the region: the step is reverted, a teleport cancelled, a vehicle sent back | a tick per player reverts with a `Teleport` |
+| `deny-exit` | deny, `MoveDenySettings`, trigger 250 ms | MOVE | leaving it | same |
+| `deny-teleport-in` | deny, `MoveDenySettings` | MOVE | teleporting in | the teleport happens and the player is sent back |
+| `deny-teleport-out` | deny, `MoveDenySettings` | MOVE | teleporting out | same |
+| `deny-entry-with-message` | `denied=<tristate> message=<text>`, no default, `EntryDenySettings` | MOVE | denies the entry and sends that message; a tie keeps the one that denies | same as `deny-entry` |
+
+### Session, data and time
+
+| Key | Value | Source | What it does | Hytale |
+|---|---|---|---|---|
+| `greeting` | text, no default | MOVE | a message on entering | |
+| `farewell` | text, no default | MOVE | a message on leaving | |
+| `deny-message` | text, no default (data) | none | what every deny flag tells the denied player, and `blocked-commands` too | |
+| `teleport-point` | location, no default (data) | none | where the `tp` verb sends | |
+| `spawn-point` | location, no default (data) | RESPAWN | who dies inside respawns there, ahead of the bed | boot warning |
+| `track-changes` | Tristate (data), `TrackChangesSettings` | BREAK, PLACE, EXPLOSION | keeps the terrain journal of the region (see [Terrain](#terrain)) | warns for EXPLOSION but journals breaks, hits, places and explosion blocks; no entities |
+| `time-lock` | `time=DAY\|NOON\|NIGHT\|MIDNIGHT relative=<bool>`, no default, `TimeLockSettings` | MOVE | the player's clock, ramped (`smoothTransition`, `transition`) | a client time override |
+| `weather-lock` | `clear`, `rain` or a weather id of the server | MOVE | the player's weather | boot warning (no capability) |
+| `game-mode` | `SURVIVAL`, `CREATIVE`, `ADVENTURE`, `SPECTATOR` | MOVE | the game mode while inside (no SPECTATOR before 1.8) | only ADVENTURE and CREATIVE act |
+| `allow-fly` | Tristate, default UNDEFINED, a tie resolves FALSE | MOVE | TRUE lets the player fly; FALSE grounds everyone but a spectator | same |
+| `force-fly` | Tristate, default UNDEFINED, a tie resolves TRUE | MOVE, FLIGHT_TOGGLE | puts the player flying and cancels the landing | boot warning for FLIGHT_TOGGLE; entering still puts the player flying |
+| `potion-effects` | `effect:level` list (`speed:2,jump`), no default | MOVE, TICK | keeps the effects on, renewed by the region tick; on leaving only what it gave is taken | the level is ignored, the effect id carries it |
+| `command-on-enter` | `;`-separated lines, `player:` / `console:` each, no default | MOVE | runs the commands on entering, placeholders resolved | |
+| `command-on-exit` | same | MOVE | on leaving | |
+| `heal` | `N every T`, no default | MOVE, TICK | heals up to full | |
+| `feed` | `N every T`, no default | MOVE, TICK | feeds up to full | boot warning (no capability) |
+| `damage-over-time` | `N every T`, no default, `DamageOverTimeSettings` | MOVE, TICK | damage through armor; `ignoreArmor: true` lowers the health straight | same (`DamageSystems.executeDamage`) |
+| `hunger-over-time` | `N every T`, no default | MOVE, TICK | takes food | boot warning (no capability) |
+
+A plugin adds its own flags beside these: FinalProtection's `blocked-commands` (a `;`-separated list, its own
+event source `finalprotection:command`, Bukkit only - Hytale has no event before a command) is the example.
+
+---
+
+## Settings
+
+A flag with adjustable behaviour declares `getSettingsType()`, a subclass of `FlagSettings` (a Jackson POJO
+with a no-arg constructor, `@Comment` on the fields). Every flag has the three base fields:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `triggerInterval` | `0s` (every effect runs) | the least time between two effects of the flag (a deny message, a sound) on the same player; a flag raises the floor with `getDefaultTriggerInterval()` (`deny-block-break` 1 s, the movement flags 250 ms) |
+| `revalidationInterval` | none | how often a session flag re-checks a player standing inside, overriding an `interval` revalidation |
+| `bypassPermission` | none | a node of the server owner's choice that also lifts the flag, read from the settings in effect in each region where the flag is read |
+
+The core's settings types:
+
+| Type | Used by | Fields |
+|---|---|---|
+| `DenySettings` | every `DenyFlag` | `actors` (empty = all) and `exceptActors`: a word (`player`, `fake-player`, `animal`, `monster`, `npc`, `other`, `entity`, `block`, `environment`) or a key/glob (`minecraft:creeper`, `pixelmon:*`) |
+| `TypeFilterSettings` | `deny-interact` and its refinements, `deny-spawn` and its refinements, `deny-item-pickup`, `deny-item-drop` | `only` / `except`: block, item or creature keys and globs |
+| `MoveDenySettings` | `deny-exit`, `deny-teleport-in`, `deny-teleport-out` | `revert` (`last-valid` default, `trail:<n>`, `allow-after:<n>`, `fixed:x,y,z[,world]`, `spawn`, `worldspawn`), `stuckAfter` (12), `stuckWindow` (1 s), `stuckFallback` |
+| `EntryDenySettings` | `deny-entry`, `deny-entry-with-message` | the above plus `expelFoundInside` (false): a player found inside without crossing - logged in there, or the region appeared or changed around them - is sent out, respecting members and bypass |
+| `PlayerStateSettings` | the player-state flags and `potion-effects` | `restore`: `PERSISTENT` (default) or `MEMORY` (see [Sessions](#sessions-entering-staying-leaving)) |
+| `TimeLockSettings` | `time-lock` | `restore` plus `smoothTransition` (true) and `transition` (2 s) |
+| `DamageOverTimeSettings` | `damage-over-time` | `ignoreArmor` (false) |
+| `TrackChangesSettings` | `track-changes` | `persistence` (`MEMORY` / `DISK`), `blocks`, `nbt`, `entities` (all true) |
+
+**Two levels.** The **server** level is `flag.getSettings()`: the code defaults, or
+`<owner's data folder>/regions/flags/<flag>.yml` (root `Settings:`) while settings files are in use -
+`Regions.generate-global-settings-configuration-files` in EverNifeCore's `config.yml`, `false` by default, or the
+flag's own `getSettingsFilePolicy()` (`FOLLOW_SERVER`, `ALWAYS`, `NEVER`). The files of the core's flags therefore
+live in the core's folder (see [[Gotchas and Pitfalls|Gotchas-and-Pitfalls]]). They load again when the owner
+reloads, and every flag's when EverNifeCore reloads. The **region** level is an override per region:
+
+```java
+EntryDenySettings mine = region.getEffectiveFlagSettings(CoreFlags.DENY_ENTRY);   //the region's, else the server's
+region.editFlagSettings(CoreFlags.DENY_ENTRY, (EntryDenySettings s) -> {
+    s.setExpelFoundInside(true);
+    s.setRevert(RevertStrategy.fixed(lobby));
+});
+region.removeFlagSettings(CoreFlags.DENY_ENTRY);                                 //back to the server's
+```
+
+`editFlagSettings` starts from a COPY of the effective settings and stores the result; changing the object of
+`getSettings()` changes every region without an override, and an object read from `getFlagSettings` is written
+only by calling `setFlagSettings` again. Each change posts `RegionChangedEvent` with `Type.FLAG_SETTINGS`.
+
+From a command: `flag <region> <flag> <value> --fs k=v` (or `--fs {json}`; `--fs actors=monster,environment` is the
+same as a YAML list) sets settings with the value, and `settings <region> <flag> field=value` alone; `-` drops the
+override. For a refinement, the settings come from the flag of the chain whose value decided: an inherited
+`only=[...]` narrows the refinement too when the types fit.
+
+---
+
+## Groups and resolution
+
+A group belongs to one region and holds flag values of its own that apply to its members:
+
+```java
+AccessGroup builders = arena.getGroup("builders");     //created when absent
+builders.addMember(player.getUniqueId());
+builders.addMember(guest.getUniqueId(), Duration.ofHours(1));
+builders.setPermission("myplugin.arena.build");
+builders.setPredicate(p -> teams.isInTeam(p.getUniqueId(), "red"));             //never stored: set it on every enable
+builders.setMembershipCheck(MembershipCheck.interval(Duration.ofSeconds(30)));  //cache the permission/predicate answer
+builders.setFlag(CoreFlags.DENY_BLOCK_BREAK, Tristate.FALSE);                   //members may break
+```
+
+Members by UUID (with an optional deadline), by permission or by predicate; `getGroupIfPresent`,
+`removeGroup`, `getGroups()`. Among the player's groups of one region that define the flag, the highest
+`priority` wins. Something a predicate reads changed? `RegionLookup.get().invalidate(uuid)`.
+
+**How a value is resolved** (`RegionLookup.resolve(flag, world, x, y, z, player)`, `resolve(flag, player)`,
+`tristate`, `isTrue`):
+
+1. **Bypass** - `evernifecore.region.bypass.*`, `evernifecore.region.bypass.<owner>.<name>`, or the flag's
+   `bypassPermission` in any region there: the flag reads its default (only for a bypassable flag).
+2. The regions at the point, highest priority band first; a parent of another candidate is skipped.
+3. In each region: the player's groups' value, else the region's own, else the nearest ancestor's (groups
+   included).
+4. The first band with a value decides; regions of that band that disagree go through the flag's tie rule.
+5. Nothing anywhere: the flag's default. For a refinement, the climb to its parent flag (above) happens here.
+
+`resolve(flag, region, player)` is what one region alone gives, ignoring its neighbours. `explain(...)` is the
+same question step by step: a `Resolution` with `getValue()`, `getSource()` (the region, null for a default or a
+bypass), `getReason()` (`GROUP_VALUE`, `LOCAL_VALUE`, `INHERITED`, `BYPASS`, `DEFAULT`, `TIE`), `getFlag()` and
+`getSteps()`. The `here` verb prints it, hover included.
+
+**Deciding an action.** `RegionLookup.get().decide(context)` takes an `ActionContext` (`BlockContext`,
+`DamageContext`, `EntityContext`, `SpawnContext`, `ExplosionContext`, `FluidContext`, `ItemContext`,
+`VehicleContext`, `MoveContext`) and answers `Decision.DENY` or `PASS`: the first protection flag that needs the
+context's source, applies, and denies wins. A point outside every region passes without asking. Each flag that
+took part runs its `onApplied` at the pace of its `triggerInterval`, then the region's `FlagHandler`. An event
+asked in stages (an explosion as a whole, then each block) goes through one
+`try (RegionDispatch d = RegionLookup.get().dispatch())`: the actors' native handles live until it closes.
+
+Who acts is an `Actor` (`ENTITY`, `BLOCK`, `ENVIRONMENT`; `getKey()` a `TypeKey` like `minecraft:creeper`,
+`getEntityType()` an `ECEntityType` - `PLAYER`, `FAKE_PLAYER`, `ANIMAL`, `MONSTER`, `NPC`, `OTHER` -,
+`getRootPlayer()` the player behind it, the TNT lighter for instance). A member passes because the root of the
+actor is them; a mob, fire or a piston has no root - only `actors` / `exceptActors` or a refinement frees them.
+
+**Handlers per region.** `region.setFlagHandler(pd, flag, ctx -> ...)` hears `DENIED`, `ALLOWED`, `APPLIED` and
+`REMOVED` for one flag in one region; on a denied movement it may choose the way back (`revertTo`, `revertWith`,
+`allow`). Never stored: set it on every enable, after `load()`.
+
+---
+
+## Event sources and the on-demand listeners
+
+A flag says which events it needs (`EventSource`): `MOVE`, `BREAK`, `PLACE`, `INTERACT`, `DAMAGE`, `SPAWN`,
+`EXPLOSION`, `FLUID`, `RESPAWN`, `ITEM_PICKUP`, `ITEM_DROP`, `VEHICLE`, `FIRE_SPREAD`, `FLIGHT_TOGGLE`, `TICK` and
+`NONE`. A platform listener for a source exists **only while some region holds a flag that needs it**: no region
+with `deny-fluid-flow`, no `BlockFromToEvent` listener - the hottest event of the server. That is why the cheap
+and the expensive halves are separate sources (`ITEM_PICKUP` / `ITEM_DROP`, `FIRE_SPREAD` / `PLACE`).
+
+- `usage.EventSourceUsage.get()` keeps the count: `isNeeded(source)`, `acquire(source)` -> `UsageHold` (a need
+  that is not a region's, a selection in progress), `watch(owner, source, onNeeded, onIdle)` -> `UsageWatch`.
+  `EventSourceUsage.stopAll(owner)` stops an owner's watches; the default shutdown does it.
+- **A plugin's own source**: `EventSource.register(pd, "duel-hit")` (`myplugin:duel-hit`),
+  `EventSource.unregisterAll(pd)`; a context subclass of `ActionContext`; a flag that needs the source.
+- **Bukkit** (`:minecraft`): `RegionListeners.follow(owner, source, listener, afterRegistered)` registers the
+  `ECListener` in the plugin's name when the source becomes needed and takes it off after
+  `Regions.listener-idle-time` (3 min) idle; the overload with a collection of sources returns one `UsageWatch` per
+  source and keeps the listener while ANY of them is needed. Inside the listener: `RegionContexts.isDisabled(world)`,
+  then `RegionLookup.get().decide(ctx)`.
+
+```java
+EventSource duelHit = EventSource.register(pd, "duel-hit");
+FlagRegistry.get().register(pd, denyDuelHit);                        //a DenyFlag that needs duelHit
+UsageWatch watch = RegionListeners.follow(pd, duelHit, new DuelHitListener(duelHit), null);
+// shutdown
+watch.stop();
+```
+
+- **TICK**: one task a second (`RegionTicker`), scheduled only while some region holds a `TickingFlag`, that ticks
+  only the players standing in such a region, on their world's thread.
+- **What a platform raises**: `FlagRegistry.get().setServedSources(...)` declares the core sources the platform
+  fires; a flag that needs another one is logged at boot as having no effect there. `setMissingCapabilities(...)`
+  does the same for what the platform cannot change on a player (`RegionFlag.getNeededCapabilities()`). A plugin's
+  own source is never judged by it.
+- `Regions.disabled-worlds` (core config): nothing is asked of the regions in those worlds.
+
+---
+
+## Sessions: entering, staying, leaving
+
+Each player has a `RegionPlayerSession` (`RegionLookup.get().getSession(player)`, `getSessionIfPresent(uuid)`):
+the regions they are in (`getCurrent()`), when they entered each (`getEnteredAt(region)`), the last position
+and the trail of accepted blocks a denied step goes back along. The movement tracker updates it on every block
+or world change, teleport, vehicle move, respawn, join and quit (`MoveCause`), and when a region is created,
+removed or changed around the player.
+
+- **Border events first**: leaves are posted before enters (`RegionLeaveEvent`, `RegionEnterEvent`); a crossing
+  caused by `MOVE`, `TELEPORT` or `VEHICLE` can be cancelled, the others already happened.
+- **Movement flags** (`deny-entry`, `deny-exit`, the teleport flags) decide the crossing with that region's own
+  values only. A denied step goes back by the `revert` of the settings (`RevertStrategy.lastValid()`, `trail(steps)`,
+  `allowAfter(denials)`, `fixed(point)`, `spawn()`, `worldSpawn()`); a player denied `stuckAfter` times inside `stuckWindow` is
+  moved further back, and finally to `stuckFallback`. `spawn()` sends to the server spawn a plugin registered
+  (`ISpawnProvider` on the base provider), else the world's.
+- **Session flags** run `onEnter` when a value starts to apply, `onLeave` when it stops and `onRevalidate` when it
+  changes or its check comes due (`Revalidation`).
+- **The player's state comes back.** The player-state flags (`time-lock`, `weather-lock`, `allow-fly`,
+  `force-fly`, `game-mode`, each effect of `potion-effects`) go through the session's `HeldPlayerState`: the first
+  flag to hold a slot saves what the player had, the last one to let it go writes it back - on leaving, on
+  quitting and, with the setting `restore: PERSISTENT` (default), on the next join after a server stop, through
+  the core's PDSection `region_state` (`PlayerStateBackup`). `restore: MEMORY` keeps it only in memory. The player
+  is changed only through `EverNifeCore.getPlatform().getPlayerState()` (`IPlayerStateAccess`, see
+  [[Platform Abstraction|Platform-Abstraction]]).
+
+---
+
+## Commands: the `RegionCommandNode`
+
+The ready verbs enter the plugin's command as a node; with `subcmd = ""` they answer at its root:
+
+```java
+@FinalCMD(aliases = {"fprotect", "fp"}, permission = "finalprotection.command")
+public class FProtectCommand {
+
+    @FinalCMD.Node(subcmd = "", permission = "finalprotection.region")
+    private final RegionCommandNode regions;
+
+    public FProtectCommand(RegionManager manager, ItemSpec wand) {
+        //the third argument adds <base>.<verb> per verb, checked before any argument is read
+        this.regions = new RegionCommandNode(manager, SelectionSpec.cuboid().withTool(wand), "finalprotection.region")
+                .allowForeign(ForeignAccess.none());
+    }
+}
+```
+
+| Verb | What it does |
+|---|---|
+| `select` | starts a selection with the node's `SelectionSpec` |
+| `define <name> [-f]` | creates a region from the selection; refuses an overlap without `-f`, answers "still loading" before the load |
+| `redefine <region>` | gives the region the current selection |
+| `remove <region> [--cascade \| --orphan]` | removes it; with children one of the two is required |
+| `info <region>` / `list` | reads |
+| `flag <region> <flag> [value...] [-t <ttl>] [--fs k=v]` | sets, replaces or clears (`-`) a value; `-t 1h` gives it a time to live; `deny-build` is a shortcut for both block flags |
+| `settings <region> <flag> [field=value...]` | the region's settings override; `-` drops it |
+| `priority <region> <n>` / `parent <region> [parent]` | |
+| `displayname <region> [name...]` / `description <region> [text...]` | free text with colors and spaces; no text clears |
+| `tp <region>` / `view <region>` | teleports to the `teleport-point`, else the region's center / draws the outline |
+| `tag <region> ...` | the region's tags |
+| `here` | the regions at the player and, for a flag, the `explain` of its value |
+| `group <region> <group> add\|remove\|flag\|list\|priority\|permission` | the access groups |
+| `terrain <region> snapshot\|snapshots\|restore [n] [--confirm]\|undo` | the owner's terrain (below); `restore` without `--confirm` only describes the snapshot |
+
+A bare region name means the node's owner; another owner's region is reached as `owner:name` and only read,
+unless `allowForeign(ForeignAccess.all() | owners(...))` lets the node edit it AND that owner accepts
+(`setForeignAccess(true)`). `Region` and `RegionFlag` are builtin `@Arg` types in any command of the plugin
+(`@Arg("<region>") Region region`); under a `RegionScope` a bare name is the scope's owner's. `restore` and `undo`
+walk `getTerrainBudget()` positions per tick (`setTerrainBudget(int)`, default 1000).
+
+---
+
+## Placeholders
+
+`RegionPlaceholders.register(replacer, RegionPlaceholderScope.ownedBy(pd))` adds the region placeholders
+(`in_region`, `region_count`, `region_<op>` for the player's region, `region_[name]_<op>` for one by name -
+name, display name, owner, bounds, players, time inside, flag values, groups) to any replacer in one line; the
+core serves `%evernifecore_region_...%` over `everyRegion()`. `flag_[flag]` is the region's effective value,
+refinement climb included. The keys, the two selectors, the scopes and the `[...]` block grammar are on
+[[Placeholders]].
+
+---
+
+## Events
+
+`RegionCreatedEvent`, `RegionRemovedEvent`, `RegionRedefinedEvent`, `RegionChangedEvent` (with its `Type`),
+`RegionFlagChangedEvent`, `RegionGroupChangedEvent`, `RegionEnterEvent` / `RegionLeaveEvent`,
+`RegionTerrainEvent` and `RegionLoadFailedEvent`, each posted only when something listens, on the thread of
+whoever made the change, for every plugin's regions - filter by `getOwner()`. The table is on [[Events]].
+
+---
+
+## Terrain
+
+One `RegionTerrain` per owner (`regions.getTerrain()`); it never protects, only puts the ground back.
+
+```java
+RegionTerrain terrain = regions.getTerrain();
+terrain.track(arena);                                     //track-changes TRUE: the journal keeps the ORIGINAL of each changed position
+terrain.restoreJournal(arena, 500).thenAccept(n -> ...);  //500 blocks a tick, newest change first
+terrain.snapshot(arena).thenAccept(file -> ...);          //the bounding box, keeping the newest getSnapshotRetention() (3)
+terrain.restoreSnapshot(arena, 0, 500);                   //0 = the newest; 500 positions of the box a tick; only what the shape contains
+```
+
+- **Bukkit**: the journal listens at `MONITOR` - breaks, places, explosion blocks, broken armor stands and hanging
+  entities (not fire, fluids or pistons). A snapshot is a WorldEdit `.schem` (`.schematic` on WE 6) plus
+  `.entities` and needs WorldEdit; on 1.7.10 the WorldEdit Forge mod in `mods/` too, or chests come back empty
+  (the core warns at boot).
+- **Hytale**: the journal keeps blocks and, with `nbt`, their block entity; a snapshot is a `.prefab.json`.
+- Every snapshot carries a `.version`; restoring one of another game version throws. One terrain operation per
+  region at a time: another one meanwhile completes with `IllegalStateException`.
+- A restore runs its first tick at once and every next one through `IPlatform.runOnWorldThreadNextTick`, so the
+  per-tick budget is real; `RegionTerrainEvent` reports each tick (`getBlocks()`, `getNanos()`).
+
+---
+
+## Selection
+
+`SelectionSpec.cuboid()` (two points) or `polygon()` (three or more), `withTool(ItemSpec)`,
+`withLivePreview(boolean)`, `withTimeout(Duration)`. `ItemSpec.of("minecraft:golden_hoe", name, lore)`,
+`ItemSpec.DEFAULT_TOOL`, `withNativeItem(...)`. Left click marks a point, right click takes the last one off,
+sneak + right click confirms. A flow of your own skips the `select` verb:
+
+```java
+String world = fplayer.getLocation().getWorldName();
+SelectionTool.start(fplayer, SelectionSpec.polygon(), shape -> regions.create("plot-" + fplayer.getName(), world, shape));
+```
+
+The points keep their real Y; for a full column convert in the `onConfirm` (`CuboidShape.ofUnboundedY`). On
+Bukkit, `McWorldEditSelectionBridge.selectionOf(player)` turns a WorldEdit selection into a shape (`null` without
+WorldEdit or with an incomplete selection). Config: `Regions.selection.live-preview`, `Regions.selection.idle-time`,
+`Regions.visualizer.*`.
+
+---
+
+## Threads
+
+- The manager and region API run from any thread: writers are serialized, reads take no lock.
+- An event goes out on the thread of whoever made the change.
+- Storage I/O never runs on the caller's thread; a change is written a tick later.
+- `decide` runs on the event's thread. `SelectionTool.start`, its `onConfirm`, the visualizer, the session flags
+  and the region tick run on the player's world thread (`IPlatform.isWorldThread` / `runOnWorldThread`).
+- A native handle (`actor.getNativeEntity()` / `getNativeBlock()`) lives only while the event is decided; keep the
+  `getUniqueId()`, never the handle.
+
+---
+
+## Hytale
+
+The same `RegionManager`, flags and `RegionCommandNode` work on Hytale; a plugin registers nothing for the core's
+flags to apply there. The core puts its region ECS Systems on the server ONCE, from `setup()` (the only time the
+server takes a System), and each one starts with `EventSourceUsage.get().isNeeded(source)`. Hytale has no
+explosion event: an explosion is a `DamageBlockEvent` per block with no actor, decided as a BREAK by
+`environment:explosion`, so `deny-explosion` has no effect. Movement is a tick per player that asks only on a block
+or world change and reverts with a `Teleport`. Flags without effect on Hytale say so at boot - the catalog's
+Hytale column. A plugin's own source on Hytale is a System of the plugin, put on the server in its own
+`setup()`. Details and the gaps of the public API: [[Hytale Platform|Hytale-Platform]] and
+[[Gotchas and Pitfalls|Gotchas-and-Pitfalls]].
+
+---
+
+## Public but internal
+
+Some types and methods are `public` only because another package of the core calls them; their javadoc starts
+with **"Internal:"** - `ProtectionFlagGate`, `RegionIndex`, `RegionScheduler`, `FlagStore`,
+`RegionLookup.resolution(...)`, `RegionManager.closeOwnedBy(...)`, the constructors of `AccessGroup` and
+`RegionPlayerSession`, and more. They are not API: a plugin does not call them, and they change without a
+changelog entry for plugins.
+
+---
+
+## See also
+
+- [[Placeholders]] - the region placeholders and the `[...]` block.
+- [[Events]] - the region events.
+- [[Platform Abstraction|Platform-Abstraction]] - the region seams of `IPlatform`, `IPlayerStateAccess`.
+- [[Hytale Platform|Hytale-Platform]] - regions on Hytale.
+- [[Testing Toolkit|Testing-Toolkit]] - `RegionWorld`, players placed with `at(...)`.
+- [[Gotchas and Pitfalls|Gotchas-and-Pitfalls]] - what the platforms let through.

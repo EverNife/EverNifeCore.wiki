@@ -205,7 +205,7 @@ the context. There is no `RegionListeners.follow` on Hytale: the server takes th
 The Hytale server API is pinned in the version catalog:
 
 ```toml
-hytale-server = "0.7.1"
+hytale-server = "0.7.2"
 ```
 
 The pin keeps an unannounced API change from breaking the module while nothing in this repository

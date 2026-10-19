@@ -164,8 +164,10 @@ framework's command-line client, one call per step. For each Minecraft flavor (`
 
 1. boots the server with the core jar from this tree, `ECoreConformance` and the harness (plus
    PlaceholderAPI on `paper-1.21.1`); a routed plugin that does not enable fails the flavor;
-2. joins a headless player of the matching client version, ops it, arms `/ecc click` and has it click
-   a block;
+2. joins a headless player of the matching client version - its client boots beside the server's boot
+   (`mc_start` with `wait=false`, then `mc_hmc_start` on the still-starting server, which connects once the
+   server is healthy) - then reads the boot's `plugins` and `linkage_errors` from `mc_status`, ops the
+   player, arms `/ecc click` and has it click a block;
 3. `ecc run all`, then `ecc write all`;
 4. opens each of the 11 screens and records both sides: what the server says is open
    (`gui/<screen>.server.json`) and what the client drew (`gui/<screen>.client.json`);
@@ -202,10 +204,10 @@ exception - the others carry on. The driver keeps the framework's daemon from be
   it cannot), polling every 0.5 s for up to 5 s;
 - a headless client that dies in its own join (seen under load: a NeoForge network-filter race, the
   1.7.10 `GuiConnecting` NPE) is replaced once, and so is one that does not come back after the restart;
-- on Hytale a throwaway synthetic player (`EccWarmUp`) joins before the bot: the harness gives a join a
-  fixed 10 s, and generating the spawn area of a fresh universe beside five other servers can take
-  longer. A boot whose bot join still misses is booted once more - asking again on the same server
-  hits the player the late join left behind.
+- a server whose boot fails ends its flavor with the boot's own failure (`mc_status` `last_failure`),
+  never with a second client;
+- on Hytale the bot is the first and only synthetic join: the harness's `harness_ready` already waited
+  for the default world's spawn chunk.
 
 All six flavors together take five servers, five clients and the Hytale server at once, so the daemon
 needs room for them: `MCTF_MCP_MAX_RESERVED_GB` = 42, `MCTF_MCP_MAX_RUNNING` = 6 and
@@ -214,7 +216,8 @@ no server up after changing them). With that, the six flavors run in about 5-7 m
 ~21 of one after another. If the machine cannot hold six, `--parallel 3` halves the load.
 
 Each flavor writes `<out>/<flavor>/driver.log`: what its worker did and how long each stage took
-(`start`, `join`, `run`, `write`, `gui+text`, `restart`, `read`, `collect`, `stop`), the same lines it
+(`start+join`, `run`, `write`, `gui+text`, `restart`, `read`, `collect`, `stop`; Hytale: `start`, `join`,
+`run`, `collect`, `stop`), the same lines it
 echoes to stdout prefixed with the flavor.
 
 The driver reads two environment variables and refuses to start (exit code 2, before any call,

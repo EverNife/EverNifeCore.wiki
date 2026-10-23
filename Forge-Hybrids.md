@@ -133,12 +133,12 @@ the hybrid, and the differences matter:
 | `ArclightForgeListener` | `Arclight.registerForgeEvent(plugin, defaultBus, listener)` | one `registerForgeEvent` per bus handed in; a bus that is not a `net.minecraftforge.eventbus.api.IEventBus` is **refused with an `IllegalArgumentException` before anything is registered** |
 | `ArclightNeoForgeListener` | `NeoForge.EVENT_BUS.register(listener)`, through `net.neoforged.bus.api.IEventBus` | one `register` per bus handed in; a bus that is not a `net.neoforged.bus.api.IEventBus` is **refused with an `IllegalArgumentException` before anything is registered** |
 | `ModernMohistForgeListener` | `MohistEventBus.register(defaultBus, listener)` | one `register` per bus handed in |
-| `MohistForgeListener` | scans your listener's declared methods for `@SubscribeEvent`. Where `MinecraftForge.EVENT_BUS` is a `net.minecraftforge.eventbus.api.IEventBus` (1.16.5) each one is subscribed **on that bus** with `addListener(priority, receiveCanceled, eventType, consumer)`; on 1.12.2 they are routed through Mohist's own Bukkit wrapper event | **ignores the buses entirely** - it delegates to the no-bus form |
+| `MohistForgeListener` | scans your listener's declared methods for `@SubscribeEvent`. Where `MinecraftForge.EVENT_BUS` is a `net.minecraftforge.eventbus.api.IEventBus` (1.16.5) each one is subscribed **on that bus** with `addListener(priority, receiveCanceled, eventType, consumer)`; on 1.12.2 they are routed through Mohist's own Bukkit wrapper event | the same, **once per bus handed in**: a modern bus (a mod's own, such as Pixelmon's) gets the consumers itself; a bus that is not an `IEventBus` (1.12.2) is heard through the wrapper event, wired once however many such buses were passed. An empty list means the no-bus form |
 
 Two consequences worth carrying:
 
-- **Passing a bus does not guarantee it is used.** On Mohist the parameter is discarded by design (that
-  hybrid mirrors Forge events into Bukkit rather than exposing a bus to register on); both Arclight
+- **A bus you pass is the bus you get.** Every adapter subscribes on the buses handed in. On Mohist 1.12.2,
+  whose buses take no consumer, that means hearing them through Mohist's Bukkit mirror; both Arclight
   adapters refuse a bus of an unexpected type with an `IllegalArgumentException`, before registering on
   any of them.
 - **Mohist is the adapter that does its work in the constructor.** It wires its Bukkit bridge there, so

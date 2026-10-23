@@ -263,6 +263,11 @@ The integration auto-detects legacy vs modern PlaceholderAPI and registers the h
 just add parsers. On Bukkit `isPAPIPresent()` answers true only once PlaceholderAPI is enabled - its classes
 alone are not enough, and it is asked anew on every call.
 
+On Bukkit the expansion leaves with your plugin: when it is disabled, the core unregisters every expansion its
+`createPlaceholderIntegration` calls registered, so a plugin disabled and enabled again at runtime registers a
+fresh one instead of leaving the old instance answering. This is best effort - a PlaceholderAPI build that cannot
+unregister (the old ones on 1.7.10) keeps the expansion until a restart and the core logs a warning naming the plugin.
+
 ---
 
 ## See also

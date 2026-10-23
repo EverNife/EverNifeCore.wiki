@@ -92,6 +92,16 @@ knowing both.
 Color codes use `&` or `§`. A trailing color on one piece carries into the next (see
 [Color bleed](#color-bleed)).
 
+Text a player typed goes in a **raw** piece, `FancyText.raw(String)`: it renders exactly as written - no `&`
+translation and no `${key}` resolution, so a player's `&c` stays text and a `${...}` reads no placeholder. Hover and
+click work as on any piece, the color carried in from the previous piece still applies, and only `§` codes are read.
+
+```java
+FancyText.of("&a<" + name + "> ")
+        .append(FancyText.raw(message).setHover("&7sent at " + time).setClickSuggest("/msg " + name + " "))
+        .send(recipients);
+```
+
 ---
 
 ## Hover and click

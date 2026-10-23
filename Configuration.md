@@ -74,6 +74,13 @@ reads a literal empty map (`spawn: {}`) as an unset location instead of failing 
 Location spawn = config.getValue("spawnPoint", Location.class);   // null when absent or {}
 ```
 
+A settings bean read with `getOrMergeValue(path, bean)` never loses what the admin typed. A value that does not
+parse as its field's type (`yMax: abc` on an `int`) leaves the field at its default in memory and is reported as a
+`LoadIssue` of kind `COERCION` - delivered to the top-level bean if it implements `LoadIssueAware` - and the merge
+writes the file's own `abc` back, at any depth, instead of overwriting it with the default; a `@KeyIndex` entry
+that is not an element stays in the file too. A value a rule corrected (`Kind.RULE`) is still written (EveryConfig
+1.4.3).
+
 ## A folder of files, and a default shipped in the jar
 
 For a plugin that keeps one file per entity (a crate, a menu, a kit), `ConfigFactory` opens a whole

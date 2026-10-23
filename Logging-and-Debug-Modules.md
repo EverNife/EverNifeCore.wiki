@@ -399,6 +399,29 @@ silently defeat the switch the operator just turned on.
 
 ---
 
+## Hiding console lines - `ECConsoleFilter`
+
+Which console lines are hidden is a provider, like economy, ontime and ignores: the core owns the hook into the
+logging stack and asks the one `IConsoleFilterProvider` registered on `ECConsoleFilter.global()` for every line.
+
+- **The default** is `IConsoleFilterProvider.CORE_COMMANDS`: it hides only the console echo of the two commands the
+  core issues for a player, `/ecdcmd` (a clicked dynamic command) and `/ecpage` (a page turn).
+- **A plugin replaces it** with `setProvider(...)` - FinalConsoleFilter does, with its configurable patterns - and
+  puts it back with `removeProvider(itsOwn)` on its disable, which only takes effect while it is still the owner. A
+  replacement decides alone; to keep the core's lines hidden too, it consults `CORE_COMMANDS` itself.
+- **The provider runs inside the logging pipeline**, on the thread that logged, once per line: thread-safe, from
+  memory, and it must never log. A provider that throws lets the line through.
+- **The hook** is `ECBukkitConsoleFilter`, a Log4j filter the core adds to the root logger on Bukkit at enable and
+  removes at shutdown. Hytale installs no hook yet, so a provider registered there is never asked.
+
+```java
+IConsoleFilterProvider mine = line -> IConsoleFilterProvider.CORE_COMMANDS.isHidden(line) || rules.matches(line);
+ECConsoleFilter.global().setProvider(mine);           // onEnable
+ECConsoleFilter.global().removeProvider(mine);        // onDisable
+```
+
+---
+
 ## See also
 
 - [Gotchas & Pitfalls](Gotchas-and-Pitfalls) - the two ways a message gets read as something you did

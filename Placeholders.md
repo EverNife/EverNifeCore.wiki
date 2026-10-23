@@ -171,6 +171,11 @@ guildReplacer.apply("&7Rank: %member_rank_Alice%", guild); // -> "&7Rank: Office
 `ctx.getString("{closure}")` returns the captured text; `ctx.getArgumento("{closure}")` wraps it as an
 `Argumento` for typed access. A template may contain multiple closures (`kills_{world}_{player}`).
 
+When more than one template fits a token, they are tried in a fixed order and the first that answers non-null
+wins: the longer literal prefix first (`job_miner_{x}` before `job_{x}`), then the template with more `_`; two
+templates that tie on both keep their **registration order** - the one registered first answers first, however
+many manipulators are added after it.
+
 > 📌 **Note** - manipulators are an advanced tool for a *family* of placeholders keyed by an argument.
 > For a fixed set of keys, plain `addParser(...)` is simpler and faster.
 

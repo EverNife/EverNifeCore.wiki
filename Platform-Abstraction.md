@@ -159,13 +159,17 @@ compiles against the stub and finds the real one at runtime.
 ## The portable sender and player
 
 `FCommandSender` and `FPlayer` (in `common`) are what shared code talks to; each platform adapts its
-own sender and player to them. Two members worth knowing beyond the obvious ones:
+own sender and player to them. Three members worth knowing beyond the obvious ones:
 
 - **`FCommandSender.sendRawMessage(String)`** shows the text as written: section-sign codes (`§a`)
   apply, and an `&` stays plain text - where `sendMessage(String)` reads every `&` as a colour code. It
   is the call for text somebody typed (a chat relay, a Discord bridge). It is a `default` method: the
   core builds the component (`FCColorUtil.sectionCodedComponent`) and hands it to the platform's
   `sendMessage(Component)`, so shared code never touches adventure itself.
+- **`FCommandSender.canSee(FPlayer)`** - whether the platform hides that player from this sender (a
+  vanish). Bukkit answers `Player.canSee`, Hytale `PlayerRef.getHiddenPlayersManager().isPlayerHidden`; a
+  sender that is not a player (the console) sees everyone. Anything that lists players to a sender asks it
+  first - the player arguments' tab-complete does.
 - **`FPlayer.hasPlayedBefore()`** - whether the server has a record of the player from an earlier
   session, as the platform keeps it. Bukkit answers from `OfflinePlayer.hasPlayedBefore()`, so during a
   first session it stays `false` until the player leaves. Hytale answers whether the universe player

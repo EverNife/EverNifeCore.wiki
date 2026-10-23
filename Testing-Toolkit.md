@@ -159,6 +159,7 @@ TestFPlayerSender alex    = Senders.player("Alex", someUuid);
 steve.grant("myplugin.use");
 steve.online(false);                    // ... and anything still ticking for them reads this
 steve.playedBefore(true);               // hasPlayedBefore() - false until set
+steve.hide(alex);                       // steve.canSee(alex) is false from now on, as a vanish
 ```
 
 `TestFPlayerSender.online(boolean)` exists so a test can cover what happens **after a player leaves** -

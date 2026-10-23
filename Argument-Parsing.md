@@ -197,7 +197,7 @@ These types resolve out of the box - just declare the parameter type (positional
 | `Boolean` | `true`/`false` (and locale-aware variants). |
 | `Enum` (any) | Any enum; defaults to all constants as options. |
 | `UUID` | Parsed UUID. |
-| `FPlayer` | Portable online player (both platforms). |
+| `FPlayer` | Portable online player (both platforms). Tab-complete offers only the players the sender can see (`FCommandSender.canSee`), so a vanished player is never listed to someone who cannot see them; the console sees everyone. The Bukkit `Player` parser and the online form of the player-data and `UUID` parsers filter the same way. |
 | `IPlayerData` | Resolves a player's data by name - the `PlayerData` itself, or one of its `PDSection`s. |
 | `AccountSection` | The named player's **account-wide** row (see [Accounts](Accounts)): the token names a player, the value belongs to their account, so two linked identities resolve to the same instance. |
 | `NumberWrapper` | EverNifeCore's arbitrary-precision number. |

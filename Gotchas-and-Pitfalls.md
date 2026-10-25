@@ -390,11 +390,11 @@ its flags say:
 
 Every flag that needs a source Hytale never raises - `spawn-point` (RESPAWN), the `deny-vehicle` family (VEHICLE),
 `deny-fire-spread` (FIRE_SPREAD), `deny-fluid-flow` (FLUID), `deny-explosion` (EXPLOSION), a plugin's flag on any of
-them - says so at boot, one WARN line per flag: `HyRegionSystems.SERVED_SOURCES` is what Hytale raises, declared through
+them - says so at boot, one WARN line per flag: `HyActionSystems.SERVED_SOURCES` is what Hytale raises, declared through
 `FlagRegistry.setServedSources`. A region may still hold such a flag; nothing enforces it there.
 
 The session flags warn the same way for what Hytale cannot do to a player: `weather-lock` (no weather override that can
-be cleared), `feed` and `hunger-over-time` (no food stat), each through `RegionFlag.getNeededCapabilities()` and
+be cleared), `feed` and `hunger-over-time` (no food stat), each through `Flag.getNeededCapabilities()` and
 `FlagRegistry.setMissingCapabilities`; `force-fly` warns for its FLIGHT_TOGGLE source (entering still puts the player
 flying; only the landing is not stopped). A plugin's OWN source is never judged by `setServedSources`, so a plugin
 whose flag cannot work on Hytale logs that line itself - FinalProtection's `blocked-commands` does, for the command row
@@ -503,7 +503,7 @@ context while you still have it and hand it to the send:
 
 ```java
 RenderContext context = RenderContext.of(sender, CommandMessageContext.of(label, "give"));
-FCScheduler.runAsync(() -> message.send(context, sender));
+ECScheduler.runAsync(() -> message.send(context, sender));
 ```
 
 Each recipient still gets their own render; what the explicit context contributes is the command

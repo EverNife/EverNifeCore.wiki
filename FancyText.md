@@ -295,7 +295,7 @@ later, from a scheduled or async task, has no such scope - so pass the context e
 
 ```java
 RenderContext context = RenderContext.of(sender, CommandMessageContext.of(label, "give"));
-FCScheduler.runAsync(() -> message.send(context, sender));
+ECScheduler.runAsync(() -> message.send(context, sender));
 ```
 
 Each recipient still gets their own render; what the explicit context contributes is its

@@ -404,6 +404,7 @@ subscriber that cares about its own filters by `getOwner()`.
 | `RegionFlagChangedEvent` | a local flag value of the region or of one of its groups changed | `getFlag()`, `getGroup()` (null for the region's own), `getOldValue()`, `getNewValue()`, `getCause()` (`SET`, `REMOVED`, `EXPIRED`) |
 | `RegionGroupChangedEvent` | an access group changed | `getGroup()`, `getChange()` (`CREATED`, `REMOVED`, `MEMBER_ADDED`, `MEMBER_REMOVED`, `MEMBER_EXPIRED`, `PERMISSION_SET`, `PREDICATE_SET`, `PRIORITY_SET`, `CHECK_SET`), `getPlayer()` |
 | `RegionEnterEvent` / `RegionLeaveEvent` | a player is about to cross a border (leaves are posted before enters) | `getPlayer()`, `getFrom()`, `getTo()`, `getCause()`, `getNativeEvent(Class)`, `get/setMessage` |
+| `RegionCrossedEvent` | a crossing took effect: the session already counts the player in the regions entered | `getPlayer()`, `getFrom()` (null on a join), `getTo()` (null on a quit), `getCause()`, `getLeft()`, `getEntered()`, `getNativeEvent(Class)` - never cancellable, not a `RegionEvent`: it carries N regions |
 | `RegionTerrainEvent` | a terrain snapshot or restore step ran | `getType()` (`SNAPSHOT`, `RESTORE_START`, `RESTORE_TICK`, `RESTORE_END`), `isJournal()`, `getBlocks()`, `getNanos()` |
 | `RegionLoadFailedEvent` | a load of an owner's regions failed (the manager tries again by its policy) | `getOwner()`, `getWorld()`, `getError()` - not a `RegionEvent`: there is no region |
 
@@ -545,7 +546,7 @@ private ScheduledFuture<?> stockTask;
 @Override
 public void onECPluginEnable() {
     stockWatch = EverNifeCore.getEventBus().watchListeners(getPluginData(),
-            () -> stockTask = FCScheduler.getScheduler()
+            () -> stockTask = ECScheduler.getScheduler()
                     .scheduleAtFixedRate(this::publishSnapshot, 30, 30, TimeUnit.SECONDS),
             () -> stockTask.cancel(false),
             ShopStockSnapshotEvent.class);

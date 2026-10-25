@@ -67,11 +67,10 @@ core calls into. Its surface, grouped:
   one method, `void log(ECLogLevel, String)`: `common` names severities with its own enum so the SPI
   imposes no logging framework, and translating the four values onto the server's own logger is the
   adapter's whole job (see [[Logging and Debug Modules|Logging-and-Debug-Modules]]).
-- **Scheduling bridges** - `runOnMainThread(Runnable/Supplier)` (inline when the caller already is
-  the main thread, deferred otherwise - the bridge async storage callbacks use to touch game state
-  safely) and `runOnMainThreadNextTick(Runnable/Supplier)` (always deferred, even when called from
-  the main thread - what `IECPluginBootstrap.runOnFirstTick()` and the first-boot legacy import
-  rely on). `runOnWorldThreadNextTick(world, task)` is the one that paces work a piece per tick: it
+- **Scheduling bridges** - per world only: `runOnWorldThread(world, task)` (inline when the caller already
+  is that world's thread). The hop onto the platform's main thread is not here: it is
+  `ECScheduler.onMainThread` / `onMainThreadLater` (see [Scheduler and Threading](Scheduler-and-Threading#getting-onto-the-main-thread-from-common)),
+  which each platform installs through `ECScheduler.setMainThread`. `runOnWorldThreadNextTick(world, task)` is the one that paces work a piece per tick: it
   runs on the world's thread on its next tick, never the current one (Bukkit: a one-tick delay - a
   zero-delay task scheduled from a running one may run in the same tick; Hytale: once the world's
   tick counter moved).
@@ -86,13 +85,13 @@ core calls into. Its surface, grouped:
   - `getSelectionItems()` -> `ISelectionItems` (the selection tool item; `NONE` gives none);
   - `getTerrainAccess()` -> `ITerrainAccess` (blocks and entities by position for the terrain journal and
     snapshots; `UNSUPPORTED`);
-  - `getPlayerState()` -> `region.playerstate.IPlayerStateAccess` - what the session flags read and change on a
+  - `getPlayerState()` -> `player.state.IPlayerStateAccess` - what the session flags read and change on a
     player: clock, weather, flight, game mode (`ECGameMode`), effects, health (`damage(player, amount, ignoreArmor)`),
     food and commands. Each is a `Capability` (`TIME`, `WEATHER`, `FLIGHT`, `GAME_MODE`, `EFFECTS`, `HEALTH`, `FOOD`,
     `COMMAND`) the platform declares through `supports(capability)`; a call outside them throws, and
     `UNSUPPORTED` supports nothing. Bukkit has all eight (game modes as the version has them,
     `supportsGameMode(mode)`); Hytale has no `WEATHER` and no `FOOD`, and a flag that needs one says so at boot
-    (`RegionFlag.getNeededCapabilities()`). Tests: `Platforms...playerState()` / `TestPlayerState`.
+    (`Flag.getNeededCapabilities()`). Tests: `Platforms...playerState()` / `TestPlayerState`.
 
 ### The two lazy hooks
 
@@ -147,7 +146,7 @@ public class McFCScheduler {
 
 The real `McFCScheduler` in `minecraft` - same package, same name - has the full Bukkit-backed
 implementation (`runSync`, `scheduleSyncInTicks`, the `SynchronizedAction` async->main bridge, ...)
-and assigns `INSTANCE = new McFCScheduler()`. `FCScheduler.getMinecraftScheduler()` in `common`
+and assigns `INSTANCE = new McFCScheduler()`. `ECScheduler.getMinecraftScheduler()` in `common`
 compiles against the stub and finds the real one at runtime.
 
 > Because the stub is `compileOnly`, production JARs never contain it. The **test** runtime is the

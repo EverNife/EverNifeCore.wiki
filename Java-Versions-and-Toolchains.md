@@ -120,7 +120,7 @@ Other build facts worth knowing:
 - **Lombok** (`1.18.46`) is declared once at the root for every subproject.
 - **Test code is never capped.** In every module the tests compile and run on the full Java 25 API,
   even where `main` is capped to Java 8 - so tests can use records, modern collections, etc.
-- `FCScheduler` uses **virtual threads** on Java 21+ (via EveryLibs'
+- `ECScheduler` uses **virtual threads** on Java 21+ (via EveryLibs'
   `VirtualThreadedScheduledExecutor`), falling back to a fixed thread pool bounded to the CPU core
   count on older JVMs. See [[Scheduler and Threading|Scheduler-and-Threading]].
 

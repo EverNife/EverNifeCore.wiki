@@ -63,6 +63,12 @@ region). `RegionManager.of(pluginData, storage)` is memoized per owner (`ofIfPre
 one storage per owner - a second owner on the same storage, or another storage for the same owner without
 `close()`, is an `IllegalStateException`.
 
+`RegionManager.of(pluginData)` opens a manager without storage, for `TRANSIENT` regions only (a quest's "reach X",
+a minigame arena): it is loaded at once, `getStorage()` is null, and creating a `PERSISTENT` region there is a
+refusal in the `CreationResult` that names both ways out. When the owner already has a manager on a storage,
+`of(pluginData)` returns that one; `of(pluginData, storage)` over a storage-less manager throws until it is
+`close()`d.
+
 ```java
 RegionManager regions = RegionManager.of(pd, storage);
 regions.setForeignAccess(true);          //never stored: say it on every enable
@@ -110,7 +116,10 @@ regions.load(policy)
 
 ## Flags
 
-A flag is a subclass of `RegionFlag<T>` registered in `FlagRegistry.get()` - never a listener of its own. Its key
+A flag is a subclass of `Flag<T>` (`br.com.finalcraft.evernifecore.flag`; the 50 core flags and `CoreFlags` in
+`flag.core`) registered in `FlagRegistry.get()` - never a listener of its own. What a flag decides on - the action
+contexts, `Actor`, `EventSource`, `EventSourceUsage` - lives in `br.com.finalcraft.evernifecore.action`, and what the
+session flags change on a player (`HeldPlayerState`, `IPlayerStateAccess`) in `player.state`. Its key
 (`FlagKey`, `owner:name`) names the plugin that registers it; registering under another owner is an
 `IllegalArgumentException`. A region (or one of its groups) holds a value per flag:
 
@@ -406,7 +415,7 @@ watch.stop();
   only the players standing in such a region, on their world's thread.
 - **What a platform raises**: `FlagRegistry.get().setServedSources(...)` declares the core sources the platform
   fires; a flag that needs another one is logged at boot as having no effect there. `setMissingCapabilities(...)`
-  does the same for what the platform cannot change on a player (`RegionFlag.getNeededCapabilities()`). A plugin's
+  does the same for what the platform cannot change on a player (`Flag.getNeededCapabilities()`). A plugin's
   own source is never judged by it.
 - `Regions.disabled-worlds` (core config): nothing is asked of the regions in those worlds.
 
@@ -421,7 +430,9 @@ or world change, teleport, vehicle move, respawn, join and quit (`MoveCause`), a
 removed or changed around the player.
 
 - **Border events first**: leaves are posted before enters (`RegionLeaveEvent`, `RegionEnterEvent`); a crossing
-  caused by `MOVE`, `TELEPORT` or `VEHICLE` can be cancelled, the others already happened.
+  caused by `MOVE`, `TELEPORT` or `VEHICLE` can be cancelled, the others already happened. Once a crossing took
+  effect, one `RegionCrossedEvent` carries every region left and entered (never cancellable; a cancelled crossing
+  posts none).
 - **Movement flags** (`deny-entry`, `deny-exit`, the teleport flags) decide the crossing with that region's own
   values only. A denied step goes back by the `revert` of the settings (`RevertStrategy.lastValid()`, `trail(steps)`,
   `allowAfter(denials)`, `fixed(point)`, `spawn()`, `worldSpawn()`); a player denied `stuckAfter` times inside `stuckWindow` is
@@ -477,7 +488,7 @@ public class FProtectCommand {
 
 A bare region name means the node's owner; another owner's region is reached as `owner:name` and only read,
 unless `allowForeign(ForeignAccess.all() | owners(...))` lets the node edit it AND that owner accepts
-(`setForeignAccess(true)`). `Region` and `RegionFlag` are builtin `@Arg` types in any command of the plugin
+(`setForeignAccess(true)`). `Region` and `Flag` are builtin `@Arg` types in any command of the plugin
 (`@Arg("<region>") Region region`); under a `RegionScope` a bare name is the scope's owner's. `restore` and `undo`
 walk `getTerrainBudget()` positions per tick (`setTerrainBudget(int)`, default 1000).
 
@@ -497,7 +508,7 @@ refinement climb included. The keys, the two selectors, the scopes and the `[...
 ## Events
 
 `RegionCreatedEvent`, `RegionRemovedEvent`, `RegionRedefinedEvent`, `RegionChangedEvent` (with its `Type`),
-`RegionFlagChangedEvent`, `RegionGroupChangedEvent`, `RegionEnterEvent` / `RegionLeaveEvent`,
+`RegionFlagChangedEvent`, `RegionGroupChangedEvent`, `RegionEnterEvent` / `RegionLeaveEvent`, `RegionCrossedEvent`,
 `RegionTerrainEvent` and `RegionLoadFailedEvent`, each posted only when something listens, on the thread of
 whoever made the change, for every plugin's regions - filter by `getOwner()`. The table is on [[Events]].
 
@@ -551,6 +562,8 @@ WorldEdit or with an incomplete selection). Config: `Regions.selection.live-prev
 - The manager and region API run from any thread: writers are serialized, reads take no lock.
 - An event goes out on the thread of whoever made the change.
 - Storage I/O never runs on the caller's thread; a change is written a tick later.
+- Time comes from `time.ECClock` and delayed work goes through `ECScheduler.scheduleAsync`; a test moves both at once
+  (`ECClock.setClock`, `ECScheduler.set`), which is what `RegionWorld` does.
 - `decide` runs on the event's thread. `SelectionTool.start`, its `onConfirm`, the visualizer, the session flags
   and the region tick run on the player's world thread (`IPlatform.isWorldThread` / `runOnWorldThread`).
 - A native handle (`actor.getNativeEntity()` / `getNativeBlock()`) lives only while the event is decided; keep the
@@ -575,7 +588,7 @@ Hytale column. A plugin's own source on Hytale is a System of the plugin, put on
 ## Public but internal
 
 Some types and methods are `public` only because another package of the core calls them; their javadoc starts
-with **"Internal:"** - `ProtectionFlagGate`, `RegionIndex`, `RegionScheduler`, `FlagStore`,
+with **"Internal:"** - `ProtectionFlagGate`, `RegionIndex`, `FlagStore`,
 `RegionLookup.resolution(...)`, `RegionManager.closeOwnedBy(...)`, the constructors of `AccessGroup` and
 `RegionPlayerSession`, and more. They are not API: a plugin does not call them, and they change without a
 changelog entry for plugins.

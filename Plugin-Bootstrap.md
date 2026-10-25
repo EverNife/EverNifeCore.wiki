@@ -93,7 +93,7 @@ debug modules belongs here, not in the enable - see
 4. **`onECPluginEnable()`** - mandatory, the shared wiring
 5. `onECPluginEnablePost()` - optional, the usual home for a platform main class's extras
 6. the `successfully enabled!` banner
-7. `runOnFirstTick()`, if it returns non-`null`, handed to `IPlatform.runOnMainThreadNextTick(...)`
+7. `runOnFirstTick()`, if it returns non-`null`, handed to `ECScheduler.onMainThreadLater(...)`
 
 ### Shutdown
 

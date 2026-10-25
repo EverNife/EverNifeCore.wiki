@@ -106,7 +106,7 @@ ECoreTestWorld world = Platforms.strict()
         .pluginsDisabled("WorldGuard")                  // installed, not running
         .papiPresent(true)
         .actionBarSupported(true)
-        .mainThreadInline()          // a "hop to the main thread" runs right here
+        .mainThreadInline()          // ECScheduler.onMainThread/onMainThreadLater run right here
         .capturingCommands()         // record what the code asks the server to run
         .recordingShutdowns()
         .install();

@@ -1,28 +1,28 @@
 # Scheduler and Threading
 
-EverNifeCore gives you one platform-agnostic entry point - **`FCScheduler`** - for both off-thread work
+EverNifeCore gives you one platform-agnostic entry point - **`ECScheduler`** - for both off-thread work
 and hops onto the game's main thread. Off-thread work runs on a **virtual-thread** executor when the JVM
 supports it (Java 21+), and falls back to a bounded pool on older runtimes. The main-thread bridge is
 platform-specific: `McFCScheduler` on Bukkit, `HyFCScheduler` on Hytale.
 
-## FCScheduler (platform-agnostic)
+## ECScheduler (platform-agnostic)
 
-`br.com.finalcraft.evernifecore.scheduler.FCScheduler` is a static utility. Its core is a single shared
+`br.com.finalcraft.evernifecore.time.ECScheduler` is a static utility. Its core is a single shared
 `VirtualThreadedScheduledExecutor` (from the EveryLibs `executors` package) named `"fcscheduler"`.
 
 ```java
-import br.com.finalcraft.evernifecore.scheduler.FCScheduler;
+import br.com.finalcraft.evernifecore.time.ECScheduler;
 
 // Run now, off the main thread.
-FCScheduler.runAsync(() -> {
+ECScheduler.runAsync(() -> {
     // safe for blocking I/O: DB call, HTTP, file read, ...
 });
 
 // Run once after a delay (milliseconds), off the main thread.
-FCScheduler.scheduleAsync(() -> reloadCaches(), 5_000);
+ECScheduler.scheduleAsync(() -> reloadCaches(), 5_000);
 
 // The underlying scheduled executor, for fixed-rate / fixed-delay scheduling.
-FCScheduler.getScheduler().scheduleAtFixedRate(task, 0, 500, TimeUnit.MILLISECONDS);
+ECScheduler.getScheduler().scheduleAtFixedRate(task, 0, 500, TimeUnit.MILLISECONDS);
 ```
 
 Both `runAsync` and `scheduleAsync` wrap your `Runnable` so an uncaught `Throwable` is printed rather than
@@ -42,13 +42,34 @@ For an ad-hoc executor with the same policy, EveryLibs exposes
 which returns an `ExecutorService` backed by virtual threads when possible and a plain pool otherwise. The
 legacy-import path uses it to fan work out across a temporary pool.
 
+## Getting onto the main thread from `:common`
+
+Code that must not import a platform hops through `ECScheduler`; each platform installs its main thread there
+(`ECScheduler.setMainThread`, from its instance initializer) before any bootstrap hook.
+
+```java
+ECScheduler.onMainThread(() -> player.sendMessage("done"));        // in place when already on the main thread
+ECScheduler.onMainThreadLater(() -> warmUpCaches());               // never in place
+```
+
+| Verb | Bukkit | Hytale |
+|---|---|---|
+| `onMainThread(task)` | in place on the server thread, else as `onMainThreadLater` | same as `onMainThreadLater` - there is no main thread to test against |
+| `onMainThreadLater(task)` | a zero-delay `runSync` task: asked during enable it runs on the first tick, after every plugin enabled; asked from a running scheduler task it may run in that same tick; it holds the tick until it returns | a background thread once the start phase came (every plugin's `setup()` done, worlds loaded); asked after it, right away |
+
+Both return a `CompletableFuture` completed with the task's outcome (a throwable is printed too), and throw
+`IllegalStateException` when no platform installed a main thread. `onMainThreadLater` is not "the next tick": to
+pace work one piece per tick use `IPlatform.runOnWorldThreadNextTick(world, task)`. In tests,
+`Platforms.mainThreadInline()` (and `Platforms.lenient()`) installs a main thread that runs both verbs in place for
+the life of the `ECoreTestWorld`; a strict platform without it refuses the hop and names that builder call.
+
 ## Getting back onto the main thread (Bukkit)
 
 Most Bukkit API is only safe on the server's main thread. `McFCScheduler`
-(`FCScheduler.getMinecraftScheduler()`, or the static `McFCScheduler.INSTANCE`) is the bridge back.
+(`ECScheduler.getMinecraftScheduler()`, or the static `McFCScheduler.INSTANCE`) is the bridge back.
 
 ```java
-McFCScheduler mc = FCScheduler.getMinecraftScheduler();
+McFCScheduler mc = ECScheduler.getMinecraftScheduler();
 
 mc.runSync(() -> player.sendMessage("done"));       // next tick, on the main thread
 mc.scheduleSyncInTicks(() -> spawnReward(), 20);     // 20 ticks (~1s) later, main thread
@@ -67,7 +88,7 @@ When an async task needs a value that can only be computed on the main thread, u
 `SynchronizedAction` bridge (`mc.getSynchronizedAction()`):
 
 ```java
-McFCScheduler.SynchronizedAction sync = FCScheduler.getMinecraftScheduler().getSynchronizedAction();
+McFCScheduler.SynchronizedAction sync = ECScheduler.getMinecraftScheduler().getSynchronizedAction();
 
 // Compute on the main thread and block the caller until it returns.
 ItemStack held = sync.runAndGet(() -> player.getInventory().getItemInMainHand());
@@ -78,8 +99,8 @@ ItemStack held = sync.runAndGet(() -> player.getInventory().getItemInMainHand())
 `scheduleAndGet(Callable, delayTicks)` is the delayed variant and, by contract, **must not** be called
 from the main thread (it would deadlock waiting on a tick that cannot advance).
 
-> The Hytale side mirrors this through `FCScheduler.getHytaleScheduler()` (`HyFCScheduler`). Writing
-> against `FCScheduler` keeps scheduling code portable across both platforms - see
+> The Hytale side mirrors this through `ECScheduler.getHytaleScheduler()` (`HyFCScheduler`). Writing
+> against `ECScheduler` keeps scheduling code portable across both platforms - see
 > [Platform Abstraction](Platform-Abstraction).
 
 ### Ticks on Hytale
@@ -154,8 +175,8 @@ model. Player data is flushed on its own schedule by the storage layer - see
 
 ## Choosing the right thread
 
-- Blocking work (database, HTTP, disk): `FCScheduler.runAsync` / `scheduleAsync`.
-- Recurring background work: `FCScheduler.getScheduler().scheduleAtFixedRate(...)`.
+- Blocking work (database, HTTP, disk): `ECScheduler.runAsync` / `scheduleAsync`.
+- Recurring background work: `ECScheduler.getScheduler().scheduleAtFixedRate(...)`.
 - Anything touching the Bukkit world/entities/inventories: `McFCScheduler.runSync` /
   `scheduleSyncInTicks`, or a `SynchronizedAction` when you need the return value.
 - Moving an item in a `StoredInventory`: the main thread, and it says so if you do not.
@@ -163,6 +184,6 @@ model. Player data is flushed on its own schedule by the storage layer - see
 ## See also
 
 - [Configuration](Configuration) - `save()` / `saveAsync()`.
-- [Platform Abstraction](Platform-Abstraction) - how `FCScheduler` reaches the per-platform schedulers.
+- [Platform Abstraction](Platform-Abstraction) - how `ECScheduler` reaches the per-platform schedulers.
 - [Architecture Overview](Architecture-Overview) - the startup sequence and provider registration.
 - [GUI Framework](GUI-Framework) - `StoredInventory`, its stored form and its editable region.

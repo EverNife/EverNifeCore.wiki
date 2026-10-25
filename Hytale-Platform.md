@@ -27,7 +27,7 @@ For how a platform plugs into the core in general, see [[Platform Abstraction]].
 | `HyVaultIntegration` / `HyPAPIIntegration` | Economy (VaultUnlocked) and PlaceholderAPI hooks. |
 | `HyCommandRegisterer` | Registers the Hytale-only debug command; the shared commands come from the core (below). |
 | `HyFinalCMDPluginCommand` | A `@FinalCMD` on the server: the first label is the command's name, every other label an alias (`AbstractCommand.addAliases`, before registration - the server takes none after). A player's command (chat or `sudo`) arrives with the `PlayerRef` as the sender - `Player` is not a `CommandSender` - and `FCHytaleUtil.adapt(CommandSender)` turns it into that player's `FPlayer`. |
-| `hytale.region` | The region protection: `HyRegionSystems`, `HyRegionMoveSystem`, `HyRegionContexts`, `HySelectionItems`, `HyParticleOutlineRenderer` - see [Regions on Hytale](#regions-on-hytale). |
+| `hytale.action` / `hytale.region` | The region protection: `HyActionSystems` (in `hytale.action`, the ECS Systems that feed every event source), `HyRegionMoveSystem`, `HyRegionContexts`, `HySelectionItems`, `HyParticleOutlineRenderer` - see [Regions on Hytale](#regions-on-hytale). |
 
 ### Bootstrap
 
@@ -104,7 +104,7 @@ fires no event when an entity is removed.
 ### ECS Systems, registered once, gated by need
 
 Blocks, damage and spawns are ECS events on Hytale, handled by Systems, and **the server takes a
-System only during `setup()`**, before the worlds start. `HyRegionSystems.register(plugin)` therefore
+System only during `setup()`**, before the worlds start. `HyActionSystems.register(plugin)` therefore
 puts every region System on the core's entity store once, from
 `EverNifeCoreHytalePlugin.onECPluginEnablePost` (still inside `setup()`); a second call returns `false`.
 The Systems stay on the server for its whole life. What switches one on and off is `EventSourceUsage`:

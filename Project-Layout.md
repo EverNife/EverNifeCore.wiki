@@ -32,6 +32,12 @@ placeholders, cooldowns, player data, config integration, scheduler, and the `FC
 **zero Bukkit imports** - platform behavior reaches it through the provider/platform abstraction
 (see [Platform Abstraction](Platform-Abstraction)).
 
+The pieces every subsystem shares sit beside `region`, not inside it: `br.com.finalcraft.evernifecore.action` (the
+action contexts, `Actor`, `EventSource`, `EventSourceUsage`), `evernifecore.flag` / `flag.core` (`Flag<T>`,
+`FlagRegistry`, the core flags), `evernifecore.player.state` (`HeldPlayerState`, `IPlayerStateAccess`),
+`evernifecore.item` (`ItemSpec`) and `evernifecore.time` (`ECClock`, `ECScheduler`). On Bukkit the native listeners
+that feed the event sources live in `minecraft.action.listener`.
+
 Published as two artifacts: **`evernifecore-common`** (normal view) and
 **`evernifecore-common-relocated`** (Jackson relocated to the `br.com.finalcraft.everydatabase.libs.*`
 names the deployed core carries at runtime). A platform-agnostic downstream module compiles against

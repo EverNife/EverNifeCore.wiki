@@ -220,7 +220,7 @@ come up empty. Pass the context explicitly:
 
 ```java
 RenderContext context = RenderContext.of(sender, CommandMessageContext.of(label, "give"));
-FCScheduler.runAsync(() -> message.send(context, sender));
+ECScheduler.runAsync(() -> message.send(context, sender));
 ```
 
 What the explicit context contributes is its `CommandMessageContext` - **not** the recipient. Every

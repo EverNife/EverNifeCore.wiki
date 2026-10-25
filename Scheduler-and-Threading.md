@@ -63,6 +63,15 @@ pace work one piece per tick use `IPlatform.runOnWorldThreadNextTick(world, task
 `Platforms.mainThreadInline()` (and `Platforms.lenient()`) installs a main thread that runs both verbs in place for
 the life of the `ECoreTestWorld`; a strict platform without it refuses the hop and names that builder call.
 
+### Effects run on the target's thread
+
+`Effects.apply(ctx, effect)` (see [[Logic|Logic]]) is the one place a logic effect is applied, and it picks the
+thread itself: already on the world thread of the context's player it runs in place; otherwise it queues on that
+world's thread (`IPlatform.runOnWorldThread` - the world's executor on Hytale, the main thread on Bukkit). A context
+without a player goes through `ECScheduler.onMainThread`. A `delay` or `repeat` waits on `ECScheduler` and looks the
+player up again when it fires; a player who left meanwhile goes to the `DeferredEffectSink`, never to an offline
+handle. Conditions and costs (`Gate.check`/`pay`) run on the caller's thread and never block on I/O.
+
 ## Getting back onto the main thread (Bukkit)
 
 Most Bukkit API is only safe on the server's main thread. `McFCScheduler`

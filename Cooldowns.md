@@ -1,19 +1,29 @@
 # Cooldowns
 
-A cooldown in EverNifeCore is a small timed gate: it remembers *when* something happened and answers
-*"has enough time passed?"*. The system is a **2×2 matrix** - a cooldown belongs either to the **server**
-or to a **player**, and its reach is either **local** (this server only) or **network** (shared across a
-network on the shared backend).
+A cooldown in EverNifeCore is a small counter: it remembers *when* something was used and *how many times*,
+and answers *"may it be used now?"*. There is **one handle, `Cooldown`**, built from a
+[`RepeatPolicy`](#policies) - a bare gap between two uses, a limit of uses, a window that starts the count
+over. Where its value lives is a **2x2 matrix** - a counter belongs either to the **server** or to a
+**player**, and its reach is either **local** (this server only) or **network** (shared across a network on
+the shared backend).
 
 ```
                    LOCAL (this server)          NETWORK (shared across the network)
   SERVER-wide      Cooldown.of(id)              Cooldown.network(id)
-  PLAYER-owned     PlayerCooldown.of(uuid, id)  PlayerCooldown.network(uuid, id)
+  PLAYER-owned     Cooldown.of(uuid, id)        Cooldown.network(uuid, id)
 ```
 
-Every handle is a `Cooldown` (or the `PlayerCooldown` subclass). The handle is only a *view* over a
-`CooldownEntry`; where that entry lives (a config file, a PDSection row, an account row, the shared
-server-cooldown collection) is what the four factories choose for you.
+The handle is only a *view* over a `CooldownEntry` (start, duration, uses, window); where that entry lives (a
+config file, a PDSection row, an account row, the shared server-cooldown collection) is the route the factory
+picked, kept as a field of the handle. Counters owned by a **region, a world or a group** live in the owning
+plugin's storage instead - see [Counters of other owners](#counters-of-other-owners-cooldowns).
+
+> **Coming from an older 3.0.1 build?** `GenericCooldown`, `PlayerCooldown` and `NetworkCooldown` are gone; every
+> handle is a `Cooldown`. `PlayerCooldown.of` / `PlayerCooldown.network` are `Cooldown.of(uuid, id)` /
+> `Cooldown.network(uuid, id)`; `new GenericCooldown` with an empty id (a handle that is never stored) is
+> `Cooldown.inMemory(id)`; `Cooldown.initialize()` is `Cooldowns.loadServerFile()` (same `Cooldowns.yml`, same
+> `AllCooldowns.<id>` keys); `getMapOfCooldowns`/`fromConfigMap` moved to `Cooldowns`. `isInCooldown`,
+> `startWith`, `warnPlayer` and the other verbs did not change.
 
 ---
 
@@ -45,16 +55,13 @@ When the network storage is not bootstrapped - a single server with no shared ba
 ```java
 Cooldown global = Cooldown.network("global_boss");
 global.startWith(300);            // that's it - the handle is born persistent, so this replicates
-global.setPersist(true);          // redundant now (born persistent), but harmless if you keep it
 ```
 
-> 📌 **A server network handle is born persistent.** Like `PlayerCooldown.network(...)`, the handle from
-> `Cooldown.network(id)` starts already persistent - a network cooldown only means anything if it
-> replicates, so the row reaches storage the moment the cooldown is actually **started** (never on a bare
-> read). You do **not** need to call `setPersist(true)` on it; the shipped `/eccooldown set ... --network`
-> command still does, purely for uniformity with the local-cooldown path, and it stays harmless.
+> **A network handle is born persistent.** A network cooldown only means anything if it replicates, so the
+> row reaches storage the moment the cooldown is actually **started** (never on a bare read). You do **not**
+> need `setPersist(true)` on it; `/eccooldown set ... --network` still calls it, harmlessly.
 
-### Player, local - `PlayerCooldown.of(UUID, String)`
+### Player, local - `Cooldown.of(UUID, String)`
 
 Owned by one player, this server only: a handle over the player's `PlayerCooldownsLocal`
 [PDSection](PlayerData-and-PDSections) row. **Async**, because the row may have to be read from the
@@ -62,50 +69,97 @@ backend on a cache miss; for an online player the row is hot-loaded at login, so
 hit and safe on the main thread.
 
 ```java
-PlayerCooldown.of(uuid, "kit_daily").thenAccept(cd -> {
+Cooldown.of(uuid, "kit_daily").thenAccept(cd -> {
     if (!cd.isInCooldown()) {
         cd.startWith(24 * 60 * 60).setPersist(true);
     }
 });
 ```
 
-Like the server-local one, **not persistent by default** - call `setPersist(true)` to outlive a restart.
+**Not persistent by default** - call `setPersist(true)` to outlive a restart. A non-persistent player
+cooldown is still **one value per player and id**: every handle over it (`getCooldown("x").join()` twice)
+sees the same uses and gap until the process ends.
 
-### Player, network - `PlayerCooldown.network(UUID, String)`
+### Player, network - `Cooldown.network(UUID, String)`
 
 Owned by the player's account and seen by every instance: a handle over the account-shared
-`PlayerCooldownsNetwork` [account section](Accounts) row. Async, same as above, and **born persistent** -
-a network cooldown only means anything if it replicates, so the row grows the moment it is actually
-started (never on a bare read).
+`PlayerCooldownsNetwork` [account section](Accounts) row. Async, same as above, and **born persistent**.
 
-### From a `PlayerData` - `getCooldown(String)`
+### From a `PlayerData` - `getCooldown(String)` / `getNetworkCooldown(String)`
 
-`IPlayerData#getCooldown(identifier)` is the convenience shortcut for the player-local route:
+`IPlayerData#getCooldown(id)` and `#getNetworkCooldown(id)` are the shortcuts for the two player routes, each
+with a `RepeatPolicy` overload:
 
 ```java
-playerData.getCooldown("home").thenAccept(cd -> { /* ... */ });   // == PlayerCooldown.of(uuid, "home")
+Cooldown invite = playerData.getCooldown("[InviteClan] - " + target.getName()).join(); // the sender is online: a cache hit
+if (invite.isInCooldown()) {
+    invite.warnPlayer(player);
+    return;
+}
+invite.startWith(60);
+
+Cooldown chest = playerData.getNetworkCooldown("daily-chest",
+        RepeatPolicy.limited(3).window(Window.daily(LocalTime.of(4, 0), Window.getServerZone()))).join();
+if (!chest.tryUse()) {
+    chest.warnPlayer(player);              // "You already used this 3 of 3 times, until 04:00!"
+    return;
+}
 ```
 
 For an offline target, bridge the async result back with
 `PlayerController.whenCompleteOnMainThread(future, callback)` instead of blocking.
 
+### Kept in memory only - `Cooldown.inMemory(String)`
+
+A handle that is never stored, never listed by `/eccooldown` and gone with the object: one per command
+(`DynamicCommand.getCooldown()`), a parser's throttle.
+
 ---
+
+## Policies
+
+A `RepeatPolicy` (`br.com.finalcraft.evernifecore.logic`) says what a use is allowed to be:
+
+| Builder | Meaning |
+|---|---|
+| `RepeatPolicy.unlimited()` | no limit of uses - only a gap, when set, holds a use back (the default of every factory) |
+| `RepeatPolicy.limited(n)` / `once()` | `n` uses (1), forever - or per window when one is set |
+| `.cooldown(Duration)` | the least time between two uses |
+| `.window(Window)` | the count starts over at each window boundary (`daily at 04:00`, weekly, monthly, cron, season - see [Logic](Logic#windows)) |
+| `.reach(LOCAL\|NETWORK)` | where a player's or the server's counter lives |
+| `.persistent(boolean)` | outlives a restart; default `true` with a limit, `false` for a bare gap |
+
+`RepeatPolicy.parse(node, zone)` reads `{limit: 3, cooldown: 10m, window: "daily at 04:00", reach: network}`.
+The window is evaluated on read: a use in a new window finds the count back at zero, no task resets it.
 
 ## The handle API
 
-Common operations on any `Cooldown`:
+Two vocabularies on the same `Cooldown`. The **policy** one:
 
 | Method | Effect |
 |---|---|
-| `startWith(seconds)` / `startWith(value, TimeUnit)` | set the duration and start now |
-| `start()` | (re)anchor the start at now, keeping the current duration |
-| `stop()` | clear the cooldown (see semantics below) |
+| `canUse()` | the gap has passed and the limit has uses left |
+| `tryUse()` / `tryUse(n)` | takes one use / `n` uses at once, all or nothing; `false` and nothing taken when the policy refuses |
+| `giveBack()` | gives back one use (the refund of a gate) and closes the gap it opened |
+| `getUsesLeft()` | uses left in the current window (`Integer.MAX_VALUE` when unlimited) |
+| `getRemaining()` | time until `canUse()`: zero, the gap left, or the window's end when the uses ran out (forever for a limit without a window) |
+| `getLastUseAt()` / `seed(Instant)` | the last use / adopt one from elsewhere (a plugin migrating its own date) |
+| `reset()` | the admin verb: forgets uses, window and gap |
+| `explain(Locale)` | "Wait 4m 12s more.", "3 of 3 used until 04:00." |
+
+And the **bare cooldown** one, unchanged since 2.x:
+
+| Method | Effect |
+|---|---|
+| `startWith(seconds)` / `startWith(value, TimeUnit)` | set the duration and stamp one use now |
+| `start()` | stamp one use now with the current duration, counted against a limit |
+| `stop()` | clear the gap (see semantics below) |
 | `setDuration(millis)` | change the nominal duration |
 | `setPersist(boolean)` | whether it outlives the process / reaches storage |
 | `isInCooldown()` | true while time is still left on the stored duration |
 | `isInCooldown(customWaitSeconds)` | ask against a *different* duration (e.g. a VIP early-access window) |
 | `getTimeLeft()` / `getFCTimeFrame()` | remaining time (millis / formatted) |
-| `warnPlayer(sender)` | send the localized "you must wait N" message |
+| `warnPlayer(sender)` | the localized "you must wait N", or "you already used this N of N times" when a limit ran out |
 
 ### `stop()` semantics
 
@@ -123,14 +177,39 @@ expiry could never answer.
 
 ---
 
+## Counters of other owners: `Cooldowns`
+
+A [logic](Logic) gate counts per `ProgressOwner`. `Cooldowns.resolve(caller, owner, id, policy)` routes by
+the owner's kind: `player` goes to the player's row above (`LOCAL` or `NETWORK` by the policy's reach),
+`global` to the server's, and `region`, `world` or a plugin's kind (`group`) to the `ec_cooldowns` collection
+of the calling plugin's own storage:
+
+```java
+Cooldowns counters = Cooldowns.of(getPluginData(), storage);   // once, on enable; closed with the plugin
+Cooldown door = counters.resolve(ProgressOwner.region(arenaId), "vip-door",
+        RepeatPolicy.limited(10).window(Window.daily(LocalTime.of(4, 0), Window.getServerZone())));
+```
+
+Without `Cooldowns.of(plugin, storage)` only a non-persistent policy resolves for those owners (in memory);
+a persistent one is refused with the text that says to open it. Rows are pruned by retention once a minute.
+A player's and the server's id is `<plugin name>#<counter id>`, so two plugins never share a counter by
+accident.
+
+In a gate, the policy is a cost: `policy.asCost("vip-door")` in Java, or the stock cost
+`{type: repeat, counter: vip-door, limit: 3, window: "daily at 04:00"}` in a definition - the use is given
+back when a later cost does not come out.
+
+---
+
 ## Persistence & replication
 
 | Route | Lives in | Written | Convergence |
 |---|---|---|---|
-| `Cooldown.of` | this server's `Cooldowns.yml` | on mutation (async save) | none (single file) |
-| `Cooldown.network` | `ec_server_cooldowns` on the shared [`network`](Storage-Backends#network) backend | immediately on mutation | last-write-wins merge |
-| `PlayerCooldown.of` | `PlayerCooldownsLocal` PDSection (loaded at login) | on the flush tick, once dirtied | ADOPT_WINNER (per-player) |
-| `PlayerCooldown.network` | `PlayerCooldownsNetwork` account section | on the flush tick, once dirtied | last-write-wins merge |
+| `Cooldown.of(id)` | this server's `Cooldowns.yml` | on mutation (async save) | none (single file) |
+| `Cooldown.network(id)` | `ec_server_cooldowns` on the shared [`network`](Storage-Backends#network) backend | immediately on mutation | last-write-wins merge |
+| `Cooldown.of(uuid, id)` | `PlayerCooldownsLocal` PDSection (loaded at login) | on the flush tick, once dirtied | ADOPT_WINNER (per-player) |
+| `Cooldown.network(uuid, id)` | `PlayerCooldownsNetwork` account section | on the flush tick, once dirtied | last-write-wins merge |
+| `Cooldowns.of(plugin, storage)` | `ec_cooldowns` in the plugin's storage, key `<owner>\|<id>` | on mutation | none (one plugin) |
 
 **The server-network collection is the admin's to rename.** `network.server-cooldowns.collection` in
 `storage.yml` is generated on first boot and exists so a name collision with another plugin has a way
@@ -141,7 +220,8 @@ so a route without a cache would lose every write. See
 
 **Last-write-wins convergence.** Two servers mutating the same cooldown converge through
 `CooldownEntry.latest(a, b)`: newest `updatedAt` wins, with fixed tiebreakers (expiry, then start, then
-persist) so `latest(a, b)` and `latest(b, a)` always settle on the same state. It is deliberately **not**
+persist, then window start, uses and window end) so `latest(a, b)` and `latest(b, a)` always settle on the
+same state. It is deliberately **not**
 a max over expiry - that would resurrect a cooldown a newer `stop()` has already tombstoned.
 
 **Read-through / freshness (network routes).** A cache miss is never answered as "no cooldown". The
@@ -159,11 +239,11 @@ network reach through a `--network`/`-n` [[flag|Flags]] instead of a separate su
 
 | Subcommand | Reach |
 |---|---|
-| `viewserver` | show a server (local) cooldown |
-| `viewplayer <player>` | show a player's cooldowns |
+| `viewserver` | show a server (local) cooldown, with its uses and window |
+| `viewplayer <player>` | show a player's cooldowns, with their uses and window |
 | `set <id> <duration> [--network\|-n]` | set a server cooldown - **local** by default, **network** with the flag |
 | `setplayer <player> <id> <duration> [--network\|-n]` | set a player cooldown - **local** by default, **network** with the flag |
-| `reset <id>` | clear a server cooldown |
+| `reset <id>` | clear a server cooldown (uses, window and gap) |
 | `resetplayer <player> <id>` | clear a player cooldown |
 | `reload` | reload the server cooldowns file |
 
@@ -181,3 +261,4 @@ network reach through a `--network`/`-n` [[flag|Flags]] instead of a separate su
 - [Accounts](Accounts) - the account-shared rows the network player route uses.
 - [Storage Backends](Storage-Backends) - where the network cooldown rows live.
 - [Localization](Localization) - the `warnPlayer` message and its placeholders.
+- [Logic](Logic) - gates that charge a use, `Window`, and the other owners of a counter.

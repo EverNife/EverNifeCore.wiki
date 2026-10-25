@@ -157,7 +157,7 @@ ConfigFactory.register(MyThing.class).jackson(mySerializer, myDeserializer);
 Registration is allowed at any time. A late registration invalidates the shared codec, which is rebuilt
 lazily on the next `open` (copy-on-write): configs opened afterwards see the new type; a config already
 open keeps the codec it captured. The framework registers its built-ins this way - the position/vector
-family, `Cooldown`/`GenericCooldown` and `FancyText` in `ECBuiltinTypes`, and the Bukkit types
+family, `Cooldown` and `FancyText` in `ECBuiltinTypes`, and the Bukkit types
 (`ItemStack`, `Location`) during the platform's `registerConfigTypes()` hook.
 
 ### POJOs with lifecycle hooks

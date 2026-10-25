@@ -441,8 +441,10 @@ removed or changed around the player.
 - **Session flags** run `onEnter` when a value starts to apply, `onLeave` when it stops and `onRevalidate` when it
   changes or its check comes due (`Revalidation`).
 - **The player's state comes back.** The player-state flags (`time-lock`, `weather-lock`, `allow-fly`,
-  `force-fly`, `game-mode`, each effect of `potion-effects`) go through the session's `HeldPlayerState`: the first
-  flag to hold a slot saves what the player had, the last one to let it go writes it back - on leaving, on
+  `force-fly`, `game-mode`, each effect of `potion-effects`) go through the player's `HeldPlayerState` (one per
+  player, `HeldPlayerState.of(uuid)`), held by any `StateHolder` - a flag is one, by its key, and so is a
+  `scope: held` effect of the [[logic engine|Logic]]: the first holder of a slot saves what the player had, the last
+  one to let it go writes it back - on leaving, on
   quitting and, with the setting `restore: PERSISTENT` (default), on the next join after a server stop, through
   the core's PDSection `region_state` (`PlayerStateBackup`). `restore: MEMORY` keeps it only in memory. The player
   is changed only through `EverNifeCore.getPlatform().getPlayerState()` (`IPlayerStateAccess`, see

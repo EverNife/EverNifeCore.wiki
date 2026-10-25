@@ -31,6 +31,7 @@
 - [Logging & Debug Modules](Logging-and-Debug-Modules)
 - [Events](Events)
 - [Regions](Regions)
+- [Logic](Logic)
 - [Scheduler & Threading](Scheduler-and-Threading)
 - [Items & NBT](Items-and-NBT)
 - [GUI Framework](GUI-Framework)

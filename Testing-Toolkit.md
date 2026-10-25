@@ -202,6 +202,31 @@ try (RegionWorld prot = RegionWorld.open("FakeProt", tempDir)) {
 loading. `flush()` writes the owner's pending changes now; `getLookup()` is the one global lookup every
 manager publishes to, so two `RegionWorld`s open in one test are two owners over the same lookup.
 
+### Logic: `LogicWorld`
+
+`LogicWorld` is one plugin that owns [logic](Logic): its `ECPluginData`, an in-memory `ECStorage` that counts
+calls (`getBackend().callsTo("save")`), the core's stock types registered while any `LogicWorld` is open, and the
+clock and scheduler of `TestClock` - the same ones `RegionWorld` uses, so the two open in one test see the same hour
+and `runDue()` runs both. It needs a platform with `ignoringPlatformRegistrations()` and `mainThreadInline()`;
+`platformProviderId(...)` for a type that names platforms or capabilities, `playerState()` for what reads a
+player's state, and `offWorldThread()` to prove an effect is dispatched to the world thread.
+
+```java
+try (LogicWorld shop = LogicWorld.open("FakeShop", tempDir)) {
+    TestFPlayerSender alex = shop.player("Alex");             // online on the platform, at 0, 64, 0 of "world"
+    List<String> trace = shop.trace(alex);                    // the lines /ecore logic trace would send
+    GateResult paid = gate.pay(shop.context(alex).build());   // a context already carrying the FakeShop caller
+    shop.advance(Duration.ofMinutes(10));
+    shop.runDue();
+    List<GatePaidEvent> events = shop.recorded(GatePaidEvent.class);
+}
+```
+
+`customVariables()` and `cooldowns()` are `Variables.custom(owner, storage)` and `Cooldowns.of(owner, storage)` over
+the world's storage; `quit(player)` takes a player offline as a quit does; `close()` stops the traces, closes the
+storage and forgets the plugin and its types. A test that holds player state with `scope: held` calls
+`HeldPlayerState.forget(uuid, null)` in its tear-down: the state is one per player, static.
+
 ### The Bukkit event pipeline: `BukkitEventWorld`
 
 Inside this repository (not published), `minecraft/src/test/.../testkit/BukkitEventWorld` runs Bukkit's

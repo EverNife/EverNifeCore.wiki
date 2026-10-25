@@ -76,6 +76,7 @@ Cases that need a player are `SKIPPED` without `--player`, and a skipped case ne
 | `hooks` | PlaceholderAPI present/absent, and the economy provider without Vault |
 | `regions` | the core's flags registered, a plugin's own event source followed by need both ways, a denied break, a bot found inside a region that starts denying entry (`expelFoundInside`) sent to its fixed point, flag settings across a restart (`write`/`read`), and for each of the sources `fire-spread`, `respawn`, `item-drop`, `item-pickup` and `vehicle` its listener off while no region needs it and on the server once one does (`LegacyPickup` on 1.7.10) |
 | `nms` | the embedded ECNmsUtils bridge: item registry names both ways, localized name, handle, tool and armor slots, entity and world round trips, fake player, the item dictionary in the revision's own names (`logWood` up to 1.12.2, `minecraft:logs` after) |
+| `logic` | the stock variables registered and `exp-level`/`stat` supported; a gate of `permission` + `compare exp-level >= 0` passes for the bot; `exp-level` and `exp-points` read back what was set (5, 37) on every era; a `command` effect `as: console` runs (`say`); `gamemode` with `scope: held` switches the bot and gives its mode back on release; `daily at 04:00` in the server zone started within the last day |
 
 ### On Hytale
 
@@ -89,6 +90,7 @@ is no `write`/`read` half, no GUI and no client: the cases fire the game's own E
 | `platform` | the core detected `HYTALE`; the region SPIs (wand, outline) are the real ones; the region Systems take a second `register` as a no-op |
 | `regions` | a source followed by need (no region: the System decides nothing; with one: inside cancelled, outside not); a break by an NPC denied inside; an explosion keeping the inside of `deny-block-break`; `deny-entry` reverted with its `deny-message`; a player found inside a region that starts denying entry (`expelFoundInside`) sent to its fixed point; the wand closing a shape; a denied spawn that never ticks; one `deny-message` for a run of hits; the outline sent |
 | `cost` | median server tick with the move System needed, and the client-prediction measurement (native rule volumes against the core's own path, 100 regions) |
+| `logic` | the stock variables registered, with `exp-level`, `exp-points`, `food` and `stat` unsupported on Hytale; a gate on `compare health > 0` passes for the player; a `command` effect `as: console` runs; `gamemode` with `scope: held` switches between adventure and creative and gives the mode back; `daily at 04:00` in the server zone - each player case on the player's world thread |
 
 ---
 
@@ -180,7 +182,7 @@ The Hytale flavor `hytale-0.7.1` is run only when named (`--flavors hytale-0.7.1
 1. boots the server with the core, `ECoreConformance` and the framework's Hytale harness routed into
    `mods/`; the flavor fails unless `EverNife:ECoreConformance` enabled;
 2. joins the framework's synthetic player (`player_join`) - there is no headless Hytale client;
-3. `ecc run all --player <bot>` and waits for the three `suite_end` markers;
+3. `ecc run all --player <bot>` and waits for the four `suite_end` markers;
 4. reads what only the player's side shows - the `deny-entry` message, the count of break denials, the
    outline's particle packets - off the framework's view of the player;
 5. copies the `[ECoreConformance] <suite>/<case>` lines of the server log into the flavor's

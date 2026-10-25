@@ -413,6 +413,22 @@ The two border events extend `RegionBoundaryEvent` and are `ECCancellable`, but 
 `WORLD_CHANGE` or a region created, removed or changed around the player already happened. Each declares its own
 Bukkit handler list, so a plain `@EventHandler` hears it too.
 
+### Gate events (logic)
+
+The [[logic engine|Logic]] posts its own family from `logic.audit`, all `extends ECEvent` through the base
+`LogicEvent` (`getContext()`, and through it `getCaller()`, `getOwner()`, `getPlayer()`), each **only when something
+listens** and on the thread of whoever checked, paid or applied.
+
+| Event | Fired when | Carries |
+|---|---|---|
+| `GateCheckEvent` | after `Gate.check` | `getResult()` |
+| `GatePrePayEvent` | before the first cost is taken - **cancellable**: a cancelled pay ends `DENIED` and takes nothing | `getGate()`, `getChecked()` (the check's result) |
+| `CostTakeEvent` | after each `take` | `getCost()`, `isTaken()` |
+| `CostRefundEvent` | after each `refund` | `getCost()`, `isRefunded()` |
+| `EffectApplyEvent` | before each effect applies - **cancellable**; `setEffect(Effect)` replaces what runs | `getEffect()` |
+| `GatePaidEvent` | a `pay` ended `PAID` | `getResult()` |
+| `GateDeniedEvent` | a `check` or `pay` ended `DENIED` or `REFUNDED` | `getResult()` |
+
 ## Threading
 
 **The producer's contract: build and post on the same thread.**

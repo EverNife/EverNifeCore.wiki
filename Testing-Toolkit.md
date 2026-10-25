@@ -227,6 +227,27 @@ the world's storage; `quit(player)` takes a player offline as a quit does; `clos
 storage and forgets the plugin and its types. A test that holds player state with `scope: held` calls
 `HeldPlayerState.forget(uuid, null)` in its tear-down: the state is one per player, static.
 
+### Actions and provenance: `ActionWorld`
+
+`ActionWorld` is one plugin's game actions with no Bukkit nor Hytale: a [`RegionWorld`](#regions-regionworld) (owner,
+storage, clock) plus the two steps every native listener takes - `pre(context)` (the regions decide, then the
+source's `.Pre`; true = denied) and `post(context)` (the `.Post`, built only with a subscriber) -, `contexts()` to
+build what they carry (`place`, `breakBlock`, `spawn`, `drop`, `pickup`, `kill`), `isNeeded(source)` and
+`provenance()`, the owner's [`ProvenanceTracker`](Provenance) on the world's storage. Same platform needs as
+`RegionWorld`.
+
+```java
+try (ActionWorld actions = ActionWorld.open("FakeJobs", tempDir)) {
+    ProvenanceTracker origins = actions.provenance();
+    try (ProvenanceHold recording = origins.record()) {
+        actions.post(actions.contexts().place(alice, "world", 1, 2, 3, "minecraft:stone"));
+        assertTrue(origins.getOrigin(WorldBlockPos.of(1, 2, 3, "world")).join().isOwn(alice));
+    }
+}
+```
+
+`close()` closes the tracker, then the regions and the storage.
+
 ### The Bukkit event pipeline: `BukkitEventWorld`
 
 Inside this repository (not published), `minecraft/src/test/.../testkit/BukkitEventWorld` runs Bukkit's

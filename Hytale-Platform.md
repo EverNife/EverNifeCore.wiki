@@ -27,7 +27,7 @@ For how a platform plugs into the core in general, see [[Platform Abstraction]].
 | `HyVaultIntegration` / `HyPAPIIntegration` | Economy (VaultUnlocked) and PlaceholderAPI hooks. |
 | `HyCommandRegisterer` | Registers the Hytale-only debug command; the shared commands come from the core (below). |
 | `HyFinalCMDPluginCommand` | A `@FinalCMD` on the server: the first label is the command's name, every other label an alias (`AbstractCommand.addAliases`, before registration - the server takes none after). A player's command (chat or `sudo`) arrives with the `PlayerRef` as the sender - `Player` is not a `CommandSender` - and `FCHytaleUtil.adapt(CommandSender)` turns it into that player's `FPlayer`. |
-| `hytale.action` / `hytale.region` | The region protection: `HyActionSystems` (in `hytale.action`, the ECS Systems that feed every event source), `HyRegionMoveSystem`, `HyRegionContexts`, `HySelectionItems`, `HyParticleOutlineRenderer` - see [Regions on Hytale](#regions-on-hytale). |
+| `hytale.action` / `hytale.region` | The region protection: `HyActionSystems` (in `hytale.action`, the ECS Systems that feed every event source), `HyRegionMoveSystem`, `HyActionContexts` (in `hytale.action`), `HySelectionItems`, `HyParticleOutlineRenderer` - see [Regions on Hytale](#regions-on-hytale). |
 
 ### Bootstrap
 
@@ -123,16 +123,21 @@ listener; here it is a boolean read per event.
 | `DropItemEvent.Drop` | `EntityEventSystem` | ITEM_DROP | the dropper; the key is the item |
 | `InteractivelyPickupItemEvent` | `EntityEventSystem` | ITEM_PICKUP | the one picking up - only the pickup asked for; walking over an item raises nothing |
 | an `NPCEntity` added with `AddReason.SPAWN` | `RefSystem.onEntityAdded` | SPAWN | `environment:spawn`, the creature as victim |
+| `CraftRecipeEvent.Pre` / `.Post` | `EntityEventSystem` (`CraftSystem`, `CraftedSystem`) | CRAFT | the crafter; the amount is the primary output times the crafts |
+| a `DeathComponent` added | `DeathSystems.OnDeathSystem` (`KillSystem`) | KILL (`.Post` only) | the killer named by the death's damage, else `environment:death` |
+| `RespawnEvent` | `EntityEventSystem` (`RespawnSystem`) | RESPAWN | the player; a cancelled `.Pre` keeps them dead |
+| a chunk change in the region tick | `HyRegionMoveSystem` | EXPLORE (`.Post` only) | the player; first sight, a world change and a teleport only remember |
+| a `FinalCMD` command run by a player | `FCDefaultExecutor` | COMMAND | the player; the server has no command event, so other commands are not seen |
 
 A denial cancels the event - damage is cancelled, never zeroed, which would still knock back and play
 the hit. The `deny-message` comes from the flag, inside `RegionLookup.decide`, not from the System.
-`Regions.disabled-worlds` works as on Bukkit (`HyRegionContexts.isDisabled(world)`). Worlds report
+`Regions.disabled-worlds` works as on Bukkit (`HyActionContexts.isDisabled(world)`). Worlds report
 themselves to the core: `AddWorldEvent`/`RemoveWorldEvent` call `HyPlatform.fireWorldLoaded` /
 `fireWorldUnloaded`.
 
 ### Actors and keys
 
-`HyRegionContexts` builds the contexts. A player acts as himself and is his own root
+`HyActionContexts` builds the contexts. A player acts as himself and is his own root
 (`ECEntityType.PLAYER`). An NPC gets its type from what the server exposes,
 `WorldSupport.getDefaultPlayerAttitude()`: `HOSTILE` is `MONSTER`, every other attitude `ANIMAL`, an NPC
 with no `WorldSupport` is `NPC` - and it never has a player behind it. Anything else is `OTHER`. Keys
@@ -194,8 +199,8 @@ no `Regions.hytale.client-prediction` setting, and the core's check is the only 
 
 A plugin that adds a source for an event only it produces registers the `EventSource` and its flag as
 on Bukkit, then puts **its own System on its own entity store in its `setup()`**, once, with
-`EventSourceUsage.get().isNeeded(source)` as the first line of `handle` and `HyRegionContexts` to build
-the context. There is no `RegionListeners.follow` on Hytale: the server takes the System only in
+`EventSourceUsage.get().isNeeded(source)` as the first line of `handle` and `HyActionContexts` to build
+the context. There is no `ActionListeners.follow` on Hytale: the server takes the System only in
 `setup()`, so it stays registered and the need is read per event.
 
 ---

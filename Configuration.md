@@ -172,6 +172,19 @@ config file also serializes into a player-data section unchanged - see
 [PlayerData and PDSections](PlayerData-and-PDSections) and
 [Storage Backends](Storage-Backends).
 
+## The core's own settings: `Provenance`
+
+The core's `config.yml` carries, besides `Settings.*` and `Regions.*` (see [Regions](Regions)), the `Provenance`
+section that [Provenance](Provenance) reads - every key seeded with its default and its comment on the first boot:
+
+```yaml
+Provenance:
+  shared: false        # one tracker in EverNifeCore's storage answers every plugin; applied on the next restart
+  always: false        # record from boot instead of only while a plugin asks for origins
+  retention:
+    player-placed: 30d # a placed block older than this reads as natural
+```
+
 ## See also
 
 - [Scheduler and Threading](Scheduler-and-Threading) - `saveAsync` runs on EveryConfig's back-store; the

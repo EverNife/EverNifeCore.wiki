@@ -331,34 +331,56 @@ ordering is the whole reason the event exists at that spot.
 **`ECPluginReloadEvent`** declares the platoverride clause on the outer class, and `Pre`/`Post`
 extend it. Subscribing to the outer type hears both halves.
 
-### Bukkit-only events
+### Action events
 
-Six more are posted only on Bukkit and live in the `minecraft` module. They are `ECEvent`s carried by
-the bus like any other:
+Every game event the core translates - for the regions and for anyone else - is posted on the bus as a
+`<Source>ActionEvent` (`br.com.finalcraft.evernifecore.action.event`), on Bukkit and on Hytale alike. Each source has
+a pair: `.Pre`, cancellable, posted after the regions allowed the action and before its outcome (cancelling it
+cancels the native event), and `.Post`, posted after the outcome, never for a cancelled native event. Subscribing to
+the outer class hears both halves.
 
-| Event | Fired when |
-|---|---|
-| `minecraft.api.events.ECPlayerChangeChunkEvent` | a player moves from one chunk to another |
-| `minecraft.api.events.ECPlayerCraftItemEvent` | a craft completes, with the recipe, the craft count and the amount produced |
-| `minecraft.api.events.damage.ECPlayerDamagedByPlayer` | a player's property damages a player |
-| `...damage.ECPlayerDamagedByPet` | a pet damages a player |
-| `...damage.ECPetDamagedByPet` | a pet damages a pet |
-| `...damage.ECPetDamagedByPlayer` | a player damages a pet |
+```java
+ECEventBus.global().subscribe(BreakActionEvent.Post.class, event -> {
+    BlockContext block = event.getContext();
+    FPlayer who = block.getPlayer();                       // the player behind the actor, null for a mob or the world
+    if (who != null && block.getBlockKey().matches("minecraft:*_ore")) { ... }
+});
+```
 
-The first two declare a `getHandlerList` of their own. The last four declare none: they share the one
-on their base, `damage.ECPlayerdataDamagePlayerdata`, so a listener on that base hears all four - the
-family rule at work.
+| Source | Event | Context | `.Pre` on Bukkit | On Hytale |
+|---|---|---|---|---|
+| `BREAK`, `PLACE` | `BreakActionEvent`, `PlaceActionEvent` | `BlockContext` | yes | yes |
+| `INTERACT` | `InteractActionEvent` | `BlockContext` / `EntityContext` | yes | yes |
+| `DAMAGE` | `DamageActionEvent` | `DamageContext` (`getActor()` the attacker, `getVictim()`) | yes | yes |
+| `KILL` | `KillActionEvent` | `DamageContext` whose victim died | no | `.Post` only |
+| `SPAWN` | `SpawnActionEvent` | `SpawnContext` (`getReason()` the platform's word) | yes | yes |
+| `EXPLOSION`, `FLUID`, `FIRE_SPREAD`, `VEHICLE`, `FLIGHT_TOGGLE` | `ExplosionActionEvent`, ... | their own | yes | not raised |
+| `RESPAWN` | `RespawnActionEvent` | `SimpleContext` | no | yes, `.Pre` keeps the player dead |
+| `ITEM_PICKUP`, `ITEM_DROP` | `PickupActionEvent`, `DropActionEvent` | `ItemContext` (`getItemEntityId()`) | yes | yes |
+| `CRAFT` | `CraftActionEvent` | `ItemContext` (`getAmount()` the whole craft, shift-click included) | yes | yes |
+| `SMELT`, `XP_GAIN` | `SmeltActionEvent`, `XpGainActionEvent` | `ItemContext`, `XpContext` | no | not raised |
+| `FISH`, `CONSUME`, `ENCHANT` | `FishActionEvent`, ... | `ItemContext` | yes | not raised |
+| `TAME`, `BREED` (1.12+), `SHEAR` | `TameActionEvent`, ... | `EntityContext` | yes | not raised |
+| `COMMAND` | `CommandActionEvent` | `CommandContext` (`getCommandLine()`, `getNames()`) | yes | yes, for `FinalCMD` commands |
+| `EXPLORE` | `ExploreActionEvent` | `ExploreContext` (the chunk left and the one entered) | yes | `.Post` only |
 
-All six are **produced only while somebody listens** - on the bus or on the server. The core hooks
-`PlayerMoveEvent`, `CraftItemEvent` and `EntityDamageByEntityEvent` through
-`ECListener.registerWhileListened(...)`, so on a server where nobody asked for them those hot
-listeners are not registered at all.
+`MOVE` (the region sessions), `TICK` and `NONE` have no action event.
 
-Your existing Bukkit `@EventHandler` for any of them keeps working untouched - that is the whole point
-of them being `ECEvent`s. What is new is that `@ECEventHandler` and `bus.subscribe(...)` hear them
-too, and either of those is what switches the producer on. Which also means
-[migrate per event, never per plugin](#migrating-consumers-per-event-never-per-plugin) applies to them:
-do not keep a native listener and a bus subscription for the same event.
+- **Built only while somebody listens, and the source only while somebody listens.** An event is built only when it
+  has a subscriber, and the native listener (Bukkit) or the System's work (Hytale) of a source exists only while a
+  region flag or a subscriber needs it (`EventSourceUsage`, 3 min idle). Subscribe to the class of the source you
+  need: a subscriber of the base `ActionEvent` switches every source on, `FLUID` included.
+- **`ActionSupport`** says what this platform raises: `isServed(source)`, `hasPre(source)`,
+  `isNativeCommandSource()`. A definition that needs a source calls `ActionSupport.requireServed(source, needsPre,
+  what)` at load; on a platform without it that throws `UnsupportedSourceException`, naming the definition, the
+  source and the server.
+- **Thread**: the native event's - the server thread on Bukkit, the world's thread on Hytale.
+- **Commands**: on Bukkit `COMMAND` comes from `PlayerCommandPreprocessEvent`, every plugin's commands. Hytale has
+  no command event, so the `FinalCMD` executor raises it for EverNifeCore commands only: the `.Pre` past the
+  command's permission, the `.Post` after it ran. On Bukkit it never posts, so a command is posted once.
+- What placed, spawned or dropped something is answered by [Provenance](Provenance), a subscriber of these events.
+
+These replace the Bukkit-only chunk, craft and damage events of 3.0, which are gone: listen to `ExploreActionEvent.Post`, `CraftActionEvent.Post` and `DamageActionEvent`.
 
 ### Account events (bus-only)
 
@@ -611,13 +633,14 @@ When the expensive source is a native listener, the watch is already written for
 registered on the first listener of what it produces and unregistered with the last.
 
 ```java
-ECListener.registerWhileListened(ecPluginData, new PlayerMoveListener(), ECPlayerChangeChunkEvent.class);
+ECListener.registerWhileListened(ecPluginData, new ArenaHitListener(), ArenaHitEvent.class);
 ```
 
-The three core producers hooked on hot Bukkit events use exactly this - `PlayerMoveListener`,
-`PlayerCraftListener` and, over the four concrete damage events, `PlayerDamageByEntityListener`. On a
-server where nobody asked for `ECPlayerChangeChunkEvent`, no `PlayerMoveEvent` handler is registered
-at all. It returns the `ECListenerWatch`, and the watch belongs to the plugin, so shutdown drains it.
+On a server where nobody asked for `ArenaHitEvent`, the `ArenaHitListener` (say, on
+`EntityDamageByEntityEvent`) is not registered at all. It returns the `ECListenerWatch`, and the watch
+belongs to the plugin, so shutdown drains it. The core's own [action events](#action-events) go one step
+further: their listeners follow `EventSourceUsage`, so a region flag and a bus subscriber keep the same
+listener alive.
 
 ### `refreshListenerWatches()` - telling the bus the native side moved
 
@@ -665,7 +688,7 @@ and demands a compatible return type, so the same line reads:
 
 ```java
 public static HandlerList getHandlerList() {
-    return (HandlerList) ECEvent.getHandlerListOf(ECPlayerChangeChunkEvent.class);
+    return (HandlerList) ECEvent.getHandlerListOf(ArenaStartEvent.class);
 }
 ```
 
@@ -804,10 +827,9 @@ disagree about which world an event lives in. The failure mode is **double deliv
 > `@EventHandler` for the same event runs its logic twice - the bus delivers once, and the mirror
 > makes the server deliver again.
 
-The six [Bukkit-only events](#bukkit-only-events) are in exactly that position: they used to be fired
-straight at the server and are now posted through the bus, so a plugin that keeps its old
-`@EventHandler` for `ECPlayerCraftItemEvent` and adds a `subscribe(ECPlayerCraftItemEvent.class, ...)`
-alongside it hears every craft twice.
+The [action events](#action-events) are in exactly that position: posted through the bus and mirrored
+to the server, so a plugin that keeps a Bukkit `@EventHandler` for `CraftActionEvent.Post` and adds a
+`subscribe(CraftActionEvent.Post.class, ...)` alongside it hears every craft twice.
 
 The rule that avoids it: **migrate consumers one event at a time, not one plugin at a time.** For a
 given event, move every listener of it to the bus in the same change, and delete the native one.
@@ -894,5 +916,6 @@ subscriptions first, so a watch closed by their departure still hears it before 
 - [Testing Toolkit](Testing-Toolkit) - `RecordingAudience`, `EventBuses.mirroring()`,
   `FailingExceptionHandler`, `RecordingExceptionHandler` and `ECEventConformance`.
 - [Hytale Platform](Hytale-Platform) - the Hytale audience and its exact-class dispatch.
+- [Provenance](Provenance) - who placed, spawned or dropped something, recorded from the action events.
 - [Forge Hybrids](Forge-Hybrids) - the `forge` audience, the inbound `ForgeListener` API, and which
   hybrids either of them has been run on.

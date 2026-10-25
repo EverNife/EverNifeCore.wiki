@@ -385,20 +385,19 @@ its flags say:
 | Fire spreading, a fluid flowing in from next door | fire is a fluid, and fluid ticks fire no event - there is no FLUID source on Hytale | `FluidTicker` |
 | Items dropped on death (keep-inventory) | no event before the drop | `DeathSystems$DropPlayerDeathItems` |
 | Tools wearing down | no event before durability drops | `ItemUtils.canDecreaseItemStackDurability` |
-| Commands run inside a region | no event before a command runs | `CommandManager.runCommand` |
+| Commands run inside a region | no event before a command runs: only EverNifeCore (`FinalCMD`) commands raise `COMMAND` | `CommandManager.runCommand` |
 | An explosion as a whole | there is no explosion event: **`deny-explosion` has no effect**; the blocks are still kept one by one as a BREAK by `environment:explosion` | - |
 
 Every flag that needs a source Hytale never raises - `spawn-point` (RESPAWN), the `deny-vehicle` family (VEHICLE),
 `deny-fire-spread` (FIRE_SPREAD), `deny-fluid-flow` (FLUID), `deny-explosion` (EXPLOSION), a plugin's flag on any of
 them - says so at boot, one WARN line per flag: `HyActionSystems.SERVED_SOURCES` is what Hytale raises, declared through
-`FlagRegistry.setServedSources`. A region may still hold such a flag; nothing enforces it there.
+`ActionSupport.declare`. A region may still hold such a flag; nothing enforces it there.
 
 The session flags warn the same way for what Hytale cannot do to a player: `weather-lock` (no weather override that can
 be cleared), `feed` and `hunger-over-time` (no food stat), each through `Flag.getNeededCapabilities()` and
 `FlagRegistry.setMissingCapabilities`; `force-fly` warns for its FLIGHT_TOGGLE source (entering still puts the player
-flying; only the landing is not stopped). A plugin's OWN source is never judged by `setServedSources`, so a plugin
-whose flag cannot work on Hytale logs that line itself - FinalProtection's `blocked-commands` does, for the command row
-above.
+flying; only the landing is not stopped). A plugin's OWN source is never judged by `ActionSupport.declare`, so a plugin
+whose flag cannot work on Hytale logs that line itself.
 
 Two cases are covered by an event but not proven on a server, because they need a real client's
 interaction chain (the test framework has no Hytale client): a harvest with the use key reaches the

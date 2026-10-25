@@ -348,7 +348,7 @@ asked on all four hybrids, and on all four the only thing that happened was the 
 ## Modded blocks, items and mobs in the regions
 
 A region flag filters by key (`only=[...]`, `actors=[pixelmon:*]`), and on a hybrid the key of a modded block
-has to name the mod. `RegionContexts.key(Material)` therefore climbs a ladder, first rung that answers wins:
+has to name the mod. `McActionContexts.key(Material)` therefore climbs a ladder, first rung that answers wins:
 
 1. the server's own registry through ECNmsUtils - `NMSUtils.get().blocks().getRegistryName(material)` (the
    `blocks()` accessor arrived in ECNmsUtils 2.1.0), `items().getRegistryName(stack)` for an item,

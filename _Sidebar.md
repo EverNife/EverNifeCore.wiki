@@ -32,6 +32,7 @@
 - [Events](Events)
 - [Regions](Regions)
 - [Logic](Logic)
+- [Provenance](Provenance)
 - [Scheduler & Threading](Scheduler-and-Threading)
 - [Items & NBT](Items-and-NBT)
 - [GUI Framework](GUI-Framework)

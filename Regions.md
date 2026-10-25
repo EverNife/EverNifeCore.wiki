@@ -386,35 +386,40 @@ actor is them; a mob, fire or a piston has no root - only `actors` / `exceptActo
 
 ## Event sources and the on-demand listeners
 
-A flag says which events it needs (`EventSource`): `MOVE`, `BREAK`, `PLACE`, `INTERACT`, `DAMAGE`, `SPAWN`,
-`EXPLOSION`, `FLUID`, `RESPAWN`, `ITEM_PICKUP`, `ITEM_DROP`, `VEHICLE`, `FIRE_SPREAD`, `FLIGHT_TOGGLE`, `TICK` and
-`NONE`. A platform listener for a source exists **only while some region holds a flag that needs it**: no region
+A flag says which events it needs (`EventSource`, 28 of them): `MOVE`, `BREAK`, `PLACE`, `INTERACT`, `DAMAGE`,
+`SPAWN`, `EXPLOSION`, `FLUID`, `RESPAWN`, `ITEM_PICKUP`, `ITEM_DROP`, `VEHICLE`, `FIRE_SPREAD`, `FLIGHT_TOGGLE`, `KILL`,
+`CRAFT`, `SMELT`, `FISH`, `CONSUME`, `XP_GAIN`, `ENCHANT`, `TAME`, `BREED`, `SHEAR`, `COMMAND`, `EXPLORE`, `TICK` and
+`NONE`. Every one but `MOVE`, `TICK` and `NONE` is also a public `<Source>ActionEvent` on the bus
+([Events](Events#action-events)): a subscriber of it needs the source exactly as a flag does. A platform listener for a source exists **only while some region holds a flag that needs it**: no region
 with `deny-fluid-flow`, no `BlockFromToEvent` listener - the hottest event of the server. That is why the cheap
 and the expensive halves are separate sources (`ITEM_PICKUP` / `ITEM_DROP`, `FIRE_SPREAD` / `PLACE`).
 
-- `usage.EventSourceUsage.get()` keeps the count: `isNeeded(source)`, `acquire(source)` -> `UsageHold` (a need
+- `action.EventSourceUsage.get()` keeps the count: `isNeeded(source)`, `acquire(source)` -> `UsageHold` (a need
   that is not a region's, a selection in progress), `watch(owner, source, onNeeded, onIdle)` -> `UsageWatch`.
   `EventSourceUsage.stopAll(owner)` stops an owner's watches; the default shutdown does it.
 - **A plugin's own source**: `EventSource.register(pd, "duel-hit")` (`myplugin:duel-hit`),
   `EventSource.unregisterAll(pd)`; a context subclass of `ActionContext`; a flag that needs the source.
-- **Bukkit** (`:minecraft`): `RegionListeners.follow(owner, source, listener, afterRegistered)` registers the
+- **Bukkit** (`:minecraft`): `ActionListeners.follow(owner, source, listener, afterRegistered)` registers the
   `ECListener` in the plugin's name when the source becomes needed and takes it off after
   `Regions.listener-idle-time` (3 min) idle; the overload with a collection of sources returns one `UsageWatch` per
-  source and keeps the listener while ANY of them is needed. Inside the listener: `RegionContexts.isDisabled(world)`,
-  then `RegionLookup.get().decide(ctx)`.
+  source and keeps the listener while ANY of them is needed. Inside the listener: `McActionContexts.isDisabled(world)`,
+  then `Actions.denied(ctx)` (the regions decide, then the source's `.Pre` if it has one).
 
 ```java
 EventSource duelHit = EventSource.register(pd, "duel-hit");
 FlagRegistry.get().register(pd, denyDuelHit);                        //a DenyFlag that needs duelHit
-UsageWatch watch = RegionListeners.follow(pd, duelHit, new DuelHitListener(duelHit), null);
+UsageWatch watch = ActionListeners.follow(pd, duelHit, new DuelHitListener(duelHit), null);
 // shutdown
 watch.stop();
 ```
 
 - **TICK**: one task a second (`RegionTicker`), scheduled only while some region holds a `TickingFlag`, that ticks
   only the players standing in such a region, on their world's thread.
-- **What a platform raises**: `FlagRegistry.get().setServedSources(...)` declares the core sources the platform
-  fires; a flag that needs another one is logged at boot as having no effect there. `setMissingCapabilities(...)`
+- **What a platform raises**: `ActionSupport.declare(platform, post, pre, nativeCommandSource)` declares the core
+  sources the platform fires and where a `.Pre` exists; a flag that needs another one is logged at boot as having no
+  effect there. Hytale raises `MOVE`, `BREAK`, `PLACE`, `INTERACT`, `DAMAGE`, `SPAWN`, `ITEM_PICKUP`, `ITEM_DROP`,
+  `KILL`, `CRAFT`, `RESPAWN`, `EXPLORE`, `COMMAND` (its `FinalCMD` commands) and `TICK`; Bukkit raises every source
+  (`BREED` from 1.12). `setMissingCapabilities(...)`
   does the same for what the platform cannot change on a player (`Flag.getNeededCapabilities()`). A plugin's
   own source is never judged by it.
 - `Regions.disabled-worlds` (core config): nothing is asked of the regions in those worlds.

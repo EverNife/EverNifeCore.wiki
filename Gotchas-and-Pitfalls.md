@@ -248,15 +248,16 @@ prices, and the wrong one is not refused - it just misbehaves later:
 - **`PageNavigation.command("/baltop %page%")` re-runs the caller's own command line, side effects
   and all.** A command that charges the player, consumes a cooldown or writes an audit entry must not
   use it: page 2 charges them again.
-- **`.id("plugin:name")` promises the page means the same thing tomorrow.** It resolves straight out
-  of the registry with no arguments, so naming a page whose content depends on a command argument
-  makes every link point at whatever that page was last built from. Such a page stays anonymous.
+- **`RankedList.of(owner, name, ...)` promises the list means the same thing tomorrow.** Its id resolves
+  straight out of `RankedLists` with no arguments, so naming a list whose content depends on a command
+  argument makes every link point at whatever that list was last built from. Such a list is
+  `RankedList.anonymous(...)`.
 - **A session handle does not survive a relog**, by construction: nothing exists that could rebuild
   the page. The reader gets "this page is no longer open, run the command again" rather than silence
   - but if that matters for your command, name the page instead.
 
-A page with no ceiling declared does not compile: `maxEntries(...)` or `unlimitedEntries()` is a step
-of the builder, because any default the core picked would silently truncate somebody's list.
+A list with no ceiling declared does not compile: `maxEntries(...)` or `unlimitedEntries()` is a step
+of the `RankedList` builder, because any default the core picked would silently truncate somebody's list.
 
 ---
 

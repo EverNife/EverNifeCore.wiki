@@ -1,13 +1,13 @@
 # PageViewer
 
-**What this page covers:** the paginated list every `/list`, `/baltop` and `/top` style command is
-built out of - how a page reads its data, how much of it it keeps, how it is written for each reader,
-and what clicking a page button actually runs.
+**What this page covers:** the chat renderer of a [[Ranking]] list - the paginated page every
+`/list`, `/baltop` and `/top` style command sends: how it is written for each reader, its theme, and
+what clicking a page button actually runs.
 
-A page separates the expensive half from the cheap half. Reading the source and ordering it is
-expensive and identical for everybody, so it is cached as a `PageSnapshot`. The text is cheap and
-differs per reader - language, their own position on the list - so it is built at send time and
-never cached.
+A page separates the expensive half from the cheap half. Reading the source, ordering it, cutting it
+and resolving the values every reader shares belongs to the `RankedList` and is cached there as a
+`RankedSnapshot`. The text is cheap and differs per reader - language, their own position on the list
+- so the `PageViewer` builds it at send time and never caches it.
 
 ---
 
@@ -16,12 +16,14 @@ never cached.
 ```java
 import br.com.finalcraft.evernifecore.pageviewer.PageViewer;
 import br.com.finalcraft.evernifecore.pageviewer.theme.PageTheme;
+import br.com.finalcraft.evernifecore.ranking.RankedList;
 
-PageViewer<FPlayer> online = PageViewer.of(FPlayer.class)
-        .id("myplugin:online")                              // reachable as /ecpage myplugin:online 3
-        .source(() -> EverNifeCore.getPlatform().getOnlinePlayers())
-        .unlimitedEntries()                                 // required step - see "The ceiling"
-        .orderBy(FPlayer::getName).ascending()
+PageViewer<FPlayer> online = PageViewer.of(
+                RankedList.of(plugin, "online", FPlayer.class)    // reachable as /ecpage myplugin:online 3
+                .source(() -> EverNifeCore.getPlatform().getOnlinePlayers())
+                .unlimitedEntries()                               // required step - see Ranking
+                .orderBy(FPlayer::getName).ascending()
+                .build())
         .setFormatLine("&7#${number}: &a${player}")
         .theme(PageTheme.classic().withTotalCount())
         .build();
@@ -29,53 +31,9 @@ PageViewer<FPlayer> online = PageViewer.of(FPlayer.class)
 online.send(page, sender);
 ```
 
-Build the page **once** and keep it; `send` is what you call per invocation.
-
----
-
-## The builder is a staircase
-
-`of` -> `source` -> a ceiling -> everything else. The two first steps and the ceiling are enforced by
-the compiler: there is no path to `build()` that skips them.
-
-```java
-PageViewer.of(FEPlayerData.class)       // IStepSource:  id(...) and source(...)
-        .id("finaleconomy:baltop")      // optional - see "Navigation"
-        .source(BaltopRanking::current) // a ranking read from storage - see "Ranking the whole player base"
-        .maxEntries(settings.cappedRowCount())          // IStepLimit: one of the three below
-        .orderBy(FEPlayerData::getMoney).descending()   // IBuilder from here on
-        .build();
-```
-
-### The ceiling
-
-| Step | What it does |
-|---|---|
-| `maxEntries(int)` | Keeps at most that many entries. |
-| `maxEntries(Function<List<O>, Integer>)` | Decides the cap when the source is read, from the **raw** list - for a ceiling that lives in the plugin's own config, or depends on how much came back. |
-| `unlimitedEntries()` | Every entry the source returned, however many. |
-
-There is no default. Any number the core picked would be wrong for somebody - 50 truncates the
-`/list` of a full server, 10 truncates almost everything - and it is information only the page's
-author has.
-
-What the ceiling cut is **counted, not hidden**: the total line says how many the source returned,
-and its hover says how many of them this page can reach ("Showing 50 of 3412"). Nothing is silently
-dropped, and the warning costs no line of chat.
-
-### The order
-
-```java
-.orderBy(FPlayer::getName).ascending()
-.orderBy(FEPlayerData::getMoney).descending()
-```
-
-The direction is the one that was asked for - there is no reversal on top of it. **Without
-`orderBy`, nothing is sorted**: the page comes out exactly as the source returned it.
-
-Numbers compare numerically whatever type they arrived in; constants of one enum compare in the
-order they were declared in; two values of the very same `Comparable` type compare the way that type
-says; anything else compares as case-insensitive text.
+Build the page **once** and keep it; `send` is what you call per invocation. Source, ceiling, order,
+cache and the shared values (`addValue`) are the list's - see [[Ranking]]. The page adds the format,
+the theme, the page size (`setPageSize`, default 10), the navigation and the per-reader placeholders.
 
 ---
 
@@ -102,116 +60,39 @@ back a per-send decoration, and appending joins two locale messages into a singl
         .append(TOP_LINE_SUFFIX))
 ```
 
-### Keys the page answers for on its own
+### Keys the list answers for on its own
 
 | Key | Value |
 |---|---|
-| `${number}` | The entry's 1-based position in the whole page, not in the current slice. |
-| `${value}` | What `orderBy` extracted, or the entry itself on a page with no order. |
-| `${player}` | The entry's name, on a page whose target type is an `FPlayer` or an `IPlayerData`. Answers `null` for a row read straight from storage - see below. |
+| `${number}` | The entry's 1-based position in the whole list, not in the current page. |
+| `${value}` | What `orderBy` extracted, or the entry itself on a list with no order. |
+| `${player}` | The entry's name, on a list whose target type is an `FPlayer` or an `IPlayerData`. Answers `null` for a row read straight from storage - see [[Ranking]]. |
 
-Each of them is a **default**: declare the same key yourself and yours wins.
+Each of them is a **default**: declare the same key with `addValue` on the list and yours wins.
 
 ---
 
 ## Two levels of placeholder
 
 ```java
-.addRowPlaceholder("balance", FEPlayerData::getMoneyFormatted)
-.addViewerPlaceholder("highlight", (row, reader) ->
-        row.getUniqueId().equals(reader.getUniqueId()) ? "&6&l" : "&e")
+RankedList.of(plugin, "balance", FEPlayerData.class)
+        ...
+        .addValue("balance", FEPlayerData::getMoneyFormatted)        // on the list
+        .build();
+PageViewer.of(list)
+        .addViewerPlaceholder("highlight", (row, reader) ->            // on the page
+                row.getUniqueId().equals(reader.getUniqueId()) ? "&6&l" : "&e")
 ```
 
 | Level | Resolved | Cost |
 |---|---|---|
-| `addRowPlaceholder(key, Function<OBJ, Object>)` | once per entry, shared by everyone reading the page | 1 call per line |
-| `addViewerPlaceholder(key, BiFunction<OBJ, FCommandSender, Object>)` | in each recipient's own render | 1 call per line **per reader** |
+| `RankedList` `addValue(key, Function<T, Object>)` | once per entry per snapshot, shared by every reader, page and placeholder | 1 call per entry |
+| `PageViewer` `addViewerPlaceholder(key, BiFunction<T, FCommandSender, Object>)` | in each recipient's own render | 1 call per line **per reader** |
 
-Neither is computed where the line does not cite the key, and a key cited twice on the same line
-(text and hover) is resolved once. The cost is in the name of the method: `addRowPlaceholder` is the
-one to reach for by default.
+A viewer placeholder is not computed where the line does not cite the key, and a key cited twice on
+the same line (text and hover) is resolved once. `addValue` is the one to reach for by default.
 
 Keys are declared **bare** - `"balance"`, never `"${balance}"`. See [[Placeholders]].
-
----
-
-## The cache
-
-One read of the source becomes a `PageSnapshot`: the entries, ordered, numbered and already cut to
-the ceiling. How long it is reused is declared where the cost is known:
-
-```java
-.cache(CachePolicy.ttl(Duration.ofSeconds(5)))   // the default
-.cache(CachePolicy.none())                       // read the source on every send
-.cache(CachePolicy.manual())                     // kept until invalidate() says otherwise
-```
-
-`viewer.invalidate()` discards the cached read, so the next send consults the source again - for the
-owner of the data, who knows when it changed.
-
----
-
-## Ranking the whole player base
-
-A `/baltop` ranks **every** player. The player base lives in storage; only the players this server has
-touched are in memory, which is what `PlayerController.getAllLoaded()` answers and a different question
-from the one a ranking asks. `PlayerController.queryPlayers(Query)` does reach every stored player, but it
-hands back whole `PlayerData`s, unordered - a ranking wants one section, sorted and cut by the backend.
-
-The primitive is one indexed query, ordered and cut by the **backend**, which loads nothing into the
-cache:
-
-```java
-public static CompletableFuture<List<FEPlayerData>> rankedByBalance(int limit) {
-    QueryOptions.Builder options = QueryOptions.builder().descending("moneyIndex");
-    if (limit > 0) {
-        options.limit(limit);
-    }
-    return PlayerController.get().querySection(FEPlayerData.class, Query.all(), options.build());
-}
-```
-
-Three consequences follow, and a page that ignores any of them is broken.
-
-### Every field the query touches must be `@Indexed`
-
-Every field referenced by the `Query` or by `QueryOptions.orderBy` has to carry `@Indexed` on the
-section, or the backend throws at execution time and the returned future completes exceptionally
-with `IllegalArgumentException`. The index knows a fixed set of types and its widest number is `double`,
-so a `BigDecimal` balance cannot carry the index itself: keep a plain `double` beside it to order by,
-and leave the exact value authoritative.
-
-### The rows come back detached
-
-A section read straight from the backend carries no `PlayerData`. `getUniqueId()` still answers from
-the stored key, `getName()` and `getPlayer()` answer `null`, and every other member that reads the
-player throws. So the built-in `${player}` resolves to null on such a page, and the name is looked up
-from the uuid instead:
-
-```java
-.addRowPlaceholder("player", row -> UUIDsController.getNameFromUUID(row.getUniqueId()))
-```
-
-### The query is async, and `source` is not
-
-`source` is a `Supplier<List<O>>` called on the thread that sends the page, so a `.join()` inside it
-blocks the server thread on storage. Give the source the **last completed** read and refresh it in
-the background:
-
-```java
-/** Every player ordered by balance, richest first. Possibly one cache-time stale, never blocking. */
-public static List<FEPlayerData> current() {
-    if (System.currentTimeMillis() - lastRefresh >= cacheDuration.toMillis()) {
-        refresh();      // starts a query unless one is already in flight, and returns immediately
-    }
-    return ranking;     // a volatile field, swapped whole when a read completes
-}
-```
-
-That holder and `.cache(...)` are two different caches and both earn their place: the holder keeps the
-page off the storage thread, `CachePolicy` keeps the ordering and numbering off every send. Wind the
-holder's clock on completion whether the read succeeded or not, so a backend that is down is retried
-once per cache time instead of once per send.
 
 ---
 
@@ -238,8 +119,9 @@ A page with no entries prints the theme's empty state instead of buttons pointin
 
 ## Navigation
 
-What a page button runs. A page that declares an `id` navigates by name; one that does not opens a
-session for its reader. Either is overridden by `navigation(...)`.
+What a page button runs. A page over a named list (`RankedList.of`) navigates by the list's id; one over
+an anonymous list (`RankedList.anonymous`) opens a session for its reader. Either is overridden by
+`navigation(...)`.
 
 | Strategy | Memory | The link | Re-runs the command |
 |---|---|---|---|
@@ -252,8 +134,9 @@ session for its reader. Either is overridden by `navigation(...)`.
 that is idempotent and cheap; one that charges the player, consumes a cooldown or writes an audit
 entry must not use it.
 
-**`registered(...)` needs a page whose content does not depend on arguments**, because the id has to
-mean the same thing tomorrow. Declaring `.id("plugin:name")` on the builder is the whole registration.
+**`registered(...)` needs a list whose content does not depend on arguments**, because the id has to
+mean the same thing tomorrow. Building a `RankedList.of(owner, name, ...)` is the whole registration;
+`/ecpage <id> <page>` sends the renderer the last `PageViewer.of(list).build()` attached.
 
 **`session()` is the fallback for a page that depends on an argument** and therefore cannot be named.
 The handle belongs to one reader - somebody else holding it is answered exactly like a handle that
@@ -282,6 +165,11 @@ viewer.send(pageVisualization, sender); // the [page] argument - see Argument Pa
 viewer.send(sender, otherSender);       // one page, several recipients, one source read
 ```
 
+A list with a plain source is delivered inline, on the sender's thread. A list with an async source is
+delivered when its read lands, on the main thread (`ECScheduler.onMainThread`); the command scope
+(`${label}`) is captured at the `send`. A read that fails with no previous snapshot re-throws its cause
+to the sender's command, as a plain source that throws always did.
+
 `PageVisualization` is what the `[page]` argument parses into: a page, a range (`2-4`) or `all`, the
 last two behind their own permission nodes. `all` shows everything the page holds - which is
 everything the ceiling let in, with the rest still counted in the total.
@@ -301,11 +189,12 @@ public class CMDList {
 
     // Initialised on first use, which is after the locale scan has run.
     private static final class Page {
-        static final PageViewer<FPlayer> ONLINE = PageViewer.of(FPlayer.class)
-                .id("evernifecore:list")
-                .source(() -> EverNifeCore.getPlatform().getOnlinePlayers())
-                .unlimitedEntries()
-                .orderBy(FPlayer::getName).ascending()
+        static final PageViewer<FPlayer> ONLINE = PageViewer.of(
+                        RankedList.of(EverNifeCore.getEcPluginData(), "list", FPlayer.class)
+                        .source(() -> EverNifeCore.getPlatform().getOnlinePlayers())
+                        .unlimitedEntries()
+                        .orderBy(FPlayer::getName).ascending()
+                        .build())
                 .setFormatLine(LINE)
                 .build();
     }
@@ -324,8 +213,9 @@ EverNifeCore's `config.yml` is `true` (the default). Set it to `false` to keep t
 
 ## See also
 
+- [[Ranking]] - the list a page renders: source, ceiling, order, cache, values
 - [[FancyText]] - the rich-text model a line is written in
 - [[Placeholders]] - the `${key}` engine and its rules
 - [[Localization]] - `LocaleMessage` and per-player language
-- [[PlayerData-and-PDSections]] - sections, their cache policy and the indexed query API
+- [[PlayerData-and-PDSections]] - sections, their cache policy and the indexed query API (`querySections`)
 - [Argument Parsing](Argument-Parsing) - the `[page]` argument

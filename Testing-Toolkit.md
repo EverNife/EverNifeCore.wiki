@@ -298,6 +298,11 @@ world.close();
 `sections` / `accountSections` derive the section id from the class simple name; `section(id, cls)` and
 `accountSection(id, cls)` state it, for a test that asserts on the storage identity.
 
+`world.flushAll()` writes every dirty row now (what fires `onFlushed()`), and
+`world.remoteChange(section, key, op, version)` delivers a change event as if another server had written
+(`SAVE`) or deleted (`DELETE`) that row - through the real cache-sync, so it reaches `onRemoteChange` of
+the live instance and the cell goes stale. It needs cache-sync on, which `Storages.memory()` has.
+
 `Storages` writes the `storage.yml` a real server would have, with the same keys and the same
 validation:
 

@@ -239,6 +239,70 @@ explicit question to ask when there is something else to do about it.
 
 ---
 
+## Translating definitions: the overlay
+
+`lang_XX.yml` translates the `LocaleMessage`s of the code. The text inside a plugin's own YAML
+**definitions** - quests, menus, dialogues - is translated by `LocaleOverlay`: the definition stays in
+its author's language, and each other language is a flat file,
+`<data>/localization/overlay/<LOCALE>.yml`, keyed by the stable path of each text leaf,
+`<definitionId>.<path inside the definition>`.
+
+```java
+import br.com.finalcraft.evernifecore.locale.LocaleOverlay;
+
+LocaleOverlay overlay = LocaleOverlay.of(plugin);
+overlay.register("mine-ten-ores", questSection);                  // on every (re)load of that definition
+FancyText text = overlay.text("mine-ten-ores", "stages.mine.objectives.ore.description",
+        FCLocaleManager.getLangOf(player, plugin));                // null locale = the plugin's language
+```
+
+```yaml
+# localization/overlay/EN_US.yml
+mine-ten-ores.name: "Mine ten ores"
+mine-ten-ores.stages.mine.objectives.ore.description: "Mine &e${amount}&r ores of any kind"
+vip-shop.title:
+  text: "&6VIP shop"
+  hoverText: "Open only for VIPs"
+```
+
+A value has any shape a `FancyText` has in a config (a string, a list of lines, a `text`/`hoverText`/...
+map). A leaf may also carry its languages inline in the definition itself:
+
+```yaml
+title:
+  EN_US: "Mine"
+  PT_BR: "Minerar"
+```
+
+`text(id, path, locale)` answers, first match wins:
+
+1. the overlay file of that locale;
+2. the inline entry of that locale;
+3. the inline entry of the plugin's language;
+4. the author's text - the plain leaf, or the first entry of an inline map.
+
+**What is a text leaf.** A key named in `register(id, root, textKeys...)`, or, with none given, one of
+`LocaleOverlay.DEFAULT_TEXT_KEYS` (`name`, `display-name`, `description`, `lore`, `title`, `subtitle`,
+`message`, `messages`, `text`, `hover`), whose value is a text or an inline map. Anything inside a list
+has no stable path and is not a leaf. `textPaths(id)` lists what was found; `text` on an unknown id or
+on a path that is not a leaf throws `IllegalArgumentException` naming the registered ids or the leaves.
+Every call hands out a fresh `FancyText`, so replacing placeholders in it never leaks.
+
+**Writing the file for a translator.** `/ecore i18n export <plugin> <locale>` (permission
+`evernifecore.command.i18n`; `OverlayExporter.export(plugin, locale)` in code) adds every text path
+the file does not have yet, valued with what that locale reads today, and reports how many it added
+and how many were already there. A value already in the file is never overwritten.
+
+```text
+/ecore i18n export FinalQuests EN_US
+ > Exported 37 texts of FinalQuests to plugins/FinalQuests/localization/overlay/EN_US.yml (12 already translated, kept).
+```
+
+`overlay.reload()` re-reads every overlay file (the export does it on its own); a plugin calls it from
+its reload. Its overlay is dropped at its shutdown.
+
+---
+
 ## See also
 
 - [[FancyText]] - what a resolved `LocaleMessage` becomes; hover/click building blocks.

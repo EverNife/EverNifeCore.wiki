@@ -157,11 +157,46 @@ Because a transient default is cache-only and unsaved, the presence primitives t
 | `hasPDSectionIfLoaded(cls)` | `boolean` | ❌ | sync peek: `false` means "not loaded", not "absent" |
 
 > ⚠️ **Do not loop `getPDSection` over the whole player base** for an aggregate - it seeds a default per
-> key. Use `getPDSectionIfPresent(...)` for a bulk-safe presence read, or the controller's indexed
-> `querySection(...)` API for a real aggregate.
+> key. Use `getPDSectionIfPresent(...)` for a bulk-safe presence read, or the indexed
+> `PlayerController.querySections(...)` for a real aggregate.
 
-To force a flush of a single section without waiting for the tick: `section.forceSavePDSection()` (that
-section only) or `section.forceSavePlayerData()` (the whole player).
+To force a flush of a single section without waiting for the tick: `section.forceSave()` (that row
+only - the one name on `PDSection` and `AccountSection`; a lost optimistic race fails the future with
+`OptimisticConflictException` after the winner was adopted) or `section.forceSavePlayerData()` (the
+whole player).
+
+### Hooks for a network
+
+Every `PDSection` and `AccountSection` (both extend `StoredSection`) can override two hooks and read
+two versions - what a plugin running on several servers builds on:
+
+```java
+public class WalletSection extends PDSection {
+
+    @Override
+    protected void onFlushed() {
+        //this row was just written to the backend
+    }
+
+    @Override
+    protected void onRemoteChange(ChangeEvent event) {
+        //another server wrote (SAVE) or deleted (DELETE) this row; this instance is about to go stale
+    }
+}
+```
+
+| Member | What it answers |
+|---|---|
+| `onFlushed()` | Runs after a successful write of this row, on the flush completion thread (never the main thread), after the dirty flag was cleared. Not called for a row that lost an optimistic race; the later write that lands calls it. |
+| `onRemoteChange(ChangeEvent)` | Another server changed this row, told by the multi-server cache-sync while this instance is still the cached one, right before the cell is marked stale (`SAVE`) or evicted (`DELETE`). `event.version()` is the version after the remote write. Never for this server's own writes. |
+| `getLockVersion()` | The optimistic-lock version this instance last adopted; `null` when never persisted. |
+| `readStoredVersion()` | `CompletableFuture<Long>`: the version the backend holds now - one key+version read, never the body; `null` for a missing row. |
+
+`onRemoteChange` **only fires with cache-sync on**: a file or H2 backend, or a SQL backend without a
+`redis:` block, has none, and there the flush conflict is the only signal. Both hooks run on a
+storage thread and hold up what comes after them: keep them cheap; a throw is logged and swallowed.
+Tests drive them with `PlayerDataWorld.remoteChange(section, key, op, version)` and
+`PlayerDataWorld.flushAll()` ([[Testing Toolkit]]).
 
 ---
 
@@ -249,12 +284,12 @@ PlayerController.releasePDSection(JobsSection.class);   // CompletableFuture<Int
 ```
 
 It flushes the dirty cells and evicts only the ones whose owner is offline - an online player's cell
-has to stay canonical. For an actual aggregate prefer `PlayerController.get().querySection(...)`, an indexed
+has to stay canonical. For an actual aggregate prefer `PlayerController.querySections(...)`, an indexed
 backend query that never populates the cache to begin with.
 
 ### A queried row is detached
 
-`querySection` decodes its rows straight from the backend and never loads their players - that is the
+`querySections` decodes its rows straight from the backend and never loads their players - that is the
 whole reason it can aggregate without filling the cache. Such a row carries no `PlayerData`, so what
 it can answer follows from what is stored **on the section itself**:
 
@@ -299,6 +334,23 @@ a detached copy read for this call - never cached, so changing it persists nothi
 `PlayerController.getPlayerData(uuid)` to edit him. The future fails with `IllegalStateException`
 before the controller is bootstrapped, or with the backend's error for a field it does not index;
 `getLoadMode()` throws `IllegalStateException` before bootstrap.
+
+To aggregate ONE section over every stored player - a ranking - without loading anybody:
+
+```java
+CompletableFuture<List<WalletSection>> richest = PlayerController.querySections(WalletSection.class, Query.all(),
+        QueryOptions.builder().descending("balanceIndex").limit(100).build());
+```
+
+`querySections` (and `queryAccountSections` for an `AccountSection`) is static, waits for the
+controller to be ready, and fails with the backend's `IllegalArgumentException` when a field of the
+query or of `orderBy` is not `@Indexed`. Its rows are detached (above). It is the usual source of a
+[[Ranking]] list.
+
+A section declared `.lifecycle(SectionLifecycle.PRELOADED)` holds its whole collection in memory by
+contract, so it has a synchronous answer too: `PlayerController.getAllSections(WalletSection.class)` -
+every stored row, from memory, any thread, transient defaults left out. Any other lifecycle refuses it
+with an `IllegalStateException` that names `PRELOADED` and `querySections` as the ways out.
 
 ---
 

@@ -15,6 +15,7 @@
 - [Localization](Localization)
 - [FancyText](FancyText)
 - [PageViewer](PageViewer)
+- [Ranking](Ranking)
 - [Placeholders](Placeholders)
 
 **Player Data & Storage**

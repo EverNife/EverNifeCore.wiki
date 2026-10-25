@@ -231,6 +231,29 @@ RegionPlaceholders.register(PAPIIntegration.createPlaceholderIntegration(pluginD
         RegionPlaceholderScope.ownedBy(pluginData));
 ```
 
+### Ranked-list placeholders
+
+`RankedPlaceholders.register(replacer, plugin)` serves every [[Ranking]] list of `plugin` by its name:
+
+| Placeholder | Answers |
+|---|---|
+| `top_[list]_{n}_name` | the n-th entry's player name, otherwise the entry's text |
+| `top_[list]_{n}_value` | what the list is ordered by |
+| `top_[list]_{n}_[key]` | a value the list declared with `addValue` |
+| `top_[list]_size` / `top_[list]_total` | entries kept / entries the source returned |
+| `top_[list]_position` | the asking player's place, `""` when off the list |
+| `top_[list]_age` | seconds since the snapshot was read |
+
+What does not exist - list, entry, key - answers `""`. The placeholders read the shared snapshot and
+never wait: a list whose read is still running answers `""`, and asking is what starts the read. The
+core serves every list by full id whenever PlaceholderAPI is present, as
+`%evernifecore_top_[owner:name]_1_name%`:
+
+```java
+RankedPlaceholders.register(PAPIIntegration.createPlaceholderIntegration(pluginData, "finaljobs", IPlayerData.class),
+        pluginData);                                          // %finaljobs_top_[miner-level]_1_name%
+```
+
 ---
 
 ## PlaceholderAPI integration

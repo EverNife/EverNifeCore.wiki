@@ -233,7 +233,7 @@ RegionPlaceholders.register(PAPIIntegration.createPlaceholderIntegration(pluginD
 
 ### Ranked-list placeholders
 
-`RankedPlaceholders.register(replacer, plugin)` serves every [[Ranking]] list of `plugin` by its name:
+`RankedPlaceholders.register(replacer, plugin)` serves every named `RankedList` of `plugin` by its name (see [[Ranking]]):
 
 | Placeholder | Answers |
 |---|---|

@@ -62,7 +62,22 @@ core calls into. Its surface, grouped:
   `makePlayerExecuteCommand`.
 - **Listeners** - `registerECListener`, `unregisterECListener`.
 - **Placeholders** - `isPAPIPresent`, `parse(FPlayer, String)`, `createPlaceholderIntegration(...)`.
-- **Cosmetic output** - `sendActionBarMessage`, `serverSupportsActionBar`.
+- **HUD** - `getHud()` returns the `notify.IHudAccess` port, beside `getPlayerState()`: action bar, title,
+  boss bar, sidebar, toast, quest tracker, sound and compass, each behind `supports(Capability)`. A capability
+  the platform lacks throws `UnsupportedOperationException` when called; `IHudAccess.UNSUPPORTED` answers
+  `false` to all of them. Plugins rarely call it directly: the `Notifier` and `Waypoints` pick the channel
+  (see [[Notifications|Notifications]]).
+
+  | `Capability` | 1.7.10 | 1.12.2 | 1.16.5 | 1.21.x | Hytale |
+  |---|---|---|---|---|---|
+  | `ACTION_BAR` | only with NecroTempus | yes | yes | yes | no |
+  | `TITLE` | only with NecroTempus | yes | yes | yes | yes |
+  | `BOSS_BAR` | no | yes | yes | yes | no |
+  | `SIDEBAR` | yes (16 chars a line) | yes | yes | yes | no |
+  | `TOAST` | no | yes | yes | yes | yes |
+  | `TRACKER` | yes (the sidebar slot) | yes | yes | yes | yes |
+  | `SOUND` | yes | yes | yes | yes | yes |
+  | `COMPASS` | yes | yes | yes | yes | no |
 - **Adapters** - `getVecAdapter()`, `getChatAdapter()`, `createLogAdapterFor(...)`. The log adapter is
   one method, `void log(ECLogLevel, String)`: `common` names severities with its own enum so the SPI
   imposes no logging framework, and translating the four values onto the server's own logger is the

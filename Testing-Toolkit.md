@@ -105,7 +105,7 @@ ECoreTestWorld world = Platforms.strict()
         .pluginsLoaded("Vault", "PlaceholderAPI")      // installed and running
         .pluginsDisabled("WorldGuard")                  // installed, not running
         .papiPresent(true)
-        .actionBarSupported(true)
+        .hudWithout(Capability.BOSS_BAR) // getHud() records every call; this one refuses like a 1.7.10 server
         .mainThreadInline()          // ECScheduler.onMainThread/onMainThreadLater run right here
         .capturingCommands()         // record what the code asks the server to run
         .recordingShutdowns()
@@ -131,7 +131,7 @@ name instead of changing some later class's gate counts. It stops the region sin
 | `getCaptured(label)` / `registrationOrder()` / `getUnregisteredLabels()` | command registration and unregistration |
 | `getConsoleCommands()` | every command handed to `makeConsoleExecuteCommand`, in order |
 | `getSenderCommands()` | every command handed to `makePlayerExecuteCommand`, as `DispatchedCommand(sender, command)` |
-| `getActionBars()` | every action bar handed to the platform, as `ActionBarSend(player, text)` |
+| `getTestHud()` | the `TestHud` behind `getHud()`: `getActionBarCalls()`, `getTitleCalls()`, `getBossBarCalls()` (+ `getBossBar(player, id)`, the last state), `getSidebarCalls()`, `getToastCalls()`, `getTrackerCalls()`, `getSoundCalls()`, `getCompassCalls()`, each a `List<HudCall>` (`player`, `action`, `text`, `extras`) |
 | `getInfoMessages()` / `getLoggedMessages()` | what was logged through an adapter this platform created |
 | `getShutdownReasons()` | what asked the server to stop |
 | `reset()` | clears all of the above |
@@ -143,9 +143,10 @@ has nothing else to assert on, so a double that swallowed the call left the enti
 Both `makeConsoleExecuteCommand` and `makePlayerExecuteCommand` answer `true` under
 `capturingCommands()`: a double that kept the command did take it.
 
-> `actionBarSupported(...)` says whether this server can show an action bar at all - a 1.7.10 server
-> without NecroTempus cannot, and the code that sends one asks before building anything. It does not
-> decide what is **recorded**: an action bar that does reach the platform is kept either way.
+> `Platforms.hud()` gives `getHud()` a `TestHud` with every capability; `hudWithout(Capability...)` is the same
+> without the ones named - that is how a test becomes "1.7.10" or "Hytale" for a notify chain; `hudAccess(IHudAccess)`
+> installs any double (`null` kept, as the violation a conformance test needs). `Platforms.lenient()` calls `hud()`;
+> the strict double without it refuses `getHud()` naming `Platforms.strict().hud()`.
 
 ---
 

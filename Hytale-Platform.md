@@ -205,12 +205,24 @@ the context. There is no `ActionListeners.follow` on Hytale: the server takes th
 
 ---
 
+## HUD and notifications
+
+`HyHudAccess` answers `getHud()`: **title** (`EventTitleUtil`, ticks turned into seconds), **toast**
+(`NotificationUtil`, one `NotificationStyle` per `ToastStyle`), **quest tracker** (`TrackOrUpdateObjective` on the
+objective panel) and **sound** (`SoundUtil.playSoundEvent2dToPlayer` by the asset's index). Action bar, boss bar
+(the server's packet is tied to an entity and has no progress), sidebar and compass are unsupported, so a notify
+chain falls to its next step and a waypoint uses the particle path. The `HudSounds` aliases map to sound events the
+server ships (`SFX_Memories_Unlock_Local`, `SFX_Lever_Metal_On`, `SFX_MemoryMote`, `SFX_Creative_Play_Error`). The
+waypoint path is drawn with `Lore_Note_Glow`. See [[Notifications|Notifications]].
+
+---
+
 ## Pinned server API
 
 The Hytale server API is pinned in the version catalog:
 
 ```toml
-hytale-server = "0.7.2"
+hytale-server = "0.7.4"
 ```
 
 The pin keeps an unannounced API change from breaking the module while nothing in this repository

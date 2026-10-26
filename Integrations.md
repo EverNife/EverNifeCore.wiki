@@ -12,18 +12,21 @@ register it as an `IEconomyProvider`. Bukkit prefers **VaultUnlocked**
 (`net.milkbowl.vault2.economy.Economy`, "V2") and falls back to classic **Vault**
 (`net.milkbowl.vault.economy.Economy`, "V1"); Hytale only has VaultUnlocked.
 
-Your code never sees any of that - it calls `FCEcoUtil`:
+That provider is the internal bridge behind the `money` currency. Your code never sees any of it - it
+talks to `Currencies.money()` (or `FCEcoUtil`, the one-liner facade over it):
 
 ```java
-import br.com.finalcraft.evernifecore.util.FCEcoUtil;
+import br.com.finalcraft.evernifecore.economy.Currencies;
+import br.com.finalcraft.evernifecore.economy.CurrencyOwner;
 
-if (!FCEcoUtil.ecoTake(player, 500).warnIfInsufficient(player)) {
+EcoResponse paid = Currencies.money().take(CurrencyOwner.player(player.getUniqueId()), price, caller);
+if (!paid.warnIfInsufficient(player)) {
     return; // the player already got the localized "not enough money" message
 }
 ```
 
-The full contract, the semantics every implementation owes and what happens on a server without
-economy are on **[Economy](Economy)**.
+`Currency`, `CurrencyOwner`, the rules every currency keeps and what happens on a server without
+economy (nothing throws: a move answers `UNAVAILABLE`) are on **[Economy](Economy)**.
 
 ## Permissions
 

@@ -40,6 +40,10 @@
 - [GUI Framework](GUI-Framework)
 - [Integrations](Integrations)
 - [Economy](Economy)
+- [Boosters](Boosters)
+- [Deliveries](Deliveries)
+- [Audit Log](Audit-Log)
+- [Dynamic Values](Dynamic-Values)
 - [Player Ignore](Player-Ignore)
 - [Version Compatibility](Version-Compatibility)
 

@@ -224,9 +224,33 @@ try (LogicWorld shop = LogicWorld.open("FakeShop", tempDir)) {
 ```
 
 `customVariables()` and `cooldowns()` are `Variables.custom(owner, storage)` and `Cooldowns.of(owner, storage)` over
-the world's storage; `quit(player)` takes a player offline as a quit does; `close()` stops the traces, closes the
+the world's storage; `boosters()`, `dynamicValues()`, `contributions()` and `auditLog()` are the plugin's
+`BoosterManager`, `DynamicValues`, `Contributions` and `AuditLog` over it (the booster engine registered with the stock
+types); `deliveries()` brings up an in-memory PlayerData layer with the core's `deliveries` section and answers
+`Deliveries.get()`; `quit(player)` takes a player offline as a quit does; `close()` stops the traces, closes the
 storage and forgets the plugin and its types. A test that holds player state with `scope: held` calls
 `HeldPlayerState.forget(uuid, null)` in its tear-down: the state is one per player, static.
+
+### Economy
+
+```java
+ECoreTestWorld world = Platforms.strict().ignoringPlatformRegistrations().mainThreadInline()
+        .withInventory(36).install();                        // a TestInventory as evernifecore:inventory
+
+TestCurrency gems = Economies.currency("fakeshop:gems", CurrencyOwner.Kind.PLAYER, CurrencyOwner.Kind.GROUP)
+        .balance(CurrencyOwner.player(alex.getUniqueId()), 100);
+world.withCurrency(plugin, gems, "gems");                    // registered in Currencies until the world closes
+gems.getTakes();                                             // takes that moved funds
+
+TestInventory inventory = world.platform().getTestInventory();
+inventory.add(alex, ItemSpec.of("minecraft:dirt", 64));      // what did not fit comes back
+inventory.count(alex, ItemMatcher.of("minecraft:iron_ingot"));
+```
+
+`Economies.currency(id[, kinds])` is an in-memory `AbstractCurrency` (every kind when none is named);
+`Economies.inMemory().balance(uuid, amount).build()` / `Economies.absent()` are the doubles of the `money` bridge
+(`ECoreTestWorld.withEconomy`). `withInventory(slots)` gives each player `slots` slots of 64 items of one id; without
+it an item cost or effect fails naming that builder.
 
 ### Actions and provenance: `ActionWorld`
 
@@ -347,14 +371,14 @@ List<String> problems = PlatformConformance.check(myPlatform);
 PlatformConformance.checkArgParsers(plugin, expectedContextualParsers);
 PlatformConformance.summarize(myPlatform);
 
-EconomyConformance.check(provider);                          // read-only
-EconomyConformance.checkMutating(provider, scratchAccount);  // moves money on an account you name
+EconomyConformance.check(currency);                              // read-only
+EconomyConformance.checkMutating(currency, scratchOwner, caller);  // moves money on a wallet you name
 
 ECEventConformance.checkAll(MyEvent.class, MyOtherEvent.class);
 ```
 
 `PlatformConformance` is what a new `IPlatform` implementation is held to. `EconomyConformance` is the
-same idea for an `IEconomyProvider` - see [Economy](Economy). `ECEventConformance` holds an `ECEvent`
+same idea for a `Currency` - see [Economy](Economy). `ECEventConformance` holds an `ECEvent`
 subtype to the names its platform base reserves; it checks the classes you name, so a new event only
 becomes guarded once you add it to the call - see [Events](Events).
 
@@ -382,7 +406,7 @@ runs the same three against the platform a real server registered, inside the se
 | `Logs.captureThrowing(Runnable)` | the same, letting the exception through |
 | `Locales.perPlayerLocale(baseDir)` | a world where each reader has their own language; `reader(name, lang)` builds one |
 | `Locales.message(plugin, key, langAndText...)` | a `LocaleMessage` built inline |
-| `Economies.inMemory().balance(uuid, amount).build()` | a working economy provider; `Economies.absent()` is none at all |
+| `Economies.inMemory().balance(uuid, amount).build()` | a working `money` bridge; `Economies.absent()` is none at all; `Economies.currency(id[, kinds])` a currency of its own ([Economy](#economy)) |
 | `EventBuses.mirroring()` / `mirroring(handler)` | an [event bus](Events) that mirrors into its audiences without being the global one; the second form gives it an `ECEventExceptionHandler` of its own |
 | `EventBuses.installExceptionHandler(bus, handler)` | swaps the handler of any bus - the global one included - and hands back the previous one to restore |
 | `new FailingExceptionHandler()` | the handler that fails the test: a broken subscriber or watch callback becomes an `AssertionError` at the post, with the real failure as its cause |

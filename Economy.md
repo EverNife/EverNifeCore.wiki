@@ -1,113 +1,220 @@
 # Economy
 
-One entry point on every platform: **`FCEcoUtil`**, in `br.com.finalcraft.evernifecore.util`. It works
-the same on Bukkit and Hytale, and your plugin never imports Vault.
+Money, a plugin's points, a clan vault and experience are all the same thing to the core: a **`Currency`**, in
+`br.com.finalcraft.evernifecore.economy`. A plugin finds one by id, names whose wallet it touches with a
+`CurrencyOwner` and says who is asking with a `Caller`:
 
 ```java
-import br.com.finalcraft.evernifecore.util.FCEcoUtil;
+import br.com.finalcraft.evernifecore.economy.Currencies;
+import br.com.finalcraft.evernifecore.economy.Currency;
+import br.com.finalcraft.evernifecore.economy.CurrencyOwner;
+import br.com.finalcraft.evernifecore.economy.EcoResponse;
+import br.com.finalcraft.evernifecore.logic.Caller;
 
-// The 90% case: charge, and let the player know when the balance is short
-if (!FCEcoUtil.ecoTake(player, 500).warnIfInsufficient(player)) {
-    return;
+Currency money = Currencies.money();                      // always there, registered or not
+Caller caller = Caller.of(getPluginData(), "shop/buy");
+
+EcoResponse paid = money.take(CurrencyOwner.player(player.getUniqueId()), new BigDecimal("500"), caller);
+if (!paid.warnIfInsufficient(player)) {
+    return;                                               // the player already got "not enough <currency>"
 }
 
-double balance          = FCEcoUtil.ecoGet(uuid);
-BigDecimal balanceExact = FCEcoUtil.ecoGetInBigDecimal(uuid);
-FCEcoUtil.ecoGive(uuid, 250);
-
-EcoResponse response = FCEcoUtil.ecoSet(uuid, 1000);
-if (!response.isSuccess()) {
-    getLog().warning("eco set failed: {}", response);
-}
-
-String pretty = FCEcoUtil.ecoFormat(1234.5); // rendered by the economy plugin itself
+BigDecimal balance = money.getBalance(CurrencyOwner.player(uuid));
+money.give(CurrencyOwner.player(uuid), new BigDecimal("250"), caller);
+money.transfer(CurrencyOwner.player(buyer), CurrencyOwner.player(seller), price, caller);
+FancyText pretty = money.format(balance);
 ```
 
-Every verb takes an `IPlayerData`, a `UUID` or an `FPlayer`, in `double` and `BigDecimal` forms. The
-`double` overloads convert once, here; everything below compares with `compareTo` only.
+Your plugin never imports Vault. The one-line shortcuts of [`FCEcoUtil`](#fcecoutil---the-one-liner-facade) still
+work and go through the same `Currencies.money()`.
 
-## EcoResponse
+## `Currency`
 
-Mutations (`ecoGive`, `ecoTake`, `ecoSet`) answer with an `EcoResponse`, because a boolean cannot tell
-"the balance was already the target" from "the provider refused":
+| Member | Contract |
+|---|---|
+| `getId()` | `owner:name` - `evernifecore:money`, `finaleconomy:gold` |
+| `getDisplayName()` / `format(amount)` | how the currency names itself and renders an amount |
+| `getSpec()` | the `NumericSpec` (scale, rounding, floor, ceiling) every amount follows |
+| `isAvailable()` | false while nothing can move - `money` with no economy plugin behind it |
+| `supports(kind)` | whether it keeps wallets for `PLAYER`, `GROUP` or `GLOBAL` (`money`: players only) |
+| `getBalance(owner)` | never null; zero for an owner it has no wallet for, and while unavailable |
+| `has(owner, amount)` | true for zero or less; a hint - only `take` decides |
+| `take` / `give` / `set(owner, amount, caller)` | move money; answer an `EcoResponse` |
+| `transfer(from, to, amount, caller)` | take, then give; when the give fails the take is given back |
+
+A `Currency` is also a `MutableVariable<BigDecimal>` of the same id: `{evernifecore:money}` in a definition, or a
+`compare` condition, reads the balance of the context's owner (see [Logic](Logic)).
+
+**Thread:** the verbs run on the caller's thread and never block on I/O. A currency that needs a specific thread says
+so on its class (the experience currencies need the main thread).
+
+### `CurrencyOwner`
+
+`CurrencyOwner.player(uuid)`, `group(id)`, `global()`. `CurrencyOwner.of(progressOwner)` maps a logic owner (empty for
+a region or a world, which have no wallets). In a config it is written `player:<uuid>`, `group:<id>` or `global`
+(`CurrencyOwner.parse` / `toString`).
+
+### `EcoResponse`
 
 | Member | What it gives you |
 |---|---|
 | `isSuccess()` | whether money ended where you asked |
-| `getReason()` | `SUCCESS`, `INSUFFICIENT_FUNDS`, `INVALID_AMOUNT`, `PROVIDER_ERROR` |
+| `getReason()` | `SUCCESS`, `INSUFFICIENT_FUNDS`, `INVALID_AMOUNT`, `PROVIDER_ERROR`, `UNSUPPORTED_OWNER`, `UNAVAILABLE` |
 | `getAmount()` | the amount the call asked for |
 | `getBalance()` | the balance after the call, or the current one when it failed (never null) |
-| `getDetail()` | the provider's own error text, on `PROVIDER_ERROR` |
-| `warnIfInsufficient(FPlayer)` | sends the localized "not enough money" message when funds were short, and returns `isSuccess()` |
+| `getDetail()` | the text that explains a failure (the provider's error, what to install, which owner kinds work) |
+| `getCurrency()` | the `Currency` that answered |
+| `warnIfInsufficient(FPlayer)` | sends the localized "not enough" message, formatted by that currency, when funds were short; returns `isSuccess()` |
 
-`warnIfInsufficient` uses the balance the response already carries, so there is no second read and no
-window between checking and charging.
+## The rules every currency keeps
 
-## The semantics every implementation owes
-
-These hold on Vault v1, on VaultUnlocked and on Hytale - the differences between them used to leak into
-plugins:
+Every implementation extends **`AbstractCurrency`**. Its public verbs are `final` and apply the rules in this order,
+before the implementation runs:
 
 | Call | Result |
 |---|---|
-| negative amount | `INVALID_AMOUNT`; the economy plugin is never called |
-| `ecoGive` / `ecoTake` of zero | success, nothing moves |
-| `ecoSet` to the balance the account already has | **success** - reaching the target is not a failure |
-| `ecoTake` without funds | `INSUFFICIENT_FUNDS`; the balance never goes negative |
-| `ecoHasEnough` of zero or less | `true` |
-| transaction the provider refuses | `PROVIDER_ERROR` carrying its text - never a silent success |
-| `ecoGet` on an account the economy does not know | zero, never null |
+| negative amount | `INVALID_AMOUNT`; nothing is called |
+| an owner kind the currency does not `supports` | `UNSUPPORTED_OWNER`, the detail naming the kinds it has |
+| the currency is not `isAvailable()` | `UNAVAILABLE`, the detail saying what to install |
+| zero | success, nothing moves |
+| `take` without funds | `INSUFFICIENT_FUNDS`; the balance never goes below the floor |
+| `set` to the balance the wallet already has | success |
+| a refusal by the economy plugin | `PROVIDER_ERROR` carrying its text - never a silent success |
 
-Calls are **synchronous**: make them from the main thread. Thread-safety is whatever the economy plugin
-offers.
-
-## A server without economy
-
-Every `FCEcoUtil` call throws `IllegalStateException` with an actionable message - reads included. A
-shop that silently charges nothing is worse than one that fails loudly.
-
-To degrade on purpose, gate on availability:
+**Nothing throws for a missing economy.** A move answers `UNAVAILABLE`, a read answers zero, `has` answers false.
+Gate on availability to degrade on purpose:
 
 ```java
-if (FCEcoUtil.isEcoAvailable()) {
+if (Currencies.money().isAvailable()) {
     registerShopCommands();
 }
 ```
 
-The console tells the two failure modes apart, because the fix differs:
+## Events
 
-- *"Vault plugin was not found"* - install Vault/VaultUnlocked.
-- *"Vault is present but no Economy plugin registered an economy service"* - Vault is there and nothing
-  is behind it (with a hint about CMI's economy module and FinalEconomy).
-- *"No economy provider registered - this is an EverNifeCore platform wiring bug"* - not your server's
-  fault: the platform module failed to register anything at all.
+Each only when something listens, on `ECEventBus.global()` (and mirrored to the platform bus):
 
-The diagnostic runs **once**, on the first tick, when every plugin has enabled - an economy that
-registers after EverNifeCore is normal and produces no warning at all.
+- **`BalanceChangeEvent`** - exactly one per change: `getCurrency()`, `getOwner()`, `getBefore()`, `getAfter()`,
+  `getDelta()`, `getCause()` (`GIVE`, `TAKE`, `SET`, `TRANSFER_OUT`, `TRANSFER_IN`, `TRANSFER_REFUND`), `getCaller()`.
+- **`TransferEvent`** - one per `transfer`: `getFrom()`, `getTo()`, `getAmount()`, `getTake()`, `getGive()`,
+  `getRefund()` (the give-back when the second leg failed), `isSuccess()`, `getCaller()`.
 
-## Multi-currency, banks and provider extras
+An [`AuditLog`](Audit-Log) records the ones its own plugin caused.
 
-Out of scope on purpose: the contract is single-currency. When you need more, take the wheel:
+## `Currencies` - the registry
+
+| Call | What it does |
+|---|---|
+| `Currencies.money()` | the `money` currency (`evernifecore:money`, alias `vault`), present even before the core registers it |
+| `register(owner, currency, aliases...)` | adds a currency **and** a variable of the same id; gone when the owner shuts down |
+| `find(idOrAlias)` / `require(idOrAlias)` | look one up; `require` throws a text listing what is registered |
+| `getAll()` / `registry()` | every currency / the `TypeRegistry<Currency>` behind it |
+| `unregisterAll(owner)` | called for you at the owner's shutdown |
+
+Registered by the core: `evernifecore:money` (alias `vault`). On Bukkit also `evernifecore:exp-levels` (alias
+`levels`) and `evernifecore:exp-points` (alias `xp`): an online player's experience, players only, main thread.
+
+## Your own currency
+
+Extend `AbstractCurrency` and write the five storage verbs; the rules and the events come from the base. An
+`everylibs` `Balance` gives a wallet whose `tryTake` checks and takes in one step, so two racing takes never spend the
+same funds:
 
 ```java
-IEconomyProvider provider = EverNifeCore.getProviders().getEconomy();
-net.milkbowl.vault2.economy.Economy vault2 = (net.milkbowl.vault2.economy.Economy) provider.getHandle();
+public final class GemsCurrency extends AbstractCurrency {
+
+    private final Map<CurrencyOwner, Balance> wallets = new ConcurrentHashMap<>();
+
+    public GemsCurrency() {
+        super("myplugin:gems", FancyText.of("Gems"), NumericSpec.POINTS);   // 2 decimals, floor 0
+    }
+
+    @Override public boolean supports(CurrencyOwner.Kind kind) { return kind == CurrencyOwner.Kind.PLAYER; }
+
+    @Override public BigDecimal getBalance(CurrencyOwner owner) {
+        Balance balance = wallets.get(owner);
+        return balance != null ? balance.get() : BigDecimal.ZERO;
+    }
+
+    @Override protected EcoResponse withdraw(CurrencyOwner owner, BigDecimal amount) {
+        Balance balance = wallet(owner);
+        return balance.tryTake(amount)
+                ? EcoResponse.success(amount, balance.get())
+                : EcoResponse.insufficientFunds(amount, balance.get());
+    }
+
+    @Override protected EcoResponse deposit(CurrencyOwner owner, BigDecimal amount) {
+        return EcoResponse.success(amount, wallet(owner).give(amount));
+    }
+
+    @Override protected EcoResponse overwrite(CurrencyOwner owner, BigDecimal amount) {
+        return EcoResponse.success(amount, wallet(owner).set(amount));
+    }
+
+    private Balance wallet(CurrencyOwner owner) {
+        return wallets.computeIfAbsent(owner, key -> Balance.of(getSpec()));
+    }
+}
+
+// on enable
+Currencies.register(getPluginData(), new GemsCurrency(), "gems");
 ```
 
-`getHandle()` is the escape hatch to the underlying economy object. What you do with it is tied to that
-specific economy API, so guard it accordingly.
+Persisting the wallets is the plugin's job (a `PDSection` with a `Balance` field, a repository of its own).
+`isAvailable()` defaults to true; override `describeUnavailable()` / `describeUnsupported(kind)` for the texts.
 
-## Implementing a provider
+## `LevelCurve`
 
-An economy plugin can register itself instead of going through Vault:
+Maps experience to a level: `LevelCurve.linear(expPerLevel)`, `quadratic(a, b)` (the total for level `n` is
+`a*n^2 + b*n`), `table(totals)`. `levelOf(exp)`, `expFor(level)`, `progressWithin(exp)`; a table has a `getMaxLevel()`.
+
+## Config codecs
+
+Registered by the core, so a plugin config can hold these types directly:
+
+| Type | Written as |
+|---|---|
+| `Currency` | its id: `money`, `finaleconomy:gold` |
+| `CurrencyOwner` | `player:<uuid>`, `group:<id>`, `global` |
+| `LevelCurve` | `{ type: linear, per-level: 1000 }`, `{ type: quadratic, a: 2.5, b: 40 }`, `{ type: table, totals: [100, 300, 700] }` |
+| `Balance` | the plain number, read back under `NumericSpec.MONEY` (reapply another spec in `postLoad`) |
+
+## `money` and the economy bridge
+
+`money` reads, on every call, the `IEconomyProvider` the platform registered: `VaultIntegration` on Bukkit prefers
+**VaultUnlocked** (V2) and falls back to classic **Vault** (V1); Hytale has `HyVaultIntegration` (VaultUnlocked). The
+bridge is internal: plugins talk to `Currency`. An economy plugin that does not go through Vault still registers its
+own bridge:
 
 ```java
 EverNifeCore.getProviders().getBaseProvider().register(IEconomyProvider.class, myProvider);
 ```
 
-`IEconomyProvider` is BigDecimal-only and UUID-keyed. Verify an implementation with
-`EconomyConformance` from `evernifecore-common-tests`: `check(provider)` is read-only, and
-`checkMutating(provider, scratchAccount)` exercises the money-moving rules on an account you name.
+`IEconomyProvider` is BigDecimal-only and UUID-keyed; the amount rules live in `AbstractCurrency`, so a bridge only
+reaches the economy. `LazyEconomyProvider` resolves the economy on first use. `getHandle()` is the escape hatch to the
+underlying economy object, for a feature the contract does not cover - what you do with it is tied to that API.
 
-Registering a provider replaces whatever the platform found, so do it when your economy should be the
-one EverNifeCore uses.
+## `FCEcoUtil` - the one-liner facade
+
+`br.com.finalcraft.evernifecore.util.FCEcoUtil` stays as the shortcut over `Currencies.money()`, with the core as the
+`Caller`: `ecoGive`, `ecoTake`, `ecoSet`, `ecoHasEnough`, `ecoGet` / `ecoGetInBigDecimal`, `ecoFormat`,
+`isEcoAvailable`, each taking an `IPlayerData`, a `UUID` or an `FPlayer`, in `double` and `BigDecimal` forms, and
+answering an `EcoResponse`.
+
+```java
+if (!FCEcoUtil.ecoTake(player, 500).warnIfInsufficient(player)) {
+    return;
+}
+```
+
+Use `Currency` directly for another currency, a group or global wallet, a transfer, or a `Caller` of your own (which
+is what an [audit log](Audit-Log) files the change under).
+
+## Testing
+
+`evernifecore-common-tests` has the doubles (see [Testing Toolkit](Testing-Toolkit#economy)):
+`Economies.currency(id[, kinds])` builds a `TestCurrency` (in-memory wallets, `balance(owner, amount)` seeds one,
+`getTakes()` counts the takes that moved funds), `ECoreTestWorld.withCurrency(owner, currency, aliases...)` registers it
+for the world, `Economies.inMemory()` / `Economies.absent()` are the `money` bridge doubles.
+`EconomyConformance.check(currency)` is read-only; `checkMutating(currency, scratchOwner, caller)` exercises the rules
+on a wallet you name - run both against your own currency.

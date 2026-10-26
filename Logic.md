@@ -103,6 +103,7 @@ Every effect takes the **modifiers**, read by the engine and never by the type:
 | `as: player\|console` | who runs it - only for a type that takes a sender (`command`); anywhere else it is a parse error |
 | `target: self\|group\|region-players\|world-players` | whom it applies to; each target gets its own derived context, its owner's provider lists them |
 | `scope: permanent\|held` | `held` holds the change for the context's `StateHolder` and gives it back when it lets go - only for a holdable type |
+| `to: <destination>` | where what the effect gives goes: `inventory`, `pending` or a plugin's destination - only for a type that hands something over (`give-item`, `money`); see [Deliveries](Deliveries#destinations) |
 
 ### `scope: held`
 
@@ -194,8 +195,8 @@ Conditions.registry().register(getPluginData(), TypeDescriptor.<Condition>of("fi
 | Kind | Types |
 |---|---|
 | condition | `all`, `any`, `none`, `at-least`, `optional`, `compare` (`variable`, `op`, `amount`), `permission` (`node`) |
-| cost | `repeat` (`counter`, `limit`, `cooldown`, `window`, `reach`, `persistent`) |
-| effect | `message` (`text`), `command` (`command`, takes `as`), `set`/`add` (`variable`, `amount`), `teleport` (`world`, `x`, `y`, `z`); holdable: `gamemode` (`value`), `fly` (`value`), `potion-effect` (`effect`, `level`, `duration`), `player-time` (`value`, `relative`), `player-weather` (`value`) |
+| cost | `repeat` (`counter`, `limit`, `cooldown`, `window`, `reach`, `persistent`), `money` (`amount` - a number or a `{variable}` -, `currency`, default `money`), `item` (`item` id - a bare name matches any namespace -, `amount`; taken from the inventory all or nothing) |
+| effect | `money` (`amount`, `currency`, `boosted` default true - see [Boosters](Boosters)), `give-item` (`item`, `amount`, `expires`; what does not fit becomes a [delivery](Deliveries)), `message` (`text`), `command` (`command`, takes `as`), `set`/`add` (`variable`, `amount`), `teleport` (`world`, `x`, `y`, `z`); holdable: `gamemode` (`value`), `fly` (`value`), `potion-effect` (`effect`, `level`, `duration`), `player-time` (`value`, `relative`), `player-weather` (`value`) |
 | variable | `exp-level`, `exp-points`, `health`, `food`, `gamemode` (mutable), `permission` (`node`), `placeholder` (`text`), `playtime`, `stat` (`name`), `custom` (`id`) |
 | owner | `player`, `global`, `region`, `world` |
 
@@ -229,7 +230,7 @@ effects:
 Every step writes an `AuditEntry` (`kind`, `caller`, `owner`, instant, text, optional amount and cause) to the
 context's `AuditTrail`: `CONDITION_FAILED`, `CONDITION_THREW`, `COST_TAKEN`, `COST_REFUNDED`, `REFUND_FAILED`,
 `EFFECT_APPLIED`, `EFFECT_FAILED`, `DEFERRED_DROPPED`, `GATE_DENIED`, `GATE_PAID`, `HELD`, `RELEASED`. The trail is
-in memory, one per run.
+in memory, one per run; an [`AuditLog`](Audit-Log) is the persisted record a plugin keeps of what it moved.
 
 On the bus, each only when something listens: `GateCheckEvent`, `GatePrePayEvent` (cancellable), `CostTakeEvent`,
 `CostRefundEvent`, `EffectApplyEvent` (cancellable, `setEffect` replaces what runs), `GatePaidEvent`,

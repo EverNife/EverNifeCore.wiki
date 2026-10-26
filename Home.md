@@ -42,6 +42,10 @@ This wiki is the **developer guide**.
 | Open inventory GUIs, and regions a player may edit            | [GUI Framework](GUI-Framework)                                     |
 | Hook Vault, PAPI, WorldEdit, protection plugins               | [Integrations](Integrations)                                       |
 | Charge, pay and read balances on any economy plugin           | [Economy](Economy)                                                 |
+| Multiply a gain for a while (VIP, events, bought x2)          | [Boosters](Boosters)                                               |
+| Keep what did not fit for the player to claim later           | [Deliveries](Deliveries)                                           |
+| Record who paid what to whom                                  | [Audit Log](Audit-Log)                                             |
+| Prices that move with use, goals filled together              | [Dynamic Values](Dynamic-Values)                                   |
 | Ask or answer "does A ignore B?" across plugins               | [Player Ignore](Player-Ignore)                                     |
 | Target many Minecraft versions from one JAR                   | [Version Compatibility](Version-Compatibility)                     |
 | Reach the Forge side of a hybrid server                       | [Forge Hybrids](Forge-Hybrids)                                     |

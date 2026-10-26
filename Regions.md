@@ -116,7 +116,7 @@ regions.load(policy)
 
 ## Flags
 
-A flag is a subclass of `Flag<T>` (`br.com.finalcraft.evernifecore.flag`; the 50 core flags and `CoreFlags` in
+A flag is a subclass of `Flag<T>` (`br.com.finalcraft.evernifecore.flag`; the 56 core flags and `CoreFlags` in
 `flag.core`) registered in `FlagRegistry.get()` - never a listener of its own. What a flag decides on - the action
 contexts, `Actor`, `EventSource`, `EventSourceUsage` - lives in `br.com.finalcraft.evernifecore.action`, and what the
 session flags change on a player (`HeldPlayerState`, `IPlayerStateAccess`) in `player.state`. Its key
@@ -136,14 +136,19 @@ comes back live when the flag registers again.
 
 **What each flag declares:** its `FlagType` (`FlagTypes.TRISTATE`, `INTEGER`, `DOUBLE`, `TEXT`, `LOCATION`
 `world|x|y|z`, `WEATHER`, `AMOUNT_EVERY` `2 every 5s`, `EFFECT` `speed:2`, `TEXT_LIST` (`;`-separated),
-`EFFECT_LIST` (`,`-separated), `listOf(type, separator)`, `enumOf(Enum.class)`, `jackson(id, Pojo.class)` typed as
-`k=v k2="two words"`); its default (`getDefault()`, `null` = the flag does nothing where nobody sets it); how a
-tie between regions of one band resolves (`resolveTie`); the event sources it needs (`getNeeds()`); its
+`EFFECT_LIST` (`,`-separated), `AMOUNT_EVERY_LIST`, `BOOSTERS`, `effects(flag, holdableOnly)` and `gate(flag)` (a logic
+definition kept with the node it was written as, a `FlagDefinition`), `listOf(type, separator)`, `enumOf(Enum.class)`,
+`jackson(id, Pojo.class)` typed as `k=v k2="two words"`); its default (`getDefault()`, `null` = the flag does nothing
+where nobody sets it); its scope (`getScope()`: `PLACE`, a value about a place, or `ACTOR`, a value that may also follow
+the player); how its layers join (`getResolver()`, among `getAcceptedResolvers()` - see
+[Groups and resolution](#groups-and-resolution)); the channels it touches and how it meets the flags sharing one
+(`getChannels()`, `getInteractions()`); the event sources it needs (`getNeeds()`); its
 `FlagCategory` - `PROTECTION` (asked about an action), `SESSION` (an effect while the player is inside) or
 `DATA` (only carries a value); whether a bypass lifts it (`isBypassable()`).
 
 **Tristate.** `Tristate.TRUE`, `FALSE`, `UNDEFINED`. A flag's name says what TRUE does: `deny-pvp = TRUE`
-denies PvP. Every `DenyFlag` defaults to FALSE and resolves a tie to TRUE.
+denies PvP. Every `DenyFlag` defaults to FALSE and joins equally specific layers with `prefer-among-equals` TRUE:
+two regions of one band that disagree deny.
 
 **A value of type `TEXT` is the rest of the line, stored literally - quotes included.** `/fp flag arena
 deny-message Protected area` stores `Protected area`; typed with quotes, the player sees the quotes. Write
@@ -156,13 +161,13 @@ construction, registered first): `deny-block-break-mobs` refines `deny-block-bre
 for it, and its parent is not asked. Where no region defines the refinement it reads the value of its nearest
 defined ancestor, and the decision stays the refinement's own. `RegionLookup.resolve` and `explain` climb the
 same way: `explain(CoreFlags.DENY_BLOCK_BREAK_MOBS, region, null)` in a region that only sets
-`deny-block-break = TRUE` answers TRUE, `getFlag()` names `deny-block-break`, and the steps show the
-refinement's own look first and then the climb. Defined, a refinement never climbs: `deny-block-break-mobs =
+`deny-block-break = TRUE` answers TRUE, `getFlag()` names `deny-block-break`, and the layers are those of
+`deny-block-break`. Defined, a refinement never climbs: `deny-block-break-mobs =
 FALSE` frees mobs where `deny-block-break = TRUE` still holds everyone else.
 
 **Region hierarchy.** A region that does not define a flag reads its parent's (and its groups'), then the
-grandparent's - a `Resolution.Reason.INHERITED` value. A parent never competes in its own priority band while one
-of its children is a candidate: the child speaks for it (`SKIPPED_ANCESTOR`).
+grandparent's - a `Resolution.Reason.INHERITED` layer. A parent never competes beside one of its children that is a
+candidate: the child carries its values.
 
 ### Writing a flag
 
@@ -201,6 +206,25 @@ FlagRegistry.get().register(pd, new DenyBucketFlag());   //before load(): stored
   the player's state and gives it back on leaving extends `PlayerStateFlag<T>`; one that acts on an interval
   implements `TickingFlag<T>` and needs `EventSource.TICK`.
 - **Data**: `FlagCategory.DATA` with `EventSource.NONE`, like `teleport-point`.
+- **Scope and joining**: a flag that may follow the player (a party's buff) overrides `getScope()` to `ACTOR`; a flag
+  whose layers should add up, multiply or concatenate instead of the first one winning overrides `getResolver()` and
+  `getAcceptedResolvers()` with `FlagResolvers` (`firstDefined()`, `preferAmongEquals(winner)`, `sumByInterval()`,
+  `unionMaxLevel()`, `concat()`, `productCapped(...)`, `max()`, `min()`). A flag that changes the same thing as
+  another (a slot of the player's state, a damage channel) names it in `getChannels()`, and one of the two declares
+  `FlagInteraction.with(otherKey, "what happens")` in `getInteractions()` - two undeclared flags on one channel fail
+  to register, naming both:
+
+```java
+@Override
+public Set<String> getChannels() {
+    return Collections.singleton("slot:flight");
+}
+
+@Override
+public Set<FlagInteraction> getInteractions() {
+    return Collections.singleton(FlagInteraction.with(CoreFlags.ALLOW_FLY.getKey(), "TRUE wins over allow-fly = FALSE"));
+}
+```
 
 Unregistering is automatic in the default `onECPluginShutdownPre` (`FlagRegistry.get().unregisterAll(owner)`);
 stored values go back to raw and nothing is deleted.
@@ -209,71 +233,97 @@ stored values go back to raw and nothing is deleted.
 
 ## The flag catalog
 
-The core registers 50 flags (`CoreFlags.all()`, owner `evernifecore`, each a public static field of
-`CoreFlags`). "deny" = a `DenyFlag`: Tristate, default FALSE, a tie resolves TRUE, TRUE denies what it
-applies to. A value "with no default" does nothing where no region sets it. Every flag is lifted by the
+The core registers 56 flags (`CoreFlags.all()`, owner `evernifecore`, each a public static field of
+`CoreFlags`). "deny" = a `DenyFlag`: Tristate, default FALSE, equal layers prefer TRUE, TRUE denies what it
+applies to. **Scope** says whether a holder that follows the player may carry the flag (`ACTOR`) or only a place
+(`PLACE`). **Joins as** is the strategy that joins the layers, then the others the settings may pick with `resolve:`.
+**Collides with** names the flags it shares a channel with; the rule is under the tables. A value "with no default" does nothing where no region sets it. Every flag is lifted by the
 bypass permissions except `deny-pvp`. The Hytale column says where Hytale differs; "boot warning" means the
 flag has no effect there and the core logs one WARN line for it at boot.
 
 ### Protection
 
-| Key | Value | Source | What it does | Hytale |
-|---|---|---|---|---|
-| `deny-pvp` | deny | DAMAGE | cancels damage to a player or fake player when a player is behind the attacker; **not bypassable** | same, a projectile carries its shooter |
-| `invincible` | deny | DAMAGE | cancels damage dealt to a player by an entity or a block explosion | cancels every damage to a player, environment causes included |
-| `deny-damage-animals` | deny | DAMAGE | animals cannot be hurt | an animal is an NPC whose attitude is not hostile |
-| `deny-damage-from-mobs` | deny | DAMAGE | a monster or animal with no player behind it cannot hurt a player | same |
-| `deny-block-break` | deny, trigger 1 s | BREAK | breaking, a mob changing a block, burning, pistons, the blocks of an explosion | every hit of a break is asked |
-| `deny-block-break-mobs` | refines `deny-block-break` | BREAK | the same, for animals and monsters as the actor (an enderman, a creeper's blast) | an explosion is the environment's, never a mob's |
-| `deny-block-break-environment` | refines `deny-block-break` | BREAK | fire burning, a block or entity-less explosion | every explosion |
-| `deny-block-break-fake-players` | refines `deny-block-break` | BREAK | fake players (`FCBukkitUtil.isFakePlayer`) | never matches: Hytale has no fake player |
-| `deny-block-place` | deny | PLACE | placing, a mob placing, lighting fire (not its spread), pistons | the block is the item in hand |
-| `deny-block-place-environment` | refines `deny-block-place` | PLACE | fire lit by lava or lightning | not verified |
-| `deny-block-place-fake-players` | refines `deny-block-place` | PLACE | fake players | never matches |
-| `deny-fire-spread` | deny | FIRE_SPREAD | fire spreading (`BlockIgniteEvent` SPREAD, `BlockSpreadEvent` of fire) | boot warning |
-| `deny-fluid-flow` | deny | FLUID | a fluid flowing in from outside the region | boot warning |
-| `deny-explosion` | deny | EXPLOSION | cancels the whole explosion | boot warning: the blocks are still kept one by one by `deny-block-break` |
-| `deny-explosion-mobs` | refines `deny-explosion` | EXPLOSION | explosions of animals and monsters (a creeper) | boot warning |
-| `deny-interact` | deny, `TypeFilterSettings` | INTERACT | using a block or an entity | use events and the Secondary/Ability1-4 interaction chains |
-| `deny-interact-blocks` | refines `deny-interact` | INTERACT | using a block | in an interaction chain the block key is `hytale:Unknown` |
-| `deny-interact-entities` | refines `deny-interact` | INTERACT | using an entity | same |
-| `deny-spawn` | deny, `TypeFilterSettings` | SPAWN | creatures spawning (spawn eggs pass) | the NPC added with `AddReason.SPAWN` is removed before it ticks |
-| `deny-spawn-monster` | refines `deny-spawn` | SPAWN | monsters | a hostile NPC |
-| `deny-spawn-animal` | refines `deny-spawn` | SPAWN | animals | a non-hostile NPC |
-| `deny-item-pickup` | deny, `TypeFilterSettings` | ITEM_PICKUP | picking items up (any living entity from 1.12, only players before) | only the interactive pickup has an event |
-| `deny-item-drop` | deny, `TypeFilterSettings` | ITEM_DROP | a player dropping items | same |
-| `deny-vehicle` | deny | VEHICLE | placing, breaking or entering a vehicle | boot warning |
-| `deny-vehicle-place` | refines `deny-vehicle` | VEHICLE | placing one (before 1.13: the use of the minecart or boat item) | boot warning |
-| `deny-vehicle-break` | refines `deny-vehicle` | VEHICLE | breaking one | boot warning |
-| `deny-vehicle-enter` | refines `deny-vehicle` | VEHICLE | entering one | boot warning |
-| `deny-entry` | deny, `EntryDenySettings`, trigger 250 ms | MOVE | entering the region: the step is reverted, a teleport cancelled, a vehicle sent back | a tick per player reverts with a `Teleport` |
-| `deny-exit` | deny, `MoveDenySettings`, trigger 250 ms | MOVE | leaving it | same |
-| `deny-teleport-in` | deny, `MoveDenySettings` | MOVE | teleporting in | the teleport happens and the player is sent back |
-| `deny-teleport-out` | deny, `MoveDenySettings` | MOVE | teleporting out | same |
-| `deny-entry-with-message` | `denied=<tristate> message=<text>`, no default, `EntryDenySettings` | MOVE | denies the entry and sends that message; a tie keeps the one that denies | same as `deny-entry` |
+| Key | Value | Scope | Joins as | Collides with | Source | What it does | Hytale |
+|---|---|---|---|---|---|---|---|
+| `deny-pvp` | deny | ACTOR | `prefer-among-equals` (or `first-defined`) |  | DAMAGE | cancels damage to a player or fake player when a player is behind the attacker; **not bypassable** | same, a projectile carries its shooter |
+| `invincible` | deny | ACTOR | `prefer-among-equals` (or `first-defined`) | `damage-multiplier`, `damage-over-time` | DAMAGE | cancels damage dealt to a player by an entity or a block explosion | cancels every damage to a player, environment causes included |
+| `deny-damage-animals` | deny | PLACE | `prefer-among-equals` (or `first-defined`) |  | DAMAGE | animals cannot be hurt | an animal is an NPC whose attitude is not hostile |
+| `deny-damage-from-mobs` | deny | ACTOR | `prefer-among-equals` (or `first-defined`) |  | DAMAGE | a monster or animal with no player behind it cannot hurt a player | same |
+| `deny-block-break` | deny, trigger 1 s | PLACE | `prefer-among-equals` (or `first-defined`) |  | BREAK | breaking, a mob changing a block, burning, pistons, the blocks of an explosion | every hit of a break is asked |
+| `deny-block-break-mobs` | refines `deny-block-break` | PLACE | `prefer-among-equals` (or `first-defined`) |  | BREAK | the same, for animals and monsters as the actor (an enderman, a creeper's blast) | an explosion is the environment's, never a mob's |
+| `deny-block-break-environment` | refines `deny-block-break` | PLACE | `prefer-among-equals` (or `first-defined`) |  | BREAK | fire burning, a block or entity-less explosion | every explosion |
+| `deny-block-break-fake-players` | refines `deny-block-break` | PLACE | `prefer-among-equals` (or `first-defined`) |  | BREAK | fake players (`FCBukkitUtil.isFakePlayer`) | never matches: Hytale has no fake player |
+| `deny-block-place` | deny | PLACE | `prefer-among-equals` (or `first-defined`) |  | PLACE | placing, a mob placing, lighting fire (not its spread), pistons | the block is the item in hand |
+| `deny-block-place-environment` | refines `deny-block-place` | PLACE | `prefer-among-equals` (or `first-defined`) |  | PLACE | fire lit by lava or lightning | not verified |
+| `deny-block-place-fake-players` | refines `deny-block-place` | PLACE | `prefer-among-equals` (or `first-defined`) |  | PLACE | fake players | never matches |
+| `deny-fire-spread` | deny | PLACE | `prefer-among-equals` (or `first-defined`) |  | FIRE_SPREAD | fire spreading (`BlockIgniteEvent` SPREAD, `BlockSpreadEvent` of fire) | boot warning |
+| `deny-fluid-flow` | deny | PLACE | `prefer-among-equals` (or `first-defined`) |  | FLUID | a fluid flowing in from outside the region | boot warning |
+| `deny-explosion` | deny | PLACE | `prefer-among-equals` (or `first-defined`) |  | EXPLOSION | cancels the whole explosion | boot warning: the blocks are still kept one by one by `deny-block-break` |
+| `deny-explosion-mobs` | refines `deny-explosion` | PLACE | `prefer-among-equals` (or `first-defined`) |  | EXPLOSION | explosions of animals and monsters (a creeper) | boot warning |
+| `deny-interact` | deny, `TypeFilterSettings` | PLACE | `prefer-among-equals` (or `first-defined`) |  | INTERACT | using a block or an entity | use events and the Secondary/Ability1-4 interaction chains |
+| `deny-interact-blocks` | refines `deny-interact` | PLACE | `prefer-among-equals` (or `first-defined`) |  | INTERACT | using a block | in an interaction chain the block key is `hytale:Unknown` |
+| `deny-interact-entities` | refines `deny-interact` | PLACE | `prefer-among-equals` (or `first-defined`) |  | INTERACT | using an entity | same |
+| `deny-spawn` | deny, `TypeFilterSettings` | PLACE | `prefer-among-equals` (or `first-defined`) |  | SPAWN | creatures spawning (spawn eggs pass) | the NPC added with `AddReason.SPAWN` is removed before it ticks |
+| `deny-spawn-monster` | refines `deny-spawn` | PLACE | `prefer-among-equals` (or `first-defined`) |  | SPAWN | monsters | a hostile NPC |
+| `deny-spawn-animal` | refines `deny-spawn` | PLACE | `prefer-among-equals` (or `first-defined`) |  | SPAWN | animals | a non-hostile NPC |
+| `deny-item-pickup` | deny, `TypeFilterSettings` | ACTOR | `prefer-among-equals` (or `first-defined`) |  | ITEM_PICKUP | picking items up (any living entity from 1.12, only players before) | only the interactive pickup has an event |
+| `deny-item-drop` | deny, `TypeFilterSettings` | ACTOR | `prefer-among-equals` (or `first-defined`) |  | ITEM_DROP | a player dropping items | same |
+| `deny-vehicle` | deny | PLACE | `prefer-among-equals` (or `first-defined`) |  | VEHICLE | placing, breaking or entering a vehicle | boot warning |
+| `deny-vehicle-place` | refines `deny-vehicle` | PLACE | `prefer-among-equals` (or `first-defined`) |  | VEHICLE | placing one (before 1.13: the use of the minecart or boat item) | boot warning |
+| `deny-vehicle-break` | refines `deny-vehicle` | PLACE | `prefer-among-equals` (or `first-defined`) |  | VEHICLE | breaking one | boot warning |
+| `deny-vehicle-enter` | refines `deny-vehicle` | PLACE | `prefer-among-equals` (or `first-defined`) |  | VEHICLE | entering one | boot warning |
+| `deny-entry` | deny, `EntryDenySettings`, trigger 250 ms | PLACE | `prefer-among-equals` (or `first-defined`) |  | MOVE | entering the region: the step is reverted, a teleport cancelled, a vehicle sent back | a tick per player reverts with a `Teleport` |
+| `deny-exit` | deny, `MoveDenySettings`, trigger 250 ms | PLACE | `prefer-among-equals` (or `first-defined`) |  | MOVE | leaving it | same |
+| `deny-teleport-in` | deny, `MoveDenySettings` | PLACE | `prefer-among-equals` (or `first-defined`) |  | MOVE | teleporting in | the teleport happens and the player is sent back |
+| `deny-teleport-out` | deny, `MoveDenySettings` | PLACE | `prefer-among-equals` (or `first-defined`) |  | MOVE | teleporting out | same |
+| `deny-entry-with-message` | `denied=<tristate> message=<text>`, no default, `EntryDenySettings` | PLACE | `prefer-among-equals` (or `first-defined`) |  | MOVE | denies the entry and sends that message; of equal layers the one that denies wins | same as `deny-entry` |
+| `entry-gate` | a `Gate` `{require: [...], cost: [...]}`, no default, `EntryGateSettings` | PLACE | `first-defined` |  | MOVE | entering checks the conditions every time and charges the costs through the gate's audited `pay` as `charge` says; a player who fails is sent back and told why | same as `deny-entry` |
+| `damage-multiplier` | a number, no default, `DamageMultiplierSettings` | ACTOR | `product-capped` (or `max`, `first-defined`) | `invincible` | DAMAGE | scales the damage a player takes (layers multiply within `floor`/`cap`); an `invincible` player is denied first. Bukkit asks it for a hit by an entity or a block explosion | every damage to a player, environment causes included, scaled in the filter group |
 
 ### Session, data and time
 
-| Key | Value | Source | What it does | Hytale |
-|---|---|---|---|---|
-| `greeting` | text, no default | MOVE | a message on entering | |
-| `farewell` | text, no default | MOVE | a message on leaving | |
-| `deny-message` | text, no default (data) | none | what every deny flag tells the denied player, and `blocked-commands` too | |
-| `teleport-point` | location, no default (data) | none | where the `tp` verb sends | |
-| `spawn-point` | location, no default (data) | RESPAWN | who dies inside respawns there, ahead of the bed | boot warning |
-| `track-changes` | Tristate (data), `TrackChangesSettings` | BREAK, PLACE, EXPLOSION | keeps the terrain journal of the region (see [Terrain](#terrain)) | warns for EXPLOSION but journals breaks, hits, places and explosion blocks; no entities |
-| `time-lock` | `time=DAY\|NOON\|NIGHT\|MIDNIGHT relative=<bool>`, no default, `TimeLockSettings` | MOVE | the player's clock, ramped (`smoothTransition`, `transition`) | a client time override |
-| `weather-lock` | `clear`, `rain` or a weather id of the server | MOVE | the player's weather | boot warning (no capability) |
-| `game-mode` | `SURVIVAL`, `CREATIVE`, `ADVENTURE`, `SPECTATOR` | MOVE | the game mode while inside (no SPECTATOR before 1.8) | only ADVENTURE and CREATIVE act |
-| `allow-fly` | Tristate, default UNDEFINED, a tie resolves FALSE | MOVE | TRUE lets the player fly; FALSE grounds everyone but a spectator | same |
-| `force-fly` | Tristate, default UNDEFINED, a tie resolves TRUE | MOVE, FLIGHT_TOGGLE | puts the player flying and cancels the landing | boot warning for FLIGHT_TOGGLE; entering still puts the player flying |
-| `potion-effects` | `effect:level` list (`speed:2,jump`), no default | MOVE, TICK | keeps the effects on, renewed by the region tick; on leaving only what it gave is taken | the level is ignored, the effect id carries it |
-| `command-on-enter` | `;`-separated lines, `player:` / `console:` each, no default | MOVE | runs the commands on entering, placeholders resolved | |
-| `command-on-exit` | same | MOVE | on leaving | |
-| `heal` | `N every T`, no default | MOVE, TICK | heals up to full | |
-| `feed` | `N every T`, no default | MOVE, TICK | feeds up to full | boot warning (no capability) |
-| `damage-over-time` | `N every T`, no default, `DamageOverTimeSettings` | MOVE, TICK | damage through armor; `ignoreArmor: true` lowers the health straight | same (`DamageSystems.executeDamage`) |
-| `hunger-over-time` | `N every T`, no default | MOVE, TICK | takes food | boot warning (no capability) |
+| Key | Value | Scope | Joins as | Collides with | Source | What it does | Hytale |
+|---|---|---|---|---|---|---|---|
+| `greeting` | text, no default | PLACE | `first-defined` |  | MOVE | a message on entering |  |
+| `farewell` | text, no default | PLACE | `first-defined` |  | MOVE | a message on leaving |  |
+| `deny-message` | text, no default (data) | PLACE | `first-defined` |  | none | what every deny flag tells the denied player, and `blocked-commands` too |  |
+| `teleport-point` | location, no default (data) | PLACE | `first-defined` |  | none | where the `tp` verb sends |  |
+| `spawn-point` | location, no default (data) | PLACE | `first-defined` |  | RESPAWN | who dies inside respawns there, ahead of the bed | boot warning |
+| `track-changes` | Tristate (data), `TrackChangesSettings` | PLACE | `prefer-among-equals` (or `first-defined`) |  | BREAK, PLACE, EXPLOSION | keeps the terrain journal of the region (see [Terrain](#terrain)) | warns for EXPLOSION but journals breaks, hits, places and explosion blocks; no entities |
+| `time-lock` | `time=DAY\|NOON\|NIGHT\|MIDNIGHT relative=<bool>`, no default, `TimeLockSettings` | ACTOR | `first-defined` | `effects-while-inside` | MOVE | the player's clock, ramped (`smoothTransition`, `transition`) | a client time override |
+| `weather-lock` | `clear`, `rain` or a weather id of the server | ACTOR | `first-defined` | `effects-while-inside` | MOVE | the player's weather | boot warning (no capability) |
+| `game-mode` | `SURVIVAL`, `CREATIVE`, `ADVENTURE`, `SPECTATOR` | ACTOR | `first-defined` | `effects-while-inside` | MOVE | the game mode while inside (no SPECTATOR before 1.8) | only ADVENTURE and CREATIVE act |
+| `allow-fly` | Tristate, default UNDEFINED, equal layers prefer FALSE | ACTOR | `prefer-among-equals` (or `first-defined`) | `effects-while-inside`, `force-fly` | MOVE | TRUE lets the player fly; FALSE grounds everyone but a spectator | same |
+| `force-fly` | Tristate, default UNDEFINED, equal layers prefer TRUE | ACTOR | `prefer-among-equals` (or `first-defined`) | `allow-fly`, `effects-while-inside` | MOVE, FLIGHT_TOGGLE | puts the player flying and cancels the landing | boot warning for FLIGHT_TOGGLE; entering still puts the player flying |
+| `potion-effects` | `effect:level` list (`speed:2,jump`), no default | ACTOR | `union-max-level` (or `concat`, `first-defined`) | `effects-while-inside` | MOVE, TICK | keeps the effects on, renewed by the region tick; on leaving only what it gave is taken | the level is ignored, the effect id carries it |
+| `command-on-enter` | `;`-separated lines, `player:` / `console:` each, no default | PLACE | `concat` (or `first-defined`) |  | MOVE | runs the commands on entering, placeholders resolved |  |
+| `command-on-exit` | same | PLACE | `concat` (or `first-defined`) |  | MOVE | on leaving |  |
+| `heal` | `N every T` list (`2 every 1s, 5 every 10s`), no default | ACTOR | `sum-by-interval` (or `first-defined`) | `damage-over-time` | MOVE, TICK | heals up to full |  |
+| `feed` | `N every T` list (`2 every 1s, 5 every 10s`), no default | ACTOR | `sum-by-interval` (or `first-defined`) | `hunger-over-time` | MOVE, TICK | feeds up to full | boot warning (no capability) |
+| `damage-over-time` | `N every T` list, no default, `DamageOverTimeSettings` | ACTOR | `sum-by-interval` (or `first-defined`) | `heal`, `invincible` | MOVE, TICK | damage through armor; `ignoreArmor: true` lowers the health straight | same (`DamageSystems.executeDamage`) |
+| `hunger-over-time` | `N every T` list (`2 every 1s, 5 every 10s`), no default | ACTOR | `sum-by-interval` (or `first-defined`) | `feed` | MOVE, TICK | takes food | boot warning (no capability) |
+| `effects-on-enter` | list of logic effects (`[{type: message, text: hi}]`), no default | PLACE | `concat` (or `first-defined`) |  | MOVE | applies the effects on entering; an effect whose plugin is absent stays as written, skipped and shown `(pending: <type>)` in `info` | the effects Hytale supports |
+| `effects-on-exit` | same | PLACE | `concat` (or `first-defined`) |  | MOVE | on leaving | same |
+| `effects-while-inside` | holdable effects only (`gamemode`, `fly`, `potion-effect`, `player-time`, `player-weather`) | ACTOR | `concat` (or `first-defined`) | `allow-fly`, `force-fly`, `game-mode`, `potion-effects`, `time-lock`, `weather-lock` | MOVE | holds them while the value applies and gives them back on leaving or quitting; any other effect is refused when read, naming `effects-on-enter` | the slots Hytale supports |
+| `boosters` | list of `on=<gain> factor=<n>` or `bonus=<n>` (one of the two), no default (data) | ACTOR | `concat` (or `first-defined`) |  | none | carries boosters for the booster engine to read |  |
+
+Declared interactions (the flag on the left declares it):
+
+- `invincible` with `damage-over-time`: invincible = TRUE: no damage over time.
+- `invincible` with `damage-multiplier`: invincible = TRUE: nothing to multiply.
+- `allow-fly` with `force-fly`: force-fly = TRUE flies the player even where allow-fly = FALSE grounds them.
+- `heal` with `damage-over-time`: the two add up to one net change per shared interval.
+- `feed` with `hunger-over-time`: the two add up to one net change per shared interval.
+- `effects-while-inside` with `game-mode`, `allow-fly`, `force-fly`, `time-lock`, `weather-lock` and `potion-effects`: the first holder of a slot saves what the player had, the last gives it back.
+
+The six flags over the logic module are classes of `flag.core`: `EffectsFlag` (`onEnter()`, `onExit()`),
+`EffectsWhileInsideFlag`, `EntryGateFlag`, `BoostersFlag` (values `BoosterEntry`: `on`, `factor`, `bonus`) and
+`DamageMultiplierFlag`. Their effect and gate values are `FlagDefinition`s - the parsed definition with the node it
+was written as, which is what is stored, shown and compared; `Effects.getPendingType(effect)` names the type an
+element waits for. `damage-multiplier` writes its factor on the hit (`DamageContext.multiplyDamage(flag, factor)`,
+read by `getDamageMultiplier()`) and the platform's damage listener applies it; `entry-gate` remembers what a
+player paid in `RegionPlayerSession.getPaidGates()`; `effects-while-inside` gives its slots back through
+`HeldPlayerState.releaseAll(holder, player)`.
 
 A plugin adds its own flags beside these: FinalProtection's `blocked-commands` (a `;`-separated list, its own
 event source `finalprotection:command`, Bukkit only - Hytale has no event before a command) is the example.
@@ -290,6 +340,7 @@ with a no-arg constructor, `@Comment` on the fields). Every flag has the three b
 | `triggerInterval` | `0s` (every effect runs) | the least time between two effects of the flag (a deny message, a sound) on the same player; a flag raises the floor with `getDefaultTriggerInterval()` (`deny-block-break` 1 s, the movement flags 250 ms) |
 | `revalidationInterval` | none | how often a session flag re-checks a player standing inside, overriding an `interval` revalidation |
 | `bypassPermission` | none | a node of the server owner's choice that also lifts the flag, read from the settings in effect in each region where the flag is read |
+| `resolve` | none (the flag's default strategy) | the id of the strategy that joins the layers, among those the flag accepts (the "Joins as" column); one outside the list fails the server's settings at register and a region's override when set, naming the accepted ones |
 
 The core's settings types:
 
@@ -302,6 +353,8 @@ The core's settings types:
 | `PlayerStateSettings` | the player-state flags and `potion-effects` | `restore`: `PERSISTENT` (default) or `MEMORY` (see [Sessions](#sessions-entering-staying-leaving)) |
 | `TimeLockSettings` | `time-lock` | `restore` plus `smoothTransition` (true) and `transition` (2 s) |
 | `DamageOverTimeSettings` | `damage-over-time` | `ignoreArmor` (false) |
+| `EntryGateSettings` | `entry-gate` | those of `EntryDenySettings` plus `charge`: `ONCE_PER_SESSION` (default; once per login while the server runs), `EVERY_ENTRY`, `PER_WINDOW` with `window` (`daily at 00:00`, `weekly on monday at 00:00`); the conditions are checked on every entry |
+| `DamageMultiplierSettings` | `damage-multiplier` | `floor` (0) and `cap` (10): the bounds of the product, read by `product-capped` |
 | `TrackChangesSettings` | `track-changes` | `persistence` (`MEMORY` / `DISK`), `blocks`, `nbt`, `entities` (all true) |
 
 **Two levels.** The **server** level is `flag.getSettings()`: the code defaults, or
@@ -346,24 +399,59 @@ builders.setFlag(CoreFlags.DENY_BLOCK_BREAK, Tristate.FALSE);                   
 ```
 
 Members by UUID (with an optional deadline), by permission or by predicate; `getGroupIfPresent`,
-`removeGroup`, `getGroups()`. Among the player's groups of one region that define the flag, the highest
-`priority` wins. Something a predicate reads changed? `RegionLookup.get().invalidate(uuid)`.
+`removeGroup`, `getGroups()`. Something a predicate reads changed? `RegionLookup.get().invalidate(uuid)`.
+
+**Holders and the envelope.** A region and a group of a region are `FlagHolder`s of scope `PLACE`. A plugin may
+register holders that follow the player wherever they stand (a party, a guild) in `ActorHolders.register(owner,
+provider)`; they are `ACTOR` holders and carry only `ACTOR` flags (`FlagHolder.accepts`; a value the flag refuses
+is ignored and warned once). Every value has an envelope, a `FlagValue`:
+
+```java
+arena.setFlag(CoreFlags.HEAL, FlagValue.permanent(Collections.singletonList(AmountEvery.parse("50 every 1s")))
+        .withMode(FlagMode.SET)      //replaces every layer after it (ADD, the default, joins them)
+        .withPriority(10)            //compared before the contextual order
+        .withLock(true));            //a marker: a locked layer comes before any priority
+```
+
+`since` is stamped from `ECClock.now()`. Storage writes the envelope beside the value - `mode` only when `set`,
+`priority` only when not 0, `lock` only when true, `since` always:
+
+```yaml
+evernifecore:heal: { value: "0 every 1s", mode: set, lock: true, since: "2026-10-24T18:41:00Z" }
+```
+
+A value stored before the envelope existed reads as `add`, priority 0, no lock and the oldest possible `since`.
 
 **How a value is resolved** (`RegionLookup.resolve(flag, world, x, y, z, player)`, `resolve(flag, player)`,
 `tristate`, `isTrue`):
 
 1. **Bypass** - `evernifecore.region.bypass.*`, `evernifecore.region.bypass.<owner>.<name>`, or the flag's
    `bypassPermission` in any region there: the flag reads its default (only for a bypassable flag).
-2. The regions at the point, highest priority band first; a parent of another candidate is skipped.
-3. In each region: the player's groups' value, else the region's own, else the nearest ancestor's (groups
-   included).
-4. The first band with a value decides; regions of that band that disagree go through the flag's tie rule.
-5. Nothing anywhere: the flag's default. For a refinement, the climb to its parent flag (above) happens here.
+2. **Collect the layers.** For each region at the point (a parent of another candidate is skipped): every value of
+   the nearest of it and its ancestors that defines anything for the player - each group of that region that
+   contains the player and the region's own value. Then the holders of the player in `ActorHolders`.
+3. **Order them**: `lock` first, then the written `priority` (highest first), then the contextual order - by the
+   region's priority, a group before its region, the regions before the holders that follow the player - and the
+   newest `since` among what is left equal.
+4. **Cut** after the first layer in `mode: set`: the layers after it read `CUT_BY_SET`.
+5. **Join** what is left with the flag's resolver (or the one `resolve:` names in the settings in effect):
+   `first-defined` (the first layer), `prefer-among-equals` (the first, unless an equally ranked layer holds the
+   preferred value), `sum-by-interval` (`2 every 1s` + `10 every 1s` = `12 every 1s`; other intervals keep their own
+   entry), `union-max-level` (`speed:1` + `speed:2` = `speed:2`), `concat`, `product-capped` (within the settings'
+   bounds), `max`, `min`.
+6. Nothing anywhere: the flag's default. For a refinement, the climb to its parent flag (above) happens here.
+
+Two locked layers that disagree where regions overlap are a conflict: the most specific wins, the other reads
+`LOCK_OVERRULED`, and it is reported when the owner loads, on `setFlag` and in `region info`.
 
 `resolve(flag, region, player)` is what one region alone gives, ignoring its neighbours. `explain(...)` is the
-same question step by step: a `Resolution` with `getValue()`, `getSource()` (the region, null for a default or a
-bypass), `getReason()` (`GROUP_VALUE`, `LOCAL_VALUE`, `INHERITED`, `BYPASS`, `DEFAULT`, `TIE`), `getFlag()` and
-`getSteps()`. The `here` verb prints it, hover included.
+same question with the work shown: a `Resolution` with `getValue()`, `getSource()` (the `FlagHolder` of the first
+counted layer, null for a default or a bypass), `getRegion()` (its region, when there is one), `getReason()`
+(`GROUP_VALUE`, `LOCAL_VALUE`, `INHERITED`, `ACTOR_VALUE`, `BYPASS`, `DEFAULT`), `getFlag()`, `getResolver()`,
+`getLayers()` (every layer in order, each with its `FlagValue`, rank and `Use`: `COUNTED`, `CUT_BY_SET`,
+`NOT_COUNTED`, `LOCK_OVERRULED`) and `getCountedLayers()`. The `here` verb prints every layer and what the resolver
+did with it; `info` shows each value's envelope, the strategy, lock conflicts and declared interactions; the `flag`
+and `group flag` verbs take `--mode add|set`, `--priority <n>` (`-p`) and `--lock`.
 
 **Deciding an action.** `RegionLookup.get().decide(context)` takes an `ActionContext` (`BlockContext`,
 `DamageContext`, `EntityContext`, `SpawnContext`, `ExplosionContext`, `FluidContext`, `ItemContext`,

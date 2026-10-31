@@ -140,7 +140,10 @@ themselves to the core: `AddWorldEvent`/`RemoveWorldEvent` call `HyPlatform.fire
 `HyActionContexts` builds the contexts. A player acts as himself and is his own root
 (`ECEntityType.PLAYER`). An NPC gets its type from what the server exposes,
 `WorldSupport.getDefaultPlayerAttitude()`: `HOSTILE` is `MONSTER`, every other attitude `ANIMAL`, an NPC
-with no `WorldSupport` is `NPC` - and it never has a player behind it. Anything else is `OTHER`. Keys
+with no `WorldSupport` is `NPC` - and it never has a player behind it. An NPC also carries `hytale:<uuid>` as its
+`Actor.getNpc()` (`hytale.npc.HyNpcProvider`, registered on enable): a `Use` of it raises `interact-npc` from the
+same use System, with the held item, and `find`/`getLocation`/`getName` read the live entity on its world thread -
+Hytale stores no NPC position apart from it. See [NPCs](Npcs). Anything else is `OTHER`. Keys
 are `hytale:<asset id>` exactly as the server spells it (`hytale:Sheep`, `hytale:Tool_Hoe_Crude`). The
 public API names no block type for a placement, nor for the block an interaction chain starts at: a
 placement is keyed by the item in hand, and a chain's block is `hytale:Unknown`.

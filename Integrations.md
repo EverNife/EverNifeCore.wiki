@@ -188,9 +188,32 @@ OntimeManager.removeProvider(provider);      // shutdown -> boolean
 successor registered never evicts it (and gets `false`). After a removal the answer is the core's
 fallback - **zero for everyone** - not the Bukkit statistic default.
 
+## NPC plugins
+
+The core recognises the NPCs of three Bukkit plugins, all by reflection - none is a dependency, and the three are in
+the core's `softdepend` so they load first. `McNpcProviders` registers the three on every server; one whose plugin is
+absent answers `isAvailable() == false` (the API class is looked up once) and is never asked anything else.
+
+| Provider | Plugin | NPC | `NpcRef` | Location / name | Click (`interact-npc`) |
+|---|---|---|---|---|---|
+| `citizens` | Citizens 2 | an entity | `citizens:<numeric id>` | `getStoredLocation()` / `getFullName()` | `NPCRightClickEvent` |
+| `fancynpcs` | FancyNpcs | a packet NPC | `fancynpcs:<NpcData id>` | `NpcData.getLocation()` / `getDisplayName()` | `NpcInteractEvent`, `RIGHT_CLICK` only |
+| `znpcsplus` | ZNPCsPlus 2 | a packet NPC | `znpcsplus:<entry id>` | `Npc.getLocation()` in its world / the entry id | `NpcInteractEvent`, `RIGHT_CLICK` only |
+
+- **Entity or packet.** A Citizens NPC is a real entity: `Npcs.resolve(entity)` names it, a kill of it carries its
+  `NpcRef`, and any entity with the `NPC` metadata is classified `ECEntityType.NPC`. FancyNpcs and ZNPCsPlus draw their
+  NPCs with packets - there is no entity on the server, so they are only ever heard clicked.
+- **Clicks.** Each provider subscribes to its plugin's click (`registerEvent` on the event class by name) only while
+  `interact-npc` is needed, and posts `InteractNpcActionEvent.Pre` (a cancel cancels the plugin's click) and `Post`.
+  Citizens is heard through its own event because it cancels the Bukkit interact of an NPC that runs commands.
+- **Left clicks** are not raised: an action context has no click kind yet.
+- **Your own provider.** A plugin that owns NPCs implements `NpcProvider` and calls `Npcs.register(plugin, provider)`;
+  see [NPCs](Npcs#registering-a-provider).
+
 ## See also
 
 - [Placeholders](Placeholders) - resolving and registering placeholders.
+- [NPCs](Npcs) - `NpcRef`, `Npcs`, `Actor.getNpc()`, `near-npc`.
 - [Version Compatibility](Version-Compatibility) - WorldGuard/WorldEdit version wrappers.
 - [Architecture Overview](Architecture-Overview) - where integrations are initialized in the startup
   sequence.

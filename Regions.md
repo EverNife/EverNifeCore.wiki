@@ -480,7 +480,8 @@ asked in stages (an explosion as a whole, then each block) goes through one
 
 Who acts is an `Actor` (`ENTITY`, `BLOCK`, `ENVIRONMENT`; `getKey()` a `TypeKey` like `minecraft:creeper`,
 `getEntityType()` an `ECEntityType` - `PLAYER`, `FAKE_PLAYER`, `ANIMAL`, `MONSTER`, `NPC`, `OTHER` -,
-`getRootPlayer()` the player behind it, the TNT lighter for instance). A member passes because the root of the
+`getRootPlayer()` the player behind it, the TNT lighter for instance; `getNpc()` the `NpcRef` of an NPC a provider
+recognised, null otherwise - see [NPCs](Npcs)). A member passes because the root of the
 actor is them; a mob, fire or a piston has no root - only `actors` / `exceptActors` or a refinement frees them.
 
 **Handlers per region.** `region.setFlagHandler(pd, flag, ctx -> ...)` hears `DENIED`, `ALLOWED`, `APPLIED` and

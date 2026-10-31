@@ -34,6 +34,7 @@
 - [Regions](Regions)
 - [Groups](Groups)
 - [Notifications](Notifications)
+- [NPCs](Npcs)
 - [Logic](Logic)
 - [Provenance](Provenance)
 - [Scheduler & Threading](Scheduler-and-Threading)

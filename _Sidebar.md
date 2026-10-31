@@ -40,6 +40,7 @@
 - [Scheduler & Threading](Scheduler-and-Threading)
 - [Items & NBT](Items-and-NBT)
 - [Screens](Screens)
+- [Menus](Menus)
 - [Integrations](Integrations)
 - [Economy](Economy)
 - [Boosters](Boosters)

@@ -52,7 +52,7 @@ Drop `EverNifeCore-3.0.1.jar` and `ECoreConformance-3.0.1.jar` into `plugins/`, 
 | `/ecc list` | the suites, in the order `run all` takes them |
 | `/ecc run <suite\|all> [--player <p>] [--cid <id>]` | runs the suites' main cases |
 | `/ecc write <suite\|all> ...` / `/ecc read <suite\|all> ...` | the halves that must survive a restart (`nbt`, `playerdata`): write, restart, read |
-| `/ecc gui <screen> <player>` | opens one sample screen and leaves it open, for a client to look at |
+| `/ecc screen <screen> <player>` | opens one sample screen and leaves it open, for a client to look at |
 | `/ecc click <player>` | hands the player the selection wand and arms the recorder for one block click |
 | `/ecc actions <player>` | subscribes to the command and break posts and records that player's, for the `actions` suite |
 | `/ecc text <player>` | sends the text-metrics lines, for a client to read back what it drew |
@@ -67,7 +67,7 @@ Cases that need a player are `SKIPPED` without `--player`, and a skipped case ne
 | `platform` | `PlatformConformance`, `ECEventConformance` (the region events) and `EconomyConformance` against `Currencies.money()` (`SKIPPED`, "no economy", on a server without one) |
 | `version` | detected version, server software, the NMS revision with the two strings it was resolved from, world height, action bar, PlaceholderAPI detection |
 | `commands` | registration, dispatch and tab-complete on the real command map, registering twice, `/list` owned by the core |
-| `gui` | 11 screens: open, window type and size, title, close seen once as `PLAYER_CLOSED` |
+| `screen` | 17 screens: open, window type and size, title, close seen once as `PLAYER_CLOSED`; plus what each exists to show - a pushed and popped screen, a chat prompt that times out, an editable area, a page turned, the seeded layout, `ConfirmScreen`, a seeded delivery claimed from `DeliveriesScreen`, a three-entry `RankingScreen`, an `InputField` asked in chat, a `ProgressBar` drawn at 50%, a `Choice` gated by a permission the player lacks drawn disabled, and a `dependsOn` button that holds `item-pickup` needed only while open |
 | `scheduler` | main-thread hand-off from async, next tick and sync runs never inline |
 | `playerdata` | a `PDSection` written before a restart reads back after it (`write`/`read` only) |
 | `events` | an `ECEvent` reaches the bus and the Bukkit `@EventHandler` once; Forge detection matches the server |
@@ -180,8 +180,8 @@ framework's command-line client, one call per step. For each Minecraft flavor (`
    server is healthy) - then reads the boot's `plugins` and `linkage_errors` from `mc_status`, ops the
    player, arms `/ecc click` and has it click a block;
 3. `ecc run all`, then `ecc write all`;
-4. opens each of the 11 screens and records both sides: what the server says is open
-   (`gui/<screen>.server.json`) and what the client drew (`gui/<screen>.client.json`);
+4. opens each of the 17 screens and records both sides: what the server says is open
+   (`screen/<screen>.server.json`) and what the client drew (`screen/<screen>.client.json`);
 5. restarts the server, reconnects the player, waits until the server sees it online, `ecc read all`;
 6. collects the markers through the framework's event reader into `events.ndjson`, copies the plugin's
    NDJSON reports, and stops everything.
@@ -257,7 +257,7 @@ python -I conformance/scripts/conformance-matrix.py \
     --flavors crucible-1.7.10,mohist-1.12.2,mohist-1.16.5,arclight-1.21.1,paper-1.21.1,hytale-0.7.1
 ```
 
-Output in `build/conformance/`: one folder per flavor (`events.ndjson`, `reports/`, `gui/`,
+Output in `build/conformance/`: one folder per flavor (`events.ndjson`, `reports/`, `screen/`,
 `summary.md`, `driver.log`) and a `summary.md` with the suite x flavor matrix of `passed/failed/skipped`,
 ending with the matrix wall time the driver also prints last. The exit
 code is 0 only when every flavor booted and every suite ended with `failed=0`. `--dry-run` prints the

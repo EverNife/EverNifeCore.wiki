@@ -291,10 +291,10 @@ would deliver, and no framework can rule that out for a server it has never run 
 
 ---
 
-## A GUI close that fails loses the item to the console, not to the player
+## A screen close that fails loses the item to the console, not to the player
 
 Closing a screen reads its editable regions back into their stores and gives back whatever is on the
-cursor. That whole step runs inside a `catch (Throwable)` in `GuiView.release(...)`: a failure there is
+cursor. That whole step runs inside a `catch (Throwable)` in `BukkitScreenSurface.released(...)`: a failure there is
 logged `severe` with its stack trace, and then the close **continues** - `onClose` still runs, the
 teardown still happens, the player still gets a clean-looking window close.
 
@@ -721,7 +721,7 @@ compiles cleanly there and then fails at runtime on a 1.7.10 server - only code 
   and the `ResolutionPhase` that decides when a contextual parameter runs.
 - [[Architecture Overview|Architecture-Overview]] - startup order and the two abstraction seams.
 - [[Java Versions and Toolchains|Java-Versions-and-Toolchains]] - the bytecode/API-floor rules.
-- [[GUI Framework|GUI-Framework]] - editable regions, `StoredInventory` and its thread contract.
+- [[Screens]] - the chest's editable areas, `StoredInventory` and its thread contract.
 - [[Testing Toolkit|Testing-Toolkit]] - the published test engine, and why a lenient double hides bugs.
 - [[Logging and Debug Modules|Logging-and-Debug-Modules]] - the `{}` format in full, and the debug
   switches an admin flips.

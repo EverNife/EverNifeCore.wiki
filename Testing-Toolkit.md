@@ -253,6 +253,30 @@ types); `deliveries()` brings up an in-memory PlayerData layer with the core's `
 storage and forgets the plugin and its types. A test that holds player state with `scope: held` calls
 `HeldPlayerState.forget(uuid, null)` in its tear-down: the state is one per player, static.
 
+### Screens: `ScreenWorld`
+
+`ScreenWorld` opens [screens](Screens) with no server: a strict platform with only what a screen asks for, a
+`RecordingRenderer` registered for the `test` owner, and a tick clock (`TickScheduler`) the test advances.
+
+```java
+try (ScreenWorld world = ScreenWorld.open(tempDir)) {          // optional RendererCapability... for the recorder
+    TestFPlayerSender steve = world.viewer("Steve");
+    ScreenView view = world.open(screen, steve);
+    world.click(view, "buy", ClickGesture.PRIMARY);              // or click(view, slot, gesture, kind)
+    world.advanceTicks(1);                                       // the batched commit lands
+    RecordingSurface surface = world.getRenderer().surfaceOf(view);
+    RenderedIcon shown = surface.getSlot(13);                    // also getApplies(), getLastPatch(slot), getTitles()
+    List<ScreenOpenEvent> opened = world.recorded(ScreenOpenEvent.class);
+    view.close();
+    world.advanceTicks(2);
+}
+```
+
+`answeringPromptsWith(...)`/`answerPrompt(text)` drive the recorder's prompt channel, `withRenderer(other)` adds a
+renderer of the test's own, `tickingWith(...)` hands the clock to another rig. `close()` fails while a view is open
+or a source a screen held (`dependsOn`) is still needed. It lives beside `LogicWorld` (the default deliveries screen
+reads `LogicWorld.deliveries()`).
+
 ### Economy
 
 ```java
@@ -397,12 +421,17 @@ EconomyConformance.check(currency);                              // read-only
 EconomyConformance.checkMutating(currency, scratchOwner, caller);  // moves money on a wallet you name
 
 ECEventConformance.checkAll(MyEvent.class, MyOtherEvent.class);
+
+List<String> failed = RendererConformance.check(myRenderer, screenWorld);
 ```
 
 `PlatformConformance` is what a new `IPlatform` implementation is held to. `EconomyConformance` is the
 same idea for a `Currency` - see [Economy](Economy). `ECEventConformance` holds an `ECEvent`
 subtype to the names its platform base reserves; it checks the classes you name, so a new event only
-becomes guarded once you add it to the call - see [Events](Events).
+becomes guarded once you add it to the call - see [Events](Events). `RendererConformance` is what every
+`ScreenRenderer` is held to: one named scenario per failure (`open-registers-view`, `patch-batches-per-tick`,
+`close-runs-onclose-once`, `prompt-sets-aside-and-restores`, `capability-refusal-teaches`...); the renderer must be
+registered in the `ScreenWorld` it is handed - see [Screens](Screens).
 
 `ECEventConformance` checks three things: the reserved names (`isAsynchronous`, `getEventName`,
 `getHandlers`, `callEvent`), `isCancelled`/`setCancelled` on an event that does not implement

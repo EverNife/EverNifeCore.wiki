@@ -39,7 +39,7 @@
 - [Provenance](Provenance)
 - [Scheduler & Threading](Scheduler-and-Threading)
 - [Items & NBT](Items-and-NBT)
-- [GUI Framework](GUI-Framework)
+- [Screens](Screens)
 - [Integrations](Integrations)
 - [Economy](Economy)
 - [Boosters](Boosters)

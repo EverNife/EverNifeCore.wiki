@@ -1,0 +1,377 @@
+# Screens
+
+**What this page covers:** the screen framework in `br.com.finalcraft.evernifecore.screen` (`:common`) - a
+`Screen` described once and drawn by whichever renderer serves the player, its elements (`Button`, `Label`,
+`PagedList`, `InputField`, `ProgressBar`, `Choice`), click rules over `Gate` and effects, reactivity, the
+`ScreenRenderer` SPI, the four override layers of `Screens.open(player, key, request)`, the core's default
+screens, and `ScreenWorld` for tests. The last part, [The chest renderer](#the-chest-renderer), is the Bukkit
+side (`minecraft.screen`, `:minecraft`): `ChestKind`, editable areas, `ItemStore` and `StoredInventory`.
+
+---
+
+## The one idea to hold on to
+
+A **`Screen`** is a description: a grid, a title, elements on slots. It owns no window. Each player who opens it
+gets a **`ScreenView`** - their own copy of every state, cycle position and page - drawn by a **`ScreenRenderer`**
+chosen for that player and that screen. On Bukkit that renderer is the chest (`evernifecore:chest`); another
+platform, or a client mod, plugs in its own without the screen changing.
+
+```mermaid
+flowchart LR
+    S["Screen<br/>(description, :common)"] -->|"open(player)"| R{"highest priority renderer<br/>that supports the player<br/>and covers the capabilities"}
+    R --> V["ScreenView<br/>(one per viewer)"]
+    V -->|"ElementPatch list, once per tick"| SF["ScreenSurface<br/>(chest, mod, page...)"]
+```
+
+What a slot **looks like** is an `Icon` (an `ItemSpec`, fallback candidates, raw item-data lines, named states,
+per-language text). What a slot **does** is an element with a stable id. `Icon` carries no click and no
+visibility rule; the element does.
+
+---
+
+## A screen in code
+
+```java
+import br.com.finalcraft.evernifecore.screen.Icon;
+import br.com.finalcraft.evernifecore.screen.Layout;
+import br.com.finalcraft.evernifecore.screen.Screen;
+
+Screen<Layout> screen = Screen.of(3).title("§8Shop");          // three rows of nine
+screen.icon(13, Icon.of("minecraft:diamond").displayName("§bBuy a diamond"))
+        .onClick(click -> click.getViewer().sendMessage("bought"));
+screen.open(fPlayer);                                            // CompletableFuture<ScreenView>
+```
+
+- `Screen.of(int rows)`, `Screen.of(Grid)`, `Screen.of(MyLayout.class)` / `Screen.of(layoutInstance)`.
+- `icon(slot | SlotSet, Icon)` answers a **`Button`** (id `slot#<n>` unless `.id("buy")`), so declare the screen
+  in a variable and chain on the button. `Slots.of/at/box/row/column/border/all` build slot sets.
+- `title(String)` or `title(Supplier<String>)` (re-read on every pass; only a renderer with `TITLE_CHANGE` shows
+  the change).
+- `open(FPlayer viewer, Object... args)` - the args fill `{0}`..`{n}` in every text.
+- Also on `Screen`: `key(ScreenKey)`, `owner(ECPluginData)` (the caller logic runs as), `addReplacer(...)`,
+  `subject(IPlayerData)`, `policy(ClickPolicy)`, `debounce(millis)` (200 ms by default),
+  `onClose(Consumer<CloseContext<L>>)`, `onMissingCapability(ScreenFallback)`, `addComponent(...)`.
+
+The viewer is always an `FPlayer`: `ClickContext.getViewer()` and `CloseContext.getViewer()` answer one.
+
+### Elements
+
+| Element | Declared by | What it is |
+|---|---|---|
+| `Button` | `icon(slot, icon)`, `icon(l -> l.FIELD)` | a click (`onClick`, `rule(...)`), a state (`state`, `states`, `cycle`), `visibleWhen`, `every(ticks)`/`render(icon -> ...)`, `dependsOn(...)` |
+| `Label` | `label(l -> l.FIELD)` | text only; a renderer that draws by element shows it as a label |
+| `PagedList<T>` | `list(source)` | one entry per slot of a region, paginated by the region's size; entries are `<id>#<n>`, arrows `<id>#previous`/`<id>#next` |
+| `InputField` | `input(l -> l.FIELD).onInput(spec, (view, value) -> ...)` | a value typed by the viewer: `TEXT_INPUT` renderers draw it in the window, the others ask through their prompt channel and give the screen back |
+| `ProgressBar` | `progress(l -> l.FIELD, State<Double>)` | a ratio 0..1; the patch carries it, and the icon text reads `{progress}` as a whole percentage |
+| `Choice` | `choice(l -> l.FIELD, text, gate, effects)` | a dialogue option: drawn disabled with the reason while its `Gate` fails, picking it pays the gate and runs the effects |
+
+Element ids are checked when a view opens: two elements under one id refuse the open and name both.
+
+```java
+PagedList<Kit, MyLayout> kits = screen.list(() -> kitService.all())
+        .id("kits")
+        .into(l -> l.ENTRY)                       // or into(Slots.box(2, 2, 4, 8))
+        .pagedBy(l -> l.PREVIOUS, l -> l.NEXT)
+        .render((kit, icon) -> icon.displayName("§e" + kit.getName()))
+        .onClick((click, kit) -> kit.give(click.getViewer()));
+```
+
+`list(...)` also takes a `List<T>` or a `PagedList.PageSource<T>` (a page read on demand, `total(...)` for the
+count). A `Pager` handed to `pager(pager)` reads and turns the page from outside.
+
+---
+
+## Clicks: `ClickRule` and `ClickContext`
+
+A click runs the button's `ClickRule`s first, then its plain `onClick`. A rule is a `Gate` (conditions + costs,
+see [Logic](Logic)) plus the effects of success and of denial, for the gestures it names:
+
+```java
+screen.icon(l -> l.BUY).rule(ClickRule.on(ClickGesture.PRIMARY)
+        .gate(Gate.builder().require(hasLevel10).cost(fiveCoins).build())
+        .onSuccess(giveDiamond)
+        .onDeny(tellWhy));
+```
+
+`ClickGesture` is `PRIMARY`, `SECONDARY`, `SHIFT_PRIMARY`, `SHIFT_SECONDARY`, `MIDDLE`, `DOUBLE`, `DROP`,
+`CONTROL_DROP`, `NUMBER_KEY`, `UNKNOWN`. `ClickRule.missingOf(result)` is every failed condition as one line.
+There is no `sound(...)` on the context: the stock `sound` effect does it.
+
+`ClickContext` gives `getViewer()`, `getGesture()`, `getKind()`, `getCursor()` (`ItemSpec`, nullable),
+`getElement()`/`getElementId()`, `getSlot()`, `getView()`, `newExecutionContext()`, and the moves:
+
+| Call | Does |
+|---|---|
+| `open(screen)` / `open(screen, Boolean.class)` | pushes a screen; the future answers what it hands back, and is **cancelled** when nobody answers |
+| `back()` / `back(value)` | pops, handing `value` to the opener |
+| `replace(screen)` | swaps the top without growing the stack |
+| `ask(PromptSpec)` / `ask(question, parser, onAnswer)` | sets the screen aside, asks through the renderer's `PromptChannel`, brings it back |
+| `close()`, `refresh()`, `allowMove()` | close, redraw, let the item move this click would make go through |
+
+`screen.prompt` holds the contract: `Prompt.of("question").timeout(Duration.ofSeconds(30))`, `PromptParser`,
+`PromptResult` (its `Kind`: `VALUE`, `CANCELLED`, `TIMEOUT`...). A renderer without a channel refuses the ask and says so.
+
+---
+
+## State and reactivity
+
+`MutableState<T>` (`get`, `set`, `update`) is a value a screen draws; `dependsOn(state)` on a button or a list
+redraws it when the value changes. Changes reach the renderer **batched**: two invalidations in one tick are one
+`ScreenSurface.apply(List<ElementPatch>)`, carrying only the slots that changed.
+
+`Button.dependsOn(Condition...)` makes a button follow game events: while the view is open, every
+`EventSource` the conditions declare (`Condition.getNeeds()`) is held needed through `EventSourceUsage` - so
+the platform's native listener for it is switched on - and an action of that source by the viewer redraws the
+button. Closing the view releases the holds. A condition with no source is asked again every `sampleEvery(ticks)`
+(20 by default).
+
+```java
+screen.icon(l -> l.CLAIM).dependsOn(hasTheItem)        // a condition that needs item-pickup
+        .visibleWhen(() -> view.test(hasTheItem));
+```
+
+`ScreenOpenEvent` and `ScreenCloseEvent` (with its `CloseReason`) are posted on the core bus when someone listens.
+
+---
+
+## Layouts: the file the admin owns
+
+A layout class names icons by field; the first read seeds `plugins/<Plugin>/guis/<LayoutClass>.yml`, which the
+admin then restyles (item, name, lore, slots, per-language text) without touching code:
+
+```java
+@ScreenLayout(title = "§8Kits", rows = 5)
+public class KitsLayout extends Layout {
+
+    @IconData(slot = {10, 11, 12, 13, 14, 15, 16})
+    public Icon ENTRY = Icon.of("minecraft:chest");
+
+    @IconData(slot = {36})
+    public Icon PREVIOUS = DefaultIcons.previousPage();
+
+    @IconData(slot = {44})
+    public Icon NEXT = DefaultIcons.nextPage();
+
+    @IconData(slot = {0, 8, 36, 44}, background = true)
+    public Icon FRAME = Icon.of(DefaultIcons.pane(DefaultIcons.Color.GRAY));
+}
+
+Screen<KitsLayout> screen = Screen.of(KitsLayout.class);
+screen.icon(l -> l.ENTRY).onClick(...);                     // checked by the compiler, not by a string
+```
+
+`@ScreenLayout`: `title`, `rows` (default 6), `integrateToPAPI`, `locale`. `@IconData`: `slot`, `permission`,
+`background`, `order`, `group`, `locale`. A `DisplayItem` is read as `material:`/`type:`/`id:`, `amount:`,
+`name:`, `lore:`; any other item-data line is kept raw on the `Icon` and applied by the renderer, which warns
+once per (layout, field) when it cannot. An icon's per-language text goes in `addLocale(lang, name, lore...)` -
+giving the same icon a `displayName` too is refused as "the same icon in two places".
+
+Text resolves in one fixed order, whatever order the screen was declared in: the viewer's language block, the
+open's `{0}`..`{n}`, the icon's scopes (`icon.addScope(replacer, object)`), the screen's replacers, its `subject`,
+then PlaceholderAPI when the layout asks for it.
+
+`/ecore screen reload` re-reads the files, `/ecore screen diff` shows what the files change against the code,
+`/ecore screen which <key> [plugin]` names the override layer that answers a key (permission
+`evernifecore.command.screen`).
+
+`DefaultIcons` carries the shared ones (`previousPage()`, `nextPage()`, `confirm()`, `deny()`,
+`wool(Color)`, `pane(Color)`), with mod items first and vanilla as the last candidate.
+
+---
+
+## Renderers
+
+```java
+public interface ScreenRenderer {
+    String getId();
+    int getPriority();
+    Set<RendererCapability> getCapabilities();
+    boolean supports(FPlayer viewer, Screen<?> screen);
+    ScreenSurface open(ScreenView view);
+    ScreenScheduler getScheduler();
+    PromptChannel getPromptChannel();      // nullable
+}
+```
+
+`Screens.registerRenderer(owner, renderer)` puts it in the `renderer` `TypeRegistry`
+(`Screens.registry()`); the owner's shutdown takes it out. On open the core picks the **highest priority**
+renderer that `supports` the viewer and the screen and covers the screen's capabilities:
+
+| `RendererCapability` | Needed when |
+|---|---|
+| `STORAGE_SLOTS` | the screen declares an editable area (`storage(...)`) |
+| `FREE_LAYOUT` | elements are placed off a grid |
+| `TEXT_INPUT` | an `InputField` is drawn in the window instead of asked through the prompt channel |
+| `TEXTURES` | a custom texture is drawn |
+| `TITLE_CHANGE` | the title changes while the window is open |
+
+No renderer covering the screen refuses the open naming the capability and the renderer - or opens
+`onMissingCapability(ScreenFallback.open(otherScreen | otherKey))`.
+
+`ScreenSurface.apply(List<ElementPatch>)` is the single write point. An `ElementPatch` carries the element id,
+its `ElementKind`, the slot, the resolved `RenderedIcon`, the progress ratio and whether it is enabled (and why
+not) - enough for a renderer that draws by element. A grid renderer extends `GridSurface`, which turns patches
+into `writeSlot` calls; the diff lives in the `ScreenView`, so both kinds only ever receive what changed.
+`ScreenSurface.released(CloseReason)` is where a window gives back what it held, before `onClose`.
+
+A renderer reports a window that went away with `Screens.windowClosed(view, reason)` /
+`Screens.viewerGone(uuid, reason)`; `ScreenView.click(slot, gesture, kind, cursor)` and
+`click(elementId, gesture)` route a click (both answer whether the item move may go through, not whether
+something handled the click).
+
+---
+
+## `Screens`: keys, overrides, default screens
+
+A **`ScreenKey`** (`evernifecore:confirm`, `ScreenKey.of(owner, name)`, `ScreenKey.parse`) names a screen others
+may replace. `Screens.open(player, key, ScreenRequest)` resolves it through four layers, most specific first:
+
+1. the caller's replacement - `ScreenRequest.of(owner).withScreen(otherKey)`;
+2. the content owner's override - `ScreenScope.ownedBy(plugin)`, matched on the request's owner;
+3. the server's override - `ScreenScope.server()`, one plugin per key: a second one throws naming both;
+4. the core's default.
+
+```java
+Cancellable undo = Screens.override(myPlugin, ScreenKey.CONFIRM, ScreenScope.server(),
+        ctx -> MyConfirmScreen.of(ctx.getRequest(ConfirmRequest.class)));
+
+Screens.open(player, ScreenKey.RANKING, ScreenRequest.of(myPlugin)
+        .payload(RankingRequest.of(killsRanking).title("§8Top killers")));
+```
+
+The factory is a `Function<ViewContext, Screen<?>>`: `ViewContext` gives the viewer, key, owner, args, locale,
+an `ExecutionContext` and `getRequest(Class<R>)` - the payload, or a refusal that teaches
+`ScreenRequest.of(plugin).payload(...)`. `Cancellable.cancel()` hands the key back to the layer below; a plugin's
+shutdown removes its overrides and closes its views (`Screens.closeOwnedBy`).
+
+The core ships three keys, each a working example with its layout seeded under `guis/`:
+
+| Key | Screen | Request |
+|---|---|---|
+| `ScreenKey.CONFIRM` | `ConfirmScreen` | `ConfirmRequest.of(question[, gate, effects...])`, `.display(item)`, `.dangerous()` (shift-click to confirm), `.owner(plugin)`; `{cost}` in the lore. `Screens.confirm(player, request)` answers `CompletableFuture<Boolean>`, cancelled when the player walks away |
+| `ScreenKey.DELIVERIES` | `DeliveriesScreen` | none: the viewer's pending [deliveries](Deliveries), claimed one by one or all at once; the list fills a moment after the window opens |
+| `ScreenKey.RANKING` | `RankingScreen` | `RankingRequest.of(rankedList).title(...)` over a [`RankedList`](Ranking): the viewer's row marked, a bar to the next position |
+
+The stock effect `open-screen` (`screen`, `args`) opens a key from logic; a context with no player is audited
+and opens nothing.
+
+---
+
+## Testing: `ScreenWorld` and `RendererConformance`
+
+`evernifecore-common-tests` drives screens without a server ([Testing Toolkit](Testing-Toolkit)):
+
+```java
+try (ScreenWorld world = ScreenWorld.open(tempDir)) {
+    ScreenView view = world.open(screen, world.viewer("Steve"));
+    world.click(view, "buy", ClickGesture.PRIMARY);
+    world.advanceTicks(1);
+    RenderedIcon shown = world.getRenderer().surfaceOf(view).getSlot(13);
+    view.close();
+    world.advanceTicks(2);
+}
+```
+
+The `RecordingRenderer` keeps every patch (`RecordingSurface.getApplies()`, `getSlot`, `getLastPatch`);
+`world.recorded(ScreenOpenEvent.class)` reads the bus; `close()` fails when a view is left open or a source is
+still held. `RendererConformance.check(renderer, world)` answers the list of failed scenarios
+(`patch-batches-per-tick`, `close-runs-onclose-once`, `capability-refusal-teaches`...): every renderer passes
+it, the chest included.
+
+---
+
+## The chest renderer
+
+On Bukkit, `ChestScreenRenderer` (`evernifecore:chest`, priority 0, in `minecraft.screen`) draws a screen as a
+vanilla container. It is the fallback every Bukkit player gets, and the only renderer with `STORAGE_SLOTS`
+(plus `TITLE_CHANGE`). The window follows the screen's grid: `Screen.of(rows)` is a chest of 1-6 rows,
+`ChestKind.HOPPER.newScreen()` (or `Screen.of(ChestKind.X.getGrid())`) a hopper, dispenser, brewing stand or
+workbench.
+
+- An icon id is a modern one (`minecraft:red_wool`); before 1.13 coloured wool and glass map to their data
+  value. An icon none of whose candidates the server has is drawn as a barrier (stone before 1.8), warned
+  once per element.
+- A title longer than 32 characters is cut up to 1.8, where the protocol cannot hold it.
+- `FCItemBuilder.asIcon()` turns a built stack into a `screen.Icon`.
+- The chest's prompt channel is the chat (`BukkitChatPromptChannel`).
+
+### Editable areas - `storage(...)`
+
+This is the **one place where a click is not cancelled**, so nothing moves until the declaration names the
+gestures that may:
+
+```java
+screen.storage(l -> l.AREA)                     // or storage(SlotSet)
+        .backedBy(backpack)                      // an ItemStore or a GenericInventory
+        .policy(ClickPolicy.EDIT_ALL)
+        .denyPlace(ChestItems.stacks(stack -> Blacklist.contains(stack)))
+        .onChange(change -> owner.markDirty());
+```
+
+| Call | Meaning |
+|---|---|
+| `backedBy(Object)` | the store filled from when the area opens and written back after every change: an `ItemStore` or a `GenericInventory` |
+| `policy(ClickPolicy)` | which gestures go through; whatever is not named is cancelled |
+| `denyPlace(Predicate<ItemSpec>)` / `allowPlace(...)` | which items may enter; filters add up. `ChestItems.stacks(Predicate<ItemStack>)` writes one over the Bukkit stack |
+| `onChange(Consumer<StorageChange>)` | after every accepted change, on the next tick, and once more when the screen goes away for any reason (`StorageChange.isLast()`); contents as `ItemSpec`s carrying the stack |
+
+`ClickPolicy.EDIT_ALL` is everything a player needs to move an item, minus the two that would duplicate one;
+`ClickPolicy.builder()` is the granular form. A double click (`COLLECT_TO_CURSOR`) is refused on the whole
+screen; a shift-move is `TAKE` leaving the area and `PLACE` arriving from the viewer's inventory. `onChange`
+never saves on its own.
+
+**The invariant:** over any sequence of clicks the sum of the area, the viewer's inventory and their cursor
+does not change. Nothing paints over an editable slot, every gesture the renderer takes apart adds exactly what
+it takes, and the store is only written from what the container holds. Not covered: two screens open on the
+same store at once - the last to close wins, and the log says so.
+
+### `ItemStore` and `StoredInventory`
+
+| | `GenericInventory` | `StoredInventory` |
+|---|---|---|
+| Capacity | unbounded | declared, and enforced |
+| Maximum per slot | whatever the item says | per slot, overridable |
+| Asked before a change | no | `onPreUpdate`, which may refuse it |
+| Told after a change | no | `onPostUpdate` |
+| Stored as | a bare slot map | a versioned envelope |
+
+```java
+StoredInventory backpack = new StoredInventory(27);
+backpack.setMaxStackSize(0, 1);
+backpack.onPreUpdate(event -> event.setCancelled(locked));
+backpack.onPostUpdate(event -> owner.markDirty());
+```
+
+`setItem(UpdateCause, int, ItemStack)` asks `onPreUpdate`, writes when it agrees and tells `onPostUpdate`;
+`setItemSilently` does neither; reads answer copies. `UpdateCause` is `PLAYER` (a gesture in an open screen) or
+`PLUGIN`. A declared maximum is what a shift-click fills up to; an item already in the slot is never cut down.
+
+It persists as a versioned envelope (`version`, `size`, `items`, `maxStackSizes`); a file with no `version` is
+version 1, the old bare slot map. `StoredInventorySchema.registerMigration(n, stored -> ...)` chains upgrades,
+and a missing, unknown or newer version is refused rather than read as an empty chest. A decoder rebuilds one
+through `StoredInventory.restoring(size)` ... `build()`, the one door that skips the thread rule while the
+inventory is nobody's yet.
+
+**Moving an item happens on the server main thread**: `setItem`, `setItemSilently` and `setCapacity` throw from
+any other, naming the thread. Describing an inventory (`setMaxStackSize`, the handlers) and reading it are
+allowed anywhere. See [Scheduler and Threading](Scheduler-and-Threading).
+
+---
+
+## What this framework deliberately does not build
+
+- **Anvil / sign input on the chest.** Free text is the chat prompt channel; another channel plugs into the SPI.
+- **Item identity by UUID or NBT as a default.** Only inside an editable area.
+- **A layout grammar other than slots.** `Slots`, `NamedRegion` and the yml are the only ways to place.
+
+---
+
+## See also
+
+- [Logic](Logic) - `Gate`, `Condition`, `Effect`, the pieces a `ClickRule` is made of
+- [Items and NBT](Items-and-NBT) - `ItemSpec` and the item-data lines a `DisplayItem` is written in
+- [Localization](Localization) - `@FCLocale`, `LocaleMessage` and per-player language
+- [Placeholders](Placeholders) - the replacer engine a screen's text is resolved through
+- [Testing Toolkit](Testing-Toolkit) - `ScreenWorld`, `RendererConformance`
+- [In-Server Conformance](In-Server-Conformance) - the `screen` suite, on every Bukkit flavor
+- [Gotchas and Pitfalls](Gotchas-and-Pitfalls) - what a screen close can lose, and why

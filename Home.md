@@ -39,7 +39,7 @@ This wiki is the **developer guide**.
 | Protect named areas with flags, groups and sessions           | [Regions](Regions)                                                 |
 | Schedule sync/async tasks (virtual threads)                   | [Scheduler & Threading](Scheduler-and-Threading)                   |
 | Build item stacks with NBT                                    | [Items & NBT](Items-and-NBT)                                       |
-| Open inventory GUIs, and regions a player may edit            | [GUI Framework](GUI-Framework)                                     |
+| Open screens (chest GUIs), and regions a player may edit      | [Screens](Screens)                                                 |
 | Hook Vault, PAPI, WorldEdit, protection plugins               | [Integrations](Integrations)                                       |
 | Name an NPC of any NPC plugin, hear it talked to              | [NPCs](Npcs)                                                       |
 | Charge, pay and read balances on any economy plugin           | [Economy](Economy)                                                 |

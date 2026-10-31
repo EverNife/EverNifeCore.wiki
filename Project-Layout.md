@@ -35,7 +35,9 @@ placeholders, cooldowns, player data, config integration, scheduler, and the `FC
 The pieces every subsystem shares sit beside `region`, not inside it: `br.com.finalcraft.evernifecore.action` (the
 action contexts, `Actor`, `EventSource`, `EventSourceUsage`), `evernifecore.flag` / `flag.core` (`Flag<T>`,
 `FlagRegistry`, the core flags), `evernifecore.player.state` (`HeldPlayerState`, `IPlayerStateAccess`),
-`evernifecore.item` (`ItemSpec`) and `evernifecore.time` (`ECClock`, `ECScheduler`). On Bukkit the native listeners
+`evernifecore.item` (`ItemSpec`) and `evernifecore.time` (`ECClock`, `ECScheduler`). Screens are `evernifecore.screen`
+(`Screen`, its elements, the `ScreenRenderer` SPI, overrides and the default screens - see [Screens](Screens)); only
+the chest that draws them on Bukkit lives in `:minecraft`. On Bukkit the native listeners
 that feed the event sources live in `minecraft.action.listener`.
 
 Published as two artifacts: **`evernifecore-common`** (normal view) and
@@ -56,7 +58,7 @@ any final JAR. This is the "platoverride" pattern - the mechanism is detailed on
 ### `minecraft`
 
 The Bukkit/Spigot/Paper implementation - everything under `br.com.finalcraft.evernifecore.minecraft.*`:
-the entry point, the platform providers, item/NBT builders, the GUI framework, Vault/PAPI/WorldEdit
+the entry point, the platform providers, item/NBT builders, the chest renderer of screens (`minecraft.screen`), Vault/PAPI/WorldEdit
 integrations, and version detection.
 
 **This module produces the deployable plugin JAR**, via the `shadowJar` task:

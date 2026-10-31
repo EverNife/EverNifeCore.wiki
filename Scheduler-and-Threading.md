@@ -128,7 +128,7 @@ With no world to ask, each falls back to the server's default rate, `TickingThre
 
 ## Moving an item: what the framework refuses off the main thread
 
-`StoredInventory` (see [GUI Framework](GUI-Framework)) is the one type in the core that **enforces**
+`StoredInventory` (see [Screens](Screens#the-chest-renderer)) is the one type in the core that **enforces**
 the main thread rather than trusting you: an inventory written from two threads is a duplicated item,
 and a duplicated item found weeks later is unattributable.
 
@@ -195,4 +195,4 @@ model. Player data is flushed on its own schedule by the storage layer - see
 - [Configuration](Configuration) - `save()` / `saveAsync()`.
 - [Platform Abstraction](Platform-Abstraction) - how `ECScheduler` reaches the per-platform schedulers.
 - [Architecture Overview](Architecture-Overview) - the startup sequence and provider registration.
-- [GUI Framework](GUI-Framework) - `StoredInventory`, its stored form and its editable region.
+- [Screens](Screens) - `StoredInventory`, its stored form and the chest's editable area.

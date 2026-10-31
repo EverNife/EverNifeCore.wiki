@@ -434,6 +434,17 @@ The two border events extend `RegionBoundaryEvent` and are `ECCancellable`, but 
 `WORLD_CHANGE` or a region created, removed or changed around the player already happened. Each declares its own
 Bukkit handler list, so a plain `@EventHandler` hears it too.
 
+### Dialogue events
+
+The [dialogue engine](Dialogues) posts its family from `dialogue.event`, all `extends ECEvent` through the base
+`DialogueEvent` (`getSession()`, `getPlayer()`, `getDialogue()`, `getCaller()`), each **only when something listens**.
+
+| Event | Fired when | Carries |
+|---|---|---|
+| `DialogueStartedEvent` | a session is about to open - **cancellable**: cancelled, no session and `Dialogues.start` answers null | - |
+| `DialogueChoiceEvent` | an option was picked, before its gate is paid - **cancellable**: nothing charged, the node stays | `getNode()`, `getOption()` |
+| `DialogueEndedEvent` | a session ended, once, with the first cause | `getCause()` (`DialogueEndCause`) |
+
 ### Gate events (logic)
 
 The [[logic engine|Logic]] posts its own family from `logic.audit`, all `extends ECEvent` through the base

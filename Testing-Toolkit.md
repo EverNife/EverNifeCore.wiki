@@ -282,6 +282,13 @@ viewer's world thread - the Hytale page renderer's tests do). `close()` fails wh
 a question is still out, or a source a screen held (`dependsOn`) is still needed. It lives beside `LogicWorld` (the default deliveries screen
 reads `LogicWorld.deliveries()`).
 
+### Dialogues: `DialogueTrees`
+
+`DialogueTrees` builds [dialogue](Dialogues) trees for a test (`linear(owner, name, lines...)`, `withLoopWithoutExit(owner, name)`,
+`fromYaml(owner, name, yaml)`) and reads what the default dialogue screen drew (`openDialogueScreen(screenWorld, player, dialogue)`
+registers, starts and answers the `DrawnChoice`s - enabled or greyed, lore, reason -; `drawn(screenWorld, player)` reads them
+again). It needs a `ScreenWorld` and the owner's `LogicWorld`, nothing of its own.
+
 ### Economy
 
 ```java

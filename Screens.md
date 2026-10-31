@@ -63,7 +63,7 @@ The viewer is always an `FPlayer`: `ClickContext.getViewer()` and `CloseContext.
 | `PagedList<T>` | `list(source)` | one entry per slot of a region, paginated by the region's size; entries are `<id>#<n>`, arrows `<id>#previous`/`<id>#next` |
 | `InputField` | `input(l -> l.FIELD).onInput(spec, (view, value) -> ...)` | a value typed by the viewer: `TEXT_INPUT` renderers draw it in the window, the others ask through `PromptRegistry` and give the screen back |
 | `ProgressBar` | `progress(l -> l.FIELD, State<Double>)` | a ratio 0..1; the patch carries it, and the icon text reads `{progress}` as a whole percentage |
-| `Choice` | `choice(l -> l.FIELD, text, gate, effects)` | a dialogue option: drawn disabled with the reason while its `Gate` fails, picking it pays the gate and runs the effects |
+| `Choice` | `choice(l -> l.FIELD, text, gate, effects)`, `choice(slots, icon, text, gate, effects)` | a dialogue option: drawn disabled with the reason while its `Gate` fails, picking it pays the gate and runs the effects - or, after `pickedBy(click -> ...)`, hands the pick to an engine that pays it ([Dialogues](Dialogues)) |
 
 Element ids are checked when a view opens: two elements under one id refuse the open and name both.
 
@@ -282,13 +282,14 @@ an `ExecutionContext` and `getRequest(Class<R>)` - the payload, or a refusal tha
 `ScreenRequest.of(plugin).payload(...)`. `Cancellable.cancel()` hands the key back to the layer below; a plugin's
 shutdown removes its overrides and closes its views (`Screens.closeOwnedBy`).
 
-The core ships three keys, each a working example with its layout seeded under `guis/`:
+The core ships four keys, each a working example with its layout seeded under `guis/`:
 
 | Key | Screen | Request |
 |---|---|---|
 | `ScreenKey.CONFIRM` | `ConfirmScreen` | `ConfirmRequest.of(question[, gate, effects...])`, `.display(item)`, `.dangerous()` (shift-click to confirm), `.owner(plugin)`; `{cost}` in the lore. `Screens.confirm(player, request)` answers `CompletableFuture<Boolean>`, cancelled when the player walks away |
 | `ScreenKey.DELIVERIES` | `DeliveriesScreen` | none: the viewer's pending [deliveries](Deliveries), claimed one by one or all at once; the list fills a moment after the window opens |
 | `ScreenKey.RANKING` | `RankingScreen` | `RankingRequest.of(rankedList).title(...)` over a [`RankedList`](Ranking): the viewer's row marked, a bar to the next position |
+| `ScreenKey.DIALOGUE` | `DialogueScreen` | the `DialogueSession` as payload, opened by the session itself: one node of a [dialogue](Dialogues), a `Choice` per option |
 
 The stock effect `open-screen` (`screen`, `args`) opens a key from logic; a context with no player is audited
 and opens nothing.

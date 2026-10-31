@@ -42,6 +42,7 @@ This wiki is the **developer guide**.
 | Open screens (chest GUIs), and regions a player may edit      | [Screens](Screens)                                                 |
 | Hook Vault, PAPI, WorldEdit, protection plugins               | [Integrations](Integrations)                                       |
 | Name an NPC of any NPC plugin, hear it talked to              | [NPCs](Npcs)                                                       |
+| Talk to a player in a tree of gated options (NPC, region)     | [Dialogues](Dialogues)                                             |
 | Charge, pay and read balances on any economy plugin           | [Economy](Economy)                                                 |
 | Multiply a gain for a while (VIP, events, bought x2)          | [Boosters](Boosters)                                               |
 | Keep what did not fit for the player to claim later           | [Deliveries](Deliveries)                                           |

@@ -272,11 +272,14 @@ try (ScreenWorld world = ScreenWorld.open(tempDir)) {          // optional Rende
 }
 ```
 
-`answeringPromptsWith(...)`/`answerPrompt(text)` drive the recorder's prompt channel, `withRenderer(other)` adds a
+`prompts()` hands the `FakePromptChannels` registered in the real `PromptRegistry` (one fake `CHAT` serving everybody;
+`register(PromptKind, supports)`, `type(text)`, `closeWindow()`, `lastOpened()`, each fake's `getOpened()`/
+`getDismissed()`; a question is armed one tick after it is asked), `answeringPromptsWith(...)`/`answerPrompt(text)`
+answer through another platform's channel instead, `withRenderer(other)` adds a
 renderer of the test's own, `tickingWith(...)` hands the clock to another rig, and
 `ScreenWorld.open(tempDir, Platforms::offWorldThread)` adjusts the platform (a renderer proving it hops to the
-viewer's world thread - the Hytale page renderer's tests do). `close()` fails while a view is open
-or a source a screen held (`dependsOn`) is still needed. It lives beside `LogicWorld` (the default deliveries screen
+viewer's world thread - the Hytale page renderer's tests do). `close()` fails while a view is open,
+a question is still out, or a source a screen held (`dependsOn`) is still needed. It lives beside `LogicWorld` (the default deliveries screen
 reads `LogicWorld.deliveries()`).
 
 ### Economy

@@ -232,9 +232,10 @@ server page: an `InteractiveCustomUIPage` opened through the player's `PageManag
   the one closing it.
 - **Not storage.** A page shows items; it does not move them. `STORAGE_SLOTS` is not declared, and a screen with an
   editable area is refused with the text that names it - or opens its `onMissingCapability` alternative.
-- **Questions.** The prompt channel (`HyPagePrompt`) sets the screen aside and opens a question page; OK sends the
-  field's text (`@Value`) to the spec's parser, whose refusal is shown under the field. Cancel, escape and the
-  cancel word are `CANCELLED`; then the screen comes back.
+- **Questions.** `HyPagePrompt` is the `PAGE` channel of `PromptRegistry` (registered at enable; it serves a player
+  who is in a world): the registry sets the screen aside and the channel opens a question page; OK sends the field's
+  text (`@Value`) to the spec's parser, whose refusal is shown under the field. Cancel, escape and the cancel word are
+  `CANCELLED`; then the screen comes back. Hytale has no chat channel, so a page is the only way to ask there.
 
 **Threads.** The screen SPI wants one render thread and Hytale has none - every world ticks on its own. Screens on
 Hytale live on a serial thread of their own (`EverNifeCore Screens`, a tick being a tick of the default world).

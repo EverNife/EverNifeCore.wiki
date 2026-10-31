@@ -1,0 +1,190 @@
+# Menus
+
+A menu is a [screen](Screens) with **offers** on it, registered by name so anything can open it. The core is the
+mechanism (package `br.com.finalcraft.evernifecore.menu`, in `:common`): a plugin builds its menus in code - or reads
+its own files and maps them to these objects - and the core registers, opens and trades. **The core reads no menu
+file**; that, and a `reload` verb, belong to the plugin that owns the files (FinalMenus, a shop plugin).
+
+```java
+Currency gold = Currencies.require("finalpoints:gold");
+Offer diamondBuy = Offer.buy(Goods.ofItem(ItemSpec.of("minecraft:diamond", 1)),
+                Price.of(Currencies.money(), 250).and(gold, 2))                 // two currencies, one price
+        .limit("diamond", RepeatPolicy.limited(3).window(Window.daily(LocalTime.MIDNIGHT, zone)), LimitScope.PLAYER)
+        .confirm()
+        .build();
+Offer diamondSell = Offer.sell(Goods.ofItem(ItemSpec.of("minecraft:diamond", 1), ItemMatcher.of("minecraft:diamond").plainOnly()),
+                Price.of(Currencies.money(), 100))
+        .build();
+
+Menu shop = Menu.of(plugin, "shop-vip")
+        .title("&6VIP Shop &7- {0}")
+        .openGate(Gate.builder().require(vipOnly).build())
+        .offer("diamond", 13, diamondBuy, diamondSell)                          // one button: left buys, right sells
+        .build();
+MenuRegistry.get().register(plugin, shop);
+
+MenuRegistry.get().open(player, "myplugin:shop-vip", Collections.singletonList(player.getName()));
+```
+
+## `Menu` and `MenuRegistry`
+
+- `Menu.of(owner, name)` - the id is `owner:name` (`[a-z0-9_-]{1,64}` each side, any case), the owner being the
+  plugin that builds it. The builder takes the `title` (`{0}`..`{n}`, `{player}`, `%placeholders%` - resolved per
+  viewer by the screen), a `screen` of your own (layout and plain elements; 3 rows by default), an `openGate`, the
+  `clicks` (a `ClickMap`), the `successText`/`denyText` the player reads after a click, and the offers:
+  `offer(id, slot, offers...)` - one button holding at most one BUY and one SELL - or
+  `offers(region, source)` for a paged catalog. `build()` refuses, saying what to change, a button with no offer or
+  two of one type, an effect offer with no icon, or two buttons on one slot.
+- `MenuRegistry.get()` - `register(owner, menu)` (a second registration of an id names both owners),
+  `find(id)`, `getAll()`, `getOwnedBy(owner)`, `unregisterAll(owner)` (the plugin's shutdown calls it).
+  `open(viewer, id, args)` starts a new navigation; `open(ctx, id, args)` opens on top of the screen a click came
+  from, so back returns there. The open gate is paid first: a denial tells the viewer why and opens nothing. An
+  unknown id throws a message naming the id, the menus registered and how to register one.
+- The effect `evernifecore:open-menu` (`{type: open-menu, menu: finalmenus:shop-vip, args: ["{player}"]}`) is the
+  same open from any definition - a quest, a dialogue, a region flag.
+- `MenuContext` reads off an `ExecutionContext` what the menu glue set as attributes: `getMenu`, `getOffer`,
+  `getClick` (the gesture), `getArguments`, `getView`. There is no context subclass.
+
+## `Offer`, `Price`, `Goods`
+
+| Piece | What it is |
+|---|---|
+| `Offer.buy(goods, price)` / `Offer.sell(goods, price)` | the trade, with `gate(...)` (conditions and fixed costs), `limit(counterId, policy, scope)`, `defaultQuantity`, `confirm()`, `readOnly()` (a catalog line: quotes, never trades), `to(destination)`, `whenNoSpace(NoSpacePolicy.REFUSE)` |
+| `Price` | lines of currencies - `Price.of(currency, amount)`, `.and(...)`, `Price.of(currency, Variable<BigDecimal>)` read at every quote (a `DynamicValue` is one) - and, on a BUY, of items (`andItem(matcher, count)`). A SELL offer refuses an item line: a sale pays the player and only a currency can be paid |
+| `Goods` | the other side: `Goods.ofItem(item[, matcher])` (`ItemGoods`, one unit = `item.getAmount()` items, matched by an `ItemMatcher` on what the player hands over) or `Goods.ofEffects([description,] effects)` (`EffectGoods`, run once per unit, never sold). A plugin decorates or writes its own |
+| `Quantity` | `ONE`, `STACK` (the goods' stack), `ALL_THAT_FITS` (BUY: the smallest of the room, what each price line's balance affords and the uses left; SELL: the units held - `ALL_HELD`), `ASK` (the player types a number), `of(n)` |
+| `LimitScope` | whose counter a limit is kept under: `PLAYER` (default), `GROUP` (the context's group owner), `GLOBAL` |
+
+The limit is a [`RepeatPolicy`](Logic) counted on the owner's [`Cooldown`](Cooldowns) handle: "3 a day per player" is
+`limit("diamond", RepeatPolicy.limited(3).window(Window.daily(...)), LimitScope.PLAYER)`. Buying 2 uses 2; a quote
+uses none.
+
+Goods that do not fit become a [pending delivery](Deliveries) by default (`NoSpacePolicy.DELIVER_LATER`): a full
+inventory never loses what was paid for. A shop that would rather refuse says `whenNoSpace(NoSpacePolicy.REFUSE)`,
+and the trade answers `NO_SPACE` without charging.
+
+## `Transactions` - the fixed order
+
+Every verb runs on the caller's thread (a click, a command), without blocking I/O:
+
+1. the offer's gate is checked - every failure (`GATE_DENIED`), or a `readOnly()` offer;
+2. the limit (`LIMIT_REACHED`, with the counter's own text: "3 of 3 used until 00:00");
+3. the room (`NO_SPACE`, only with `REFUSE`) or the units held (`NO_ITEMS`);
+4. `TransactionPreEvent` - cancellable (`CANCELLED`), with a mutable quantity and mutable totals
+   (`getQuote().setTotal(lineId, amount)` - a tax, a discount, a stock price; `getQuote().getOriginal()` keeps what the
+   offer asked; a negative total is refused);
+5. one `Gate.pay` of the fixed costs and every price line (BUY) - taken in order and refunded in reverse when one
+   does not come out (`INSUFFICIENT_FUNDS`, `getMissingLine()` names it);
+6. the goods handed over (BUY) or taken, and every price line paid to the player (SELL - each line times the
+   player's boosters of that currency, `ctx.getMultiplier(currencyId)`);
+7. the limit counted, an `AuditKind.TRANSACTION` entry in the owner's [audit log](Audit-Log), and
+   `TransactionEvent` - once, only after a success.
+
+Steps 1-3 refuse before any event. Money that went missing on the way is never silent: an audit entry and a severe
+line name the amount, the player and the uuid.
+
+| Verb | What it does |
+|---|---|
+| `quote(ctx, offer, n)` | steps 1-3 and the funds check; nothing taken, nothing posted |
+| `buy(ctx, offer, n)` / `sell(ctx, offer, n)` | the whole order |
+| `trade(ctx, offer, quantity)` | resolves the `Quantity` (the prompt for `ASK`, `CANCELLED` when dismissed or with no screen to ask through) and buys or sells |
+| `sellAll(ctx, catalog)` / `sellHand(ctx, catalog, scope)` | see below |
+
+`TransactionResult` says `isSuccess()`, the `Failure`, the offer, the quantity, the `Quote`, the `GateResult`, the
+missing line and the pending delivery (`getDelivery()`); `describe(ctx)` is the text for the player - "Bought 3x
+Diamond for 750.00 coins", or why it failed. `Transactions` sends no message itself: the caller does.
+
+## The offer button
+
+Each offer button is one `ClickRule` per gesture of the menu's `ClickMap` - the screen's one click path.
+`ClickMap.market()` (the default): left buys one, shift-left a stack, right sells one, shift-right everything held,
+middle asks how many to buy. A gesture bound to SELL does nothing on a button without a SELL offer; a `readOnly()`
+offer gets no rule at all. A `confirm()` offer opens `ScreenKey.CONFIRM` on top first - whatever override answers it,
+so a shop can restyle its confirmation with `Screens.override(plugin, ScreenKey.CONFIRM, ScreenScope.ownedBy(plugin), ...)`.
+After the trade the player reads the menu's `successText` (`{result}`) or `denyText` (`{missing}`). The button's own
+text reads `{price}` (one unit of the BUY offer), `{sell-price}` and `{quantity}`, in each currency's format.
+
+## Selling from code - `OfferCatalog`, `sellHand`, `sellAll`
+
+A `/sell` command needs no screen. An `OfferCatalog` answers which SELL offer an item is sold under
+(`OfferCatalog.of(offers...)` - first match wins - or `menu.asCatalog()`, or a plugin's own keyed table):
+
+```java
+OfferCatalog catalog = OfferCatalog.of(
+        Offer.sell(Goods.ofItem(ItemSpec.of("minecraft:diamond", 1), ItemMatcher.of("minecraft:diamond").plainOnly()),
+                Price.of(Currencies.money(), 100)).build());
+
+TransactionResult hand = Transactions.sellHand(ctx, catalog, HandScope.HELD_STACK);         // the stack in the hand
+TransactionResult same = Transactions.sellHand(ctx, catalog, HandScope.SAME_ITEM_EVERYWHERE); // every unit that offer matches
+SellAllResult all = Transactions.sellAll(ctx, catalog);    // one sell per offer matched; getUnits(), getTotals() per currency
+```
+
+`plainOnly()` refuses a renamed item (or one with lore); an item the catalog does not buy is `NOT_SELLABLE`, with no
+event. A tax is a `TransactionPreEvent` listener that lowers the totals of a sale; the original stays visible.
+
+## What FinalMenus writes
+
+The file is the product's; the core only sees the objects it is mapped to:
+
+```yaml
+# plugins/FinalMenus/menus/shop-vip.yml - read by FinalMenus, mapped to Menu.of(finalmenus, "shop-vip")
+title: "&6VIP Shop &7- {0}"
+open-gate:
+  require: [ { type: permission, node: "shop.vip" } ]
+clicks: market
+offers:
+  diamond:
+    slot: 13
+    goods: { item: "minecraft:diamond" }
+    buy:
+      price: [ { currency: money, amount: 250 }, { currency: "finalpoints:gold", amount: 2 } ]
+      limit: { times: 3, per: player, window: "daily at 00:00" }
+      confirm: true
+    sell:
+      price: [ { currency: money, amount: { variable: "finalmenus:diamond-sell-price" } } ]
+      match: { item: "minecraft:diamond", plain: true }
+  vip-rank:
+    slot: 14
+    icon: { item: "minecraft:nether_star", name: "&dVIP for 30 days" }
+    goods: { effects: [ { type: command, as: console, run: "lp user {player} parent addtemp vip 30d" } ] }
+    buy: { price: [ { currency: money, amount: 50000 } ], limit: { times: 1, per: player }, confirm: true }
+```
+
+## From BossShopPro
+
+| BossShopPro | Here |
+|---|---|
+| price `NOTHING` | `Price.free()` |
+| price `MONEY` | a `money` line (`Currencies.money()`) |
+| price `EXP` | an `evernifecore:exp-levels` line |
+| price `POINTS` | the points plugin's `Currency` (`finalpoints:<id>`) |
+| price `ITEM` | `Price.andItem(matcher, count)` (BUY only) |
+| reward `ITEM` | `Goods.ofItem(...)` |
+| reward `SHOP` | `Goods.ofEffects(open-menu)` |
+| reward `PLAYERCOMMAND` / `command` | `Goods.ofEffects(command as player / as console)` |
+| reward `POINTS` / `MONEY` | `Goods.ofEffects(money or the currency's give, with to:)` |
+| a shop page | a `Menu` (a paged catalog with `offers(region, source)`) |
+
+## Commands
+
+`MenuCommandNode` is mounted under the plugin's own command and acts only on the menus that plugin registered:
+
+```java
+@FinalCMD.Node(subcmd = "menu", permission = "myplugin.menu")
+public final MenuCommandNode menus = new MenuCommandNode(plugin, "myplugin.menu");
+```
+
+`open <menu> [args...]` (a bare name is this plugin's), `openfor <player> <menu> [args...]` (needs
+`myplugin.menu.others`), `list`. There is no `reload` and no `/ecore menu`.
+
+## Testing
+
+`Menus.in(screenWorld, logicWorld)` (in `common-tests`) gives the shop two currencies (`<shop>:coins`, `<shop>:gold`),
+logged-in players with a balance, offer shortcuts, `clickOffer`, `answerPrompt`, `confirm` and the event recorder;
+`CountedGoods` and `RecordingGoods` are goods doubles. Open the screen world with `ScreenWorld.open(dir,
+Menus::inventorySlots)` for item goods.
+
+## See also
+
+[Screens](Screens) · [Economy](Economy) · [Deliveries](Deliveries) · [Logic](Logic) · [Cooldowns](Cooldowns) ·
+[Audit Log](Audit-Log)

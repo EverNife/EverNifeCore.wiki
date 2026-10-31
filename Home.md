@@ -40,6 +40,7 @@ This wiki is the **developer guide**.
 | Schedule sync/async tasks (virtual threads)                   | [Scheduler & Threading](Scheduler-and-Threading)                   |
 | Build item stacks with NBT                                    | [Items & NBT](Items-and-NBT)                                       |
 | Open screens (chest GUIs), and regions a player may edit      | [Screens](Screens)                                                 |
+| Shops and menus by name: offers, prices, buy and sell         | [Menus](Menus)                                                     |
 | Hook Vault, PAPI, WorldEdit, protection plugins               | [Integrations](Integrations)                                       |
 | Name an NPC of any NPC plugin, hear it talked to              | [NPCs](Npcs)                                                       |
 | Talk to a player in a tree of gated options (NPC, region)     | [Dialogues](Dialogues)                                             |

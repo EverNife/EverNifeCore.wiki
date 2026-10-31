@@ -425,6 +425,7 @@ an `InteractiveCustomUIPage`: a frame sized to the grid, the title, one cell per
 
 ## See also
 
+- [Menus](Menus) - a screen with offers, registered by name: prices, buy and sell, the offer button
 - [Logic](Logic) - `Gate`, `Condition`, `Effect`, the pieces a `ClickRule` is made of
 - [Items and NBT](Items-and-NBT) - `ItemSpec` and the item-data lines a `DisplayItem` is written in
 - [Localization](Localization) - `@FCLocale`, `LocaleMessage` and per-player language

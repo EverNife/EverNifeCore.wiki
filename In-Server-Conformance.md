@@ -100,6 +100,7 @@ is no `write`/`read` half, no GUI and no client: the cases fire the game's own E
 | `deliveries` | the same pair as on Bukkit with `hytale:Rock_Stone`: it reaches the hotbar and storage, and with every slot full it leaves one delivery - on the player's world thread |
 | `groups` | `deny-friendly-fire` and `max-members` as on Bukkit, on the player's world thread; no glow provider on Hytale, so no glow case |
 | `npcs` | the `hytale` provider registered and always available, `provider:id` round-trips, an unknown uuid is found nowhere on the world thread, and `interact-npc` is served with its Pre |
+| `screen` | the page renderer: the page reaches the player's `PageManager`; a click and an escape played through `PageManager.handleLegacyCustomPageEvent` reach the button's handler and close as `PLAYER_CLOSED`; a state change goes out as a page update; `view.close()` and a second screen close as `REQUESTED`; a screen with an editable area is refused naming `STORAGE_SLOTS`; a question is asked on a page and answered through its field. The synthetic player swallows the pages, so none of this proves that a client DRAWS them: that is checked with a real client and `/ecc screen sample <player>` |
 
 ---
 
@@ -191,9 +192,10 @@ The Hytale flavor `hytale-0.7.1` is run only when named (`--flavors hytale-0.7.1
 1. boots the server with the core, `ECoreConformance` and the framework's Hytale harness routed into
    `mods/`; the flavor fails unless `EverNife:ECoreConformance` enabled;
 2. joins the framework's synthetic player (`player_join`) - there is no headless Hytale client;
-3. `ecc run all --player <bot>` and waits for the five `suite_end` markers;
+3. `ecc run all --player <bot>` and waits for the eight `suite_end` markers;
 4. reads what only the player's side shows - the `deny-entry` message, the count of break denials, the
-   outline's particle packets - off the framework's view of the player;
+   outline's particle packets, the screen's `CustomPage` packets (an open and at least one update) - off the
+   framework's view of the player;
 5. copies the `[ECoreConformance] <suite>/<case>` lines of the server log into the flavor's
    `summary.md` and the NDJSON reports, and stops the server. There is no restart.
 

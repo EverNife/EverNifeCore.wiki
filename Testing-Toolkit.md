@@ -273,7 +273,9 @@ try (ScreenWorld world = ScreenWorld.open(tempDir)) {          // optional Rende
 ```
 
 `answeringPromptsWith(...)`/`answerPrompt(text)` drive the recorder's prompt channel, `withRenderer(other)` adds a
-renderer of the test's own, `tickingWith(...)` hands the clock to another rig. `close()` fails while a view is open
+renderer of the test's own, `tickingWith(...)` hands the clock to another rig, and
+`ScreenWorld.open(tempDir, Platforms::offWorldThread)` adjusts the platform (a renderer proving it hops to the
+viewer's world thread - the Hytale page renderer's tests do). `close()` fails while a view is open
 or a source a screen held (`dependsOn`) is still needed. It lives beside `LogicWorld` (the default deliveries screen
 reads `LogicWorld.deliveries()`).
 

@@ -358,6 +358,24 @@ allowed anywhere. See [Scheduler and Threading](Scheduler-and-Threading).
 
 ---
 
+## The page renderer (Hytale)
+
+On Hytale, `HyPageRenderer` (`evernifecore:page`, priority 0, in `hytale.screen`) draws a screen as a server page,
+an `InteractiveCustomUIPage`: a frame sized to the grid, the title, one cell per slot. Details and threads are in
+[Screens on Hytale](Hytale-Platform#screens-on-hytale); what differs from the chest:
+
+| | Chest (`evernifecore:chest`) | Page (`evernifecore:page`) |
+|---|---|---|
+| Capabilities | `STORAGE_SLOTS`, `TITLE_CHANGE` | `TITLE_CHANGE` |
+| Icon | the item id, or a barrier when the server has none | the `hytale:` asset id (or a Hytale fallback), else `Rock_Stone` |
+| Name and lore | the item's own name and lore | the cell's tooltip |
+| Gestures | every Bukkit click | `PRIMARY`, `SECONDARY`, `DOUBLE` |
+| Close reasons | `PLAYER_CLOSED` (the inventory close comes first) | `PLAYER_CLOSED` (escape), `REQUESTED` (`close()`, another screen), `DISCONNECTED` (quit) |
+| Prompt channel | chat (`BukkitChatPromptChannel`) | a question page (`HyPagePrompt`) |
+| Thread | the main thread | its own `EverNifeCore Screens` thread; the page on the viewer's world thread |
+
+---
+
 ## What this framework deliberately does not build
 
 - **Anvil / sign input on the chest.** Free text is the chat prompt channel; another channel plugs into the SPI.

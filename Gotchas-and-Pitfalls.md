@@ -372,6 +372,23 @@ tooltip if the plugin is meant to run on both. See [[FancyText]].
 
 ---
 
+## No shift-click on a Hytale page
+
+A screen on Hytale is a page whose cells report primary, secondary and double clicks - the page has no shift or
+middle click. A `ClickRule` that answers only `SHIFT_PRIMARY` never fires there; give the action a plain click, or
+a button of its own. See [Screens on Hytale](Hytale-Platform#screens-on-hytale).
+
+---
+
+## A Hytale page is not storage
+
+A page shows items; it does not move them between the player and a container. A screen with
+`storage(...)` asks for `STORAGE_SLOTS`, which only the Bukkit chest has, so on Hytale its open is refused with a
+text naming the capability. Declare `onMissingCapability(ScreenFallback.open(readOnlyScreen))` to show the same
+content read-only there.
+
+---
+
 ## On Hytale the regions stop only what the public API lets them
 
 The core reaches the Hytale server through its **public API only**: no Hyinit, no mixin. Hyinit is a

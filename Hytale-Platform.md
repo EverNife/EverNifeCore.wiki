@@ -27,6 +27,7 @@ For how a platform plugs into the core in general, see [[Platform Abstraction]].
 | `HyVaultIntegration` / `HyPAPIIntegration` | Economy (VaultUnlocked) and PlaceholderAPI hooks. |
 | `HyCommandRegisterer` | Registers the Hytale-only debug command; the shared commands come from the core (below). |
 | `HyFinalCMDPluginCommand` | A `@FinalCMD` on the server: the first label is the command's name, every other label an alias (`AbstractCommand.addAliases`, before registration - the server takes none after). A player's command (chat or `sudo`) arrives with the `PlayerRef` as the sender - `Player` is not a `CommandSender` - and `FCHytaleUtil.adapt(CommandSender)` turns it into that player's `FPlayer`. |
+| `hytale.screen` | The screen renderer: `HyPageRenderer` (`evernifecore:page`) draws every `Screen` as a server page, and `HyPagePrompt` asks on one - see [Screens on Hytale](#screens-on-hytale). |
 | `hytale.action` / `hytale.region` | The region protection: `HyActionSystems` (in `hytale.action`, the ECS Systems that feed every event source), `HyRegionMoveSystem`, `HyActionContexts` (in `hytale.action`), `HySelectionItems`, `HyParticleOutlineRenderer` - see [Regions on Hytale](#regions-on-hytale). |
 
 ### Bootstrap
@@ -208,6 +209,46 @@ the context. There is no `ActionListeners.follow` on Hytale: the server takes th
 
 ---
 
+## Screens on Hytale
+
+`HyPageRenderer` (`evernifecore:page`, priority 0, in `hytale.screen`) draws every [[Screens|Screens]] `Screen` as a
+server page: an `InteractiveCustomUIPage` opened through the player's `PageManager`. It is registered in
+`onECPluginEnablePost` (not a System, so it does not need `setup()`), with its `PlayerDisconnectEvent` handler.
+
+- **Layouts.** The page is built from the core's own layouts in its asset pack (`IncludesAssetPack: true`):
+  `Common/UI/Custom/EverNifeCore/Screen.ui` (frame, title, grid), `Cell.ui` (one per slot: an `ItemSlotButton`
+  with the item and its amount) and `Prompt.ui` (question, field, OK, Cancel). The server jar carries no `.ui` of
+  its own - the game's layouts live in the client's assets - so the core ships the three it needs.
+  `HyPageLayout` writes the commands and bindings and is a pure function, tested line by line.
+- **What a cell shows.** The item by its asset id (`hytale:<id>`; a fallback with a Hytale id; otherwise the neutral
+  `Rock_Stone`, never the selection tool), the amount above one, and the name, lore and - on a closed `Choice` -
+  the reason as the button's tooltip. Text goes without colour codes.
+- **Clicks.** Each cell binds `Activating`, `RightClicking` and `DoubleClicking`: `PRIMARY`, `SECONDARY`, `DOUBLE`.
+  A page has no shift or middle click, so a `ClickRule` that needs one never fires there.
+- **Updates.** A patch is sent as `sendUpdate(commands, false)` with only the cells it touched; a title change
+  sets the title label (`TITLE_CHANGE` is declared).
+- **Closing.** Escape is `PLAYER_CLOSED`; `view.close()` and another screen opened over the page are `REQUESTED`;
+  a quit is `DISCONNECTED`. The server calls `onDismiss` on every teardown, so a page remembers when the core was
+  the one closing it.
+- **Not storage.** A page shows items; it does not move them. `STORAGE_SLOTS` is not declared, and a screen with an
+  editable area is refused with the text that names it - or opens its `onMissingCapability` alternative.
+- **Questions.** The prompt channel (`HyPagePrompt`) sets the screen aside and opens a question page; OK sends the
+  field's text (`@Value`) to the spec's parser, whose refusal is shown under the field. Cancel, escape and the
+  cancel word are `CANCELLED`; then the screen comes back.
+
+**Threads.** The screen SPI wants one render thread and Hytale has none - every world ticks on its own. Screens on
+Hytale live on a serial thread of their own (`EverNifeCore Screens`, a tick being a tick of the default world).
+Every call into the server hops to the viewer's world thread through `IPlatform.runOnWorldThread`, and every
+click or dismissal hops back. So `open` promises the window before the server shows it; a player who left in
+between closes the view as `DISCONNECTED`.
+
+The `screen` suite of the `hytale-0.7.1` conformance flavor proves this on a live server through the page manager
+(see [[In-Server Conformance|In-Server-Conformance]]). The synthetic player there swallows the pages: that a
+client draws them is checked with a real client and `/ecc screen sample <player>`.
+
+
+---
+
 ## HUD and notifications
 
 `HyHudAccess` answers `getHud()`: **title** (`EventTitleUtil`, ticks turned into seconds), **toast**
@@ -225,7 +266,7 @@ waypoint path is drawn with `Lore_Note_Glow`. See [[Notifications|Notifications]
 The Hytale server API is pinned in the version catalog:
 
 ```toml
-hytale-server = "0.7.4"
+hytale-server = "0.7.5"
 ```
 
 The pin keeps an unannounced API change from breaking the module while nothing in this repository

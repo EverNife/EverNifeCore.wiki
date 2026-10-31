@@ -28,6 +28,7 @@ While open, the log listens on `ECEventBus.global()` and records **only what its
 | `TRANSFER` | a `TransferEvent`: the payer as `getPlayer()`, the receiver as `getCounterparty()` |
 | `DELIVERY_ENQUEUED`, `DELIVERY_CLAIMED`, `DELIVERY_EXPIRED`, `DELIVERY_PURGED`, `DELIVERY_DISCARDED` | the plugin's [deliveries](Deliveries) |
 | `BOOSTER_GRANTED` | its `BoosterManager.grant` ([Boosters](Boosters)) |
+| `REWARD_PAID` | each member a `Rewards.pay` of the plugin paid, applied or delivered - the subject is the reward's owner ([Groups](Groups#rewards)) |
 | `DEPOSIT` | a deposit to one of its contributions ([Dynamic Values](Dynamic-Values)) |
 
 `record(entry)` adds anything else; `record(trail)` files a run's `AuditTrail` (costs taken and refunded, refunds that

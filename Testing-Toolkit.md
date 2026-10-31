@@ -228,7 +228,9 @@ try (GroupWorld parties = GroupWorld.open("FakeParty", tempDir)) {
 `LogicWorld` is one plugin that owns [logic](Logic): its `ECPluginData`, an in-memory `ECStorage` that counts
 calls (`getBackend().callsTo("save")`), the core's stock types registered while any `LogicWorld` is open, and the
 clock and scheduler of `TestClock` - the same ones `RegionWorld` uses, so the two open in one test see the same hour
-and `runDue()` runs both. It needs a platform with `ignoringPlatformRegistrations()` and `mainThreadInline()`;
+and `runDue()` runs both. Beside a `GroupWorld` (what a reward test opens) it adds its players to the platform's
+online list instead of replacing it, and puts the stock - the reward pieces included - on a core plugin data the test
+already built, leaving it there when it closes. It needs a platform with `ignoringPlatformRegistrations()` and `mainThreadInline()`;
 `platformProviderId(...)` for a type that names platforms or capabilities, `playerState()` for what reads a
 player's state, and `offWorldThread()` to prove an effect is dispatched to the world thread.
 

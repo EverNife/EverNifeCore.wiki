@@ -81,6 +81,7 @@ Cases that need a player are `SKIPPED` without `--player`, and a skipped case ne
 | `actions` | no core handler of `PlayerCommandPreprocessEvent` before the first `CommandActionEvent.Post` subscriber, one once it subscribed, and the bot's `/ecc list` heard with `ecc` among the names; the bot's block break heard as `BreakActionEvent.Post` (the driver runs `/ecc actions`, then the bot acts, before `run all`) |
 | `deliveries` | a `give-item` of a stack of diamonds lands in the bot's inventory as Bukkit reads it and leaves nothing pending; with the 36 main slots full the same effect leaves one delivery from the case's caller, which the case purges - the inventory is given back as it was |
 | `hud` | `getHud().supports(c)` for each of the 8 capabilities against the version table (NecroTempus for action bar and title on 1.7.10); a title and a boss bar shown and hidden on the bot where supported; the sidebar set and cleared; a toast drawn twice with the same text loads one advancement and the repeat reuses it (the server never unloads an advancement) |
+| `groups` | a party of the conformance plugin with the bot: `glow-members` TRUE makes the bot glow (`Player.isGlowing()`, read by reflection) from 1.9 on, and below it `/ecore group` reports `glow-members: unsupported on this platform` (the case fails if the version and the provider disagree); the group's `deny-friendly-fire` resolves TRUE at the bot through the server's lookup, the bot shares the group with a second (offline) member and the DAMAGE source is served - the hit between two real players stays in the unit suite, the matrix runs one bot per server; `max-members` refuses a third member and the bot's `join` of a full party says `is full`; `/ecore group <bot>` (`CoreGroupCommands.show`) lists the party by its id |
 
 ### On Hytale
 
@@ -96,6 +97,7 @@ is no `write`/`read` half, no GUI and no client: the cases fire the game's own E
 | `cost` | median server tick with the move System needed, and the client-prediction measurement (native rule volumes against the core's own path, 100 regions) |
 | `logic` | the stock variables registered, with `exp-level`, `exp-points`, `food` and `stat` unsupported on Hytale; a gate on `compare health > 0` passes for the player; a `command` effect `as: console` runs; `gamemode` with `scope: held` switches between adventure and creative and gives the mode back; `daily at 04:00` in the server zone - each player case on the player's world thread |
 | `deliveries` | the same pair as on Bukkit with `hytale:Rock_Stone`: it reaches the hotbar and storage, and with every slot full it leaves one delivery - on the player's world thread |
+| `groups` | `deny-friendly-fire` and `max-members` as on Bukkit, on the player's world thread; no glow provider on Hytale, so no glow case |
 
 ---
 

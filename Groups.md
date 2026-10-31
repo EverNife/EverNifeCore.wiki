@@ -188,6 +188,77 @@ gate the region node uses (`VerbPermissionBase`). Every message is `@FCLocale` E
 
 ---
 
+## Rewards
+
+`br.com.finalcraft.evernifecore.logic.reward` pays a group - or any `ProgressOwner` - by one `RewardRule`, without a
+quest. A quest, a duel, a colony and a party all pay through the same `Rewards.pay(rule, context)`. The core does not
+know who contributed or whose action closed it: the caller measures both and hands them in through `RewardContext`.
+
+A rule is five pieces plus its effects:
+
+| Piece | Stock (`evernifecore:<name>` in `Rewards.registry()`, "reward-piece") | Default |
+|---|---|---|
+| eligibility (all must accept) | `any-member`, `online`, `present` (in the owner's region/world; online for a group or a player), `role: leader\|<role>` (group owners only), `last-actor`, `contribution-at-least: N`, `contribution-share: 60%` (of total / contributors), `top: K`, `condition: <Condition>` | `any-member` |
+| distribution | `each` (the whole reward to everyone), `split-equal`, `proportional` (to the contribution), `top-takes-all`, `tiers: [50%, 30%, 20%]` | `each` |
+| absent (an eligible member offline at pay time) | `deliver` (a pending delivery, claimed on the next login), `forfeit`, `redistribute` (among the online eligible, by the same distribution) | `deliver` |
+| moment | `on-complete`, `on-window-end`, `on-owner-gone` - a `pay` whose `RewardContext` trigger the moment does not take pays nothing and posts nothing | `on-complete` |
+| leaver / joiner | `leaver: keeps\|forfeits` (does a contributor who left stay a candidate), `joiner: from-now\|inherits-zero` | `keeps`, `from-now` |
+
+The candidates are the owner's members (offline included for a group) plus every contributor while the leaver keeps.
+Each eligible member gets the rule's effects multiplied by its share (`Effect.withShare`: `money`, `exp-points`,
+`give-item` divide; an effect without an amount goes whole). A split share is cut at 10 places, never rounded up, so a
+split never pays more than the whole; the currency then rounds what it gives. An offline member's share runs with the
+`evernifecore:pending` destination, so an amount or an item becomes one pending delivery from the caller.
+
+Every payment (applied or delivered) posts a `RewardPaidEvent` (`getMember()`, `getShare()`, `isDelivered()`) and writes
+an `AuditKind.REWARD_PAID` line in the caller plugin's `AuditLog` when it has one open. `pay` completes, once every
+effect applied or was kept, with the share each paid member got - delivered included, forfeited left out. It refuses
+`role:` on an owner that is not a group with a message naming `ProgressOwner.group(id)`. Any thread.
+
+```java
+// TheDuel's boss arena, no quest involved: the plugin measured the damage itself
+RewardContext ctx = RewardContext.builder(Caller.of(plugin, "boss-arena"), ProgressOwner.group(arenaGroup.getId()))
+        .contributions(fightTracker.damageByPlayer())        // Map<UUID, BigDecimal>, the plugin's own book
+        .lastActor(killerUuid)
+        .build();
+RewardRule rule = RewardRule.builder()
+        .eligibility(Eligibility.contributionShare(new BigDecimal("0.6")))   // 60% of the fair share
+        .distribution(Distribution.proportional())
+        .absent(Absence.deliver())
+        .effects(Effects.parseList(plugin, rewardNode, Window.getServerZone()))
+        .build();
+Rewards.pay(rule, ctx).thenAccept(paid -> paid.forEach((uuid, share) -> log(uuid, share)));
+```
+
+The same rule as a quest writes it, read by `RewardRule.parse(plugin, node)` (a bare name is `{type: <name>}`; a piece
+under another role's key is refused naming the key it belongs under):
+
+```yaml
+rewards:
+  - eligibility: [ { type: contribution-share, at-least: 60% } ]
+    distribution: { type: proportional }
+    absent: deliver
+    effects: [ { type: money, amount: 10000 } ]
+```
+
+The five modes the owner listed, each a named case of `RewardsTest`:
+
+| Mode | Eligibility | Distribution | Absent |
+|---|---|---|---|
+| the leader takes it all | `role: leader` | `each` | `deliver` |
+| whose last action closed it takes it all | `last-actor` | `each` | `deliver` |
+| split among the online | `online` | `split-equal` | `forfeit` |
+| split by contribution (the caller measures it) | `contribution-at-least: 1` | `proportional` | `deliver` |
+| split equally, offline included | `any-member` | `split-equal` | `deliver` |
+
+A plugin adds a piece by registering a `TypeDescriptor<RewardPiece>` on `Rewards.registry()` (its role comes from the
+interface it implements: `Eligibility`, `Distribution`, `Absence`, `Moment`, `RewardMembership`); a piece that reads
+another engine's state reads it through `RewardContext.getAttribute(key)`, which its caller filled. A test opens a
+`GroupWorld` and a `LogicWorld` together (one clock, one online list; `deliveries()` and `auditLog()` from the
+`LogicWorld`, which registers the pieces with its stock).
+
+---
+
 ## Testing
 
 `GroupWorld` in `evernifecore-common-tests` is one plugin that owns groups and regions on one storage and one clock;
@@ -198,3 +269,4 @@ gate the region node uses (`VerbPermissionBase`). Every message is `@FCLocale` E
 - [[Regions]] - a region's groups, the flag catalog and the resolution.
 - [[Events]] - the event bus.
 - [[Logic]] - `Gate`, `Condition`, `ProgressOwner`.
+- [[Deliveries]] - where an offline member's reward waits; [[Audit Log|Audit-Log]] - the `REWARD_PAID` lines.

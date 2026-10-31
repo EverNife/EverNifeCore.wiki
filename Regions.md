@@ -233,12 +233,12 @@ stored values go back to raw and nothing is deleted.
 
 ## The flag catalog
 
-The core registers 56 flags (`CoreFlags.all()`, owner `evernifecore`, each a public static field of
+The core registers 61 flags (`CoreFlags.all()`, owner `evernifecore`, each a public static field of
 `CoreFlags`). "deny" = a `DenyFlag`: Tristate, default FALSE, equal layers prefer TRUE, TRUE denies what it
 applies to. **Scope** says whether a holder that follows the player may carry the flag (`ACTOR`) or only a place
 (`PLACE`). **Joins as** is the strategy that joins the layers, then the others the settings may pick with `resolve:`.
 **Collides with** names the flags it shares a channel with; the rule is under the tables. A value "with no default" does nothing where no region sets it. Every flag is lifted by the
-bypass permissions except `deny-pvp`. The Hytale column says where Hytale differs; "boot warning" means the
+bypass permissions except `deny-pvp` and `deny-friendly-fire`. The Hytale column says where Hytale differs; "boot warning" means the
 flag has no effect there and the core logs one WARN line for it at boot.
 
 ### Protection
@@ -246,6 +246,7 @@ flag has no effect there and the core logs one WARN line for it at boot.
 | Key | Value | Scope | Joins as | Collides with | Source | What it does | Hytale |
 |---|---|---|---|---|---|---|---|
 | `deny-pvp` | deny | ACTOR | `prefer-among-equals` (or `first-defined`) |  | DAMAGE | cancels damage to a player or fake player when a player is behind the attacker; **not bypassable** | same, a projectile carries its shooter |
+| `deny-friendly-fire` | deny | ACTOR | `prefer-among-equals` (or `first-defined`) | `deny-pvp` | DAMAGE | cancels a hit between two players who share a group of any provider (`GroupLookup.shareGroup`, a region's own groups aside); on a place it holds for everyone there, on a group wherever its members are; **not bypassable** | same |
 | `invincible` | deny | ACTOR | `prefer-among-equals` (or `first-defined`) | `damage-multiplier`, `damage-over-time` | DAMAGE | cancels damage dealt to a player by an entity or a block explosion | cancels every damage to a player, environment causes included |
 | `deny-damage-animals` | deny | PLACE | `prefer-among-equals` (or `first-defined`) |  | DAMAGE | animals cannot be hurt | an animal is an NPC whose attitude is not hostile |
 | `deny-damage-from-mobs` | deny | ACTOR | `prefer-among-equals` (or `first-defined`) |  | DAMAGE | a monster or animal with no player behind it cannot hurt a player | same |
@@ -306,10 +307,15 @@ flag has no effect there and the core logs one WARN line for it at boot.
 | `effects-on-exit` | same | PLACE | `concat` (or `first-defined`) |  | MOVE | on leaving | same |
 | `effects-while-inside` | holdable effects only (`gamemode`, `fly`, `potion-effect`, `player-time`, `player-weather`) | ACTOR | `concat` (or `first-defined`) | `allow-fly`, `force-fly`, `game-mode`, `potion-effects`, `time-lock`, `weather-lock` | MOVE | holds them while the value applies and gives them back on leaving or quitting; any other effect is refused when read, naming `effects-on-enter` | the slots Hytale supports |
 | `boosters` | list of `on=<gain> factor=<n>` or `bonus=<n>` (one of the two), no default (data) | ACTOR | `concat` (or `first-defined`) |  | none | carries boosters for the booster engine to read |  |
+| `max-members` | a whole number, default 0 = no cap (data, groups only) | ACTOR | `first-defined` |  | none | a group takes nobody past it: `add` answers false, `join`/`accept` say "is full (n/n, max-members)"; a `GroupKind` default caps a group that sets nothing | same |
+| `share-xp` | a fraction, default 0 (data, groups of a manager only), `ShareSettings` | ACTOR | `first-defined` |  | XP_GAIN | every other online member in range (`radius` 50, `sameWorld`) gets a copy of `amount * fraction` of the experience a member picks up, as `evernifecore:exp-points` under the caller `evernifecore:group/share-xp` | logs once: no XP source |
+| `share-money` | a fraction, default 0 (data, groups of a manager only), `ShareSettings` | ACTOR | `first-defined` |  | none (`BalanceChangeEvent`) | the same for a positive change of `money`; the copies it gives (caller `evernifecore:group/share-money`) are never shared again | same |
+| `glow-members` | Tristate, default UNDEFINED, equal layers prefer TRUE (data, groups of a manager only) | ACTOR | `prefer-among-equals` (or `first-defined`) |  | none | TRUE makes the online members glow for everyone, coloured by one scoreboard team per group (`IGroupGlowProvider`, Bukkit 1.9+); without a provider it logs once and `/ecore group` says `unsupported on this platform` | no effect (no provider) |
 
 Declared interactions (the flag on the left declares it):
 
 - `invincible` with `damage-over-time`: invincible = TRUE: no damage over time.
+- `deny-friendly-fire` with `deny-pvp`: deny-pvp = TRUE already denies every hit; deny-pvp = FALSE + deny-friendly-fire = TRUE: PvP only between different groups.
 - `invincible` with `damage-multiplier`: invincible = TRUE: nothing to multiply.
 - `allow-fly` with `force-fly`: force-fly = TRUE flies the player even where allow-fly = FALSE grounds them.
 - `heal` with `damage-over-time`: the two add up to one net change per shared interval.
@@ -386,20 +392,31 @@ override. For a refinement, the settings come from the flag of the chain whose v
 
 ## Groups and resolution
 
-A group belongs to one region and holds flag values of its own that apply to its members:
+A region's group is a `Group` of the group engine ([[Groups]]) of kind `GroupKind.REGION_LOCAL`: it belongs to that
+region (`getRegion()`, id `owner:<region>/<group>`), is stored inside the region's record, and holds flag values of
+its own that apply to its members there:
 
 ```java
-AccessGroup builders = arena.getGroup("builders");     //created when absent
-builders.addMember(player.getUniqueId());
-builders.addMember(guest.getUniqueId(), Duration.ofHours(1));
+Group builders = arena.getGroup("builders");           //created when absent, REGION_LOCAL
+builders.add(player.getUniqueId());
+builders.add(guest.getUniqueId(), Duration.ofHours(1));
+builders.setLeader(player.getUniqueId());               //optional; roles are free tags in a region's group
 builders.setPermission("myplugin.arena.build");
 builders.setPredicate(p -> teams.isInTeam(p.getUniqueId(), "red"));             //never stored: set it on every enable
 builders.setMembershipCheck(MembershipCheck.interval(Duration.ofSeconds(30)));  //cache the permission/predicate answer
 builders.setFlag(CoreFlags.DENY_BLOCK_BREAK, Tristate.FALSE);                   //members may break
 ```
 
-Members by UUID (with an optional deadline), by permission or by predicate; `getGroupIfPresent`,
-`removeGroup`, `getGroups()`. Something a predicate reads changed? `RegionLookup.get().invalidate(uuid)`.
+Members by UUID (a `GroupMember`, with an optional deadline), by permission or by predicate (`contains(player)`);
+`getGroupIfPresent`, `removeGroup` (dissolves it, `DissolveCause.REGION_REMOVED`, as removing the region does),
+`getGroups()`. Every change posts a `Group*Event` whose `getGroup().getRegion()` names the region. Something a
+predicate reads changed? `RegionLookup.get().invalidate(uuid)`. A region's group is a list of the place, not a team:
+`GroupLookup.shareGroup` and the team flags (`share-*`, `glow-members`) ignore it.
+
+The groups of a `GroupManager` (a party, a clan) are `ACTOR` holders that follow their members anywhere: the core
+registers them in `ActorHolders`, so a party's `invincible` holds in the open field too. A protection flag about the
+victim - `invincible`, `deny-damage-from-mobs`, `damage-multiplier` - reads the layers of the player hit, not of the
+attacker (`Flag.getSubject(context)`): a party's `invincible` shields its member from a zombie, and no one its members hit.
 
 **Holders and the envelope.** A region and a group of a region are `FlagHolder`s of scope `PLACE`. A plugin may
 register holders that follow the player wherever they stand (a party, a guild) in `ActorHolders.register(owner,
@@ -603,9 +620,10 @@ refinement climb included. The keys, the two selectors, the scopes and the `[...
 ## Events
 
 `RegionCreatedEvent`, `RegionRemovedEvent`, `RegionRedefinedEvent`, `RegionChangedEvent` (with its `Type`),
-`RegionFlagChangedEvent`, `RegionGroupChangedEvent`, `RegionEnterEvent` / `RegionLeaveEvent`, `RegionCrossedEvent`,
+`RegionFlagChangedEvent`, `RegionEnterEvent` / `RegionLeaveEvent`, `RegionCrossedEvent`,
 `RegionTerrainEvent` and `RegionLoadFailedEvent`, each posted only when something listens, on the thread of
-whoever made the change, for every plugin's regions - filter by `getOwner()`. The table is on [[Events]].
+whoever made the change, for every plugin's regions - filter by `getOwner()`. The table is on [[Events]]; a change of a
+region's group is a `Group*Event` ([[Groups]]).
 
 ---
 
@@ -684,7 +702,7 @@ Hytale column. A plugin's own source on Hytale is a System of the plugin, put on
 
 Some types and methods are `public` only because another package of the core calls them; their javadoc starts
 with **"Internal:"** - `ProtectionFlagGate`, `RegionIndex`, `FlagStore`,
-`RegionLookup.resolution(...)`, `RegionManager.closeOwnedBy(...)`, the constructors of `AccessGroup` and
+`RegionLookup.resolution(...)`, `RegionManager.closeOwnedBy(...)`, the constructors of `Group` and
 `RegionPlayerSession`, and more. They are not API: a plugin does not call them, and they change without a
 changelog entry for plugins.
 
@@ -694,6 +712,7 @@ changelog entry for plugins.
 
 - [[Placeholders]] - the region placeholders and the `[...]` block.
 - [[Events]] - the region events.
+- [[Groups]] - the group engine a region's groups belong to, and the group flags.
 - [[Platform Abstraction|Platform-Abstraction]] - the region seams of `IPlatform`, `IPlayerStateAccess`.
 - [[Hytale Platform|Hytale-Platform]] - regions on Hytale.
 - [[Testing Toolkit|Testing-Toolkit]] - `RegionWorld`, players placed with `at(...)`.

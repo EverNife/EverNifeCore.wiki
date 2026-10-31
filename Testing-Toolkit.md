@@ -203,6 +203,26 @@ try (RegionWorld prot = RegionWorld.open("FakeProt", tempDir)) {
 loading. `flush()` writes the owner's pending changes now; `getLookup()` is the one global lookup every
 manager publishes to, so two `RegionWorld`s open in one test are two owners over the same lookup.
 
+### Groups: `GroupWorld`
+
+`GroupWorld` is one plugin that owns [groups](Groups) (and regions): a `RegionWorld` (`regions()`, same owner, storage
+and clock) plus a loaded `GroupManager` on that storage. `kind(name, cardinality, roles...)` registers a kind,
+`group(name, kind)` creates through the manager, `player(name)` is online and visible to the platform's
+`getOnlinePlayers()`/`getPlayer(uuid)`, `notifier()` wires a `RecordingNotifier` as the `chat` channel (what an edge
+or a kick sends lands there), `recorded(type)` lists the group events, `advance`/`runDue` move the shared clock and
+`reopen()` gives an unloaded manager to register kinds before `load()`. `close()` fails while a group listener is still
+on the bus. `Platforms.withGlow()` makes the platform able to glow (`TestPlatform.getTestGlow()`, a `TestGlow` that
+records `glow`/`unglow`); without it nothing glows, as on 1.7.10 or Hytale.
+
+```java
+try (GroupWorld parties = GroupWorld.open("FakeParty", tempDir)) {
+    GroupKind party = parties.kind("party", GroupKind.Cardinality.ONE);
+    Group alpha = parties.group("alpha", party);
+    alpha.setFlag(CoreFlags.MAX_MEMBERS, 2);
+    assertTrue(alpha.join(parties.player("Steve")).isPassed());
+}
+```
+
 ### Logic: `LogicWorld`
 
 `LogicWorld` is one plugin that owns [logic](Logic): its `ECPluginData`, an in-memory `ECStorage` that counts

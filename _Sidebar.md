@@ -32,6 +32,7 @@
 - [Logging & Debug Modules](Logging-and-Debug-Modules)
 - [Events](Events)
 - [Regions](Regions)
+- [Groups](Groups)
 - [Notifications](Notifications)
 - [Logic](Logic)
 - [Provenance](Provenance)

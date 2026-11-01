@@ -84,6 +84,12 @@ the kit. There is no Hytale counterpart and none is needed: `evernifecore-hytale
 with canonical names and a POM that brings `evernifecore-common`, so `evernifecore-common-tests` runs
 against it directly.
 
+A `:common` module compiles against `evernifecore-common-relocated`, so a member whose signature names
+Jackson resolves to the relocated names there. If its main code names `JsonNode`/`ObjectNode` (`ConfigSection.getNode`), test it on `evernifecore-minecraft-tests`:
+under `evernifecore-common-tests` that call compiles and fails with `NoSuchMethodError`, because the
+engine runs on canonical Jackson. The kit brings `evernifecore-minecraft` along; declare `spigot-api` as
+on the Bukkit side.
+
 ---
 
 ## The doubles are strict by default

@@ -122,33 +122,31 @@ SellAllResult all = Transactions.sellAll(ctx, catalog);    // one sell per offer
 `plainOnly()` refuses a renamed item (or one with lore); an item the catalog does not buy is `NOT_SELLABLE`, with no
 event. A tax is a `TransactionPreEvent` listener that lowers the totals of a sale; the original stays visible.
 
-## What FinalMenus writes
+## FinalMenus, the file reader
 
-The file is the product's; the core only sees the objects it is mapped to:
+The core never reads a menu from a file; **FinalMenus** is the product that does (the
+`README.md` of its repository holds the whole grammar). Each `menus/**/*.yml` and
+`shops/**/*.yml` becomes a `Menu.of(finalmenus, name)` (`menus/vip/tools.yml` -> `finalmenus:vip-tools`,
+`shops/blocks.yml` -> `finalmenus:shop-blocks`: a menu name has no `/`), so `open-menu` and `MenuRegistry.open`
+reach them like any other plugin's menu. What maps to what:
 
-```yaml
-# plugins/FinalMenus/menus/shop-vip.yml - read by FinalMenus, mapped to Menu.of(finalmenus, "shop-vip")
-title: "&6VIP Shop &7- {0}"
-open-gate:
-  require: [ { type: permission, node: "shop.vip" } ]
-clicks: market
-offers:
-  diamond:
-    slot: 13
-    goods: { item: "minecraft:diamond" }
-    buy:
-      price: [ { currency: money, amount: 250 }, { currency: "finalpoints:gold", amount: 2 } ]
-      limit: { times: 3, per: player, window: "daily at 00:00" }
-      confirm: true
-    sell:
-      price: [ { currency: money, amount: { variable: "finalmenus:diamond-sell-price" } } ]
-      match: { item: "minecraft:diamond", plain: true }
-  vip-rank:
-    slot: 14
-    icon: { item: "minecraft:nether_star", name: "&dVIP for 30 days" }
-    goods: { effects: [ { type: command, as: console, run: "lp user {player} parent addtemp vip 30d" } ] }
-    buy: { price: [ { currency: money, amount: 50000 } ], limit: { times: 1, per: player }, confirm: true }
-```
+| In the file | In the core |
+|---|---|
+| `title`, `open.gate` | `Menu.Builder.title`, `openGate` (keys `conditions`/`costs`/`limit`, or the core's `require`/`cost`) |
+| `layout.grid` + `elements` | a `Screen.of(rows)`; each element a component drawn per viewer |
+| `candidates: [{priority, view, icon, click}]` | the highest priority whose `view` passes `ScreenView.test` is painted, and its rules answer the slot |
+| `click: [{clicks, gate, effects, deny}]` | `ClickRule.on(gestures).gate(...).onSuccess(...).onDeny(...)`; `deny` reads `{reason}` too |
+| every `type:` | `Conditions` / `Costs` / `Effects.parse`; an unknown bare type fails naming the registered ones, a namespaced one stays pending |
+| an offer | `Offer.buy` / `Offer.sell` over `Price.of(currency, Variable)`, `Goods.ofItem(item, matcher)` or `Goods.ofEffects`, `limit(id, policy, LimitScope)` |
+| `price` / `stock` | the plugin's `DynamicValues` (`<shop>-<offer>-price`, `-stock`), one for the whole server; moved from `TransactionEvent`, never by a quote |
+| out of stock | a `Condition` in the offer's gate - a `GATE_DENIED` naming the next restock |
+| `buy.confirm` / `quantities` | its own click path: `ScreenKey.CONFIRM` above a total, the units of each gesture (`fit`, `all`, `hand`, `ask`) |
+| `screens/confirm.yml` | `Screens.override(finalmenus, ScreenKey.CONFIRM, ScreenScope.server(), ...)` |
+
+The offers are not `Menu.Builder.offers`: FinalMenus pours them through its own `PagedList` per viewer, whose `Pager`
+it keeps outside the screen, so `/fm reload` reopens a shop on the page the player was on (`ScreenNavigation.replace`,
+same navigation). Its trades carry the caller `finalmenus:<shop>#<offer>`: a plugin that prices them differently
+listens to `TransactionPreEvent`.
 
 ## From BossShopPro
 

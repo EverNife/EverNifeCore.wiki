@@ -248,6 +248,16 @@ plugin's lang text (`§7no party`), not `""`. Its registration takes any replace
 `FinalPartyPlaceholders.register(RegexReplacer<O>, parties, Function<O, UUID>)` - so the same parsers serve
 PlaceholderAPI (`IPlayerData::getUniqueId`) and a test (`RegexReplacer<UUID>`, identity).
 
+### Product placeholders: FinalMenus
+
+FinalMenus serves its shops' numbers: `%finalmenus_price_[shop]_[offer]_buy%` and `%finalmenus_price_[shop]_[offer]_sell%`
+(one unit, as the offer's `Currency.format` writes it), `%finalmenus_stock_[shop]_[offer]%` and
+`%finalmenus_stock_[shop]_[offer]_max%`, `%finalmenus_limit_[shop]_[offer]_left%` (the viewer's units left in the limit's
+window) and `%finalmenus_menus%` (how many menus and shops are loaded). The shop is its menu name or its file path -
+`%finalmenus_price_[shop/blocks]_[stone]_buy%` reads `shop-blocks` - and an offer that is not there answers a text
+naming the shop's offers. `FinalMenusPlaceholders.register(RegexReplacer<O>, files, Function<O, FPlayer>)` takes any
+replacer, so a test reads them with a `RegexReplacer<FPlayer>`.
+
 ### Ranked-list placeholders
 
 `RankedPlaceholders.register(replacer, plugin)` serves every named `RankedList` of `plugin` by its name (see [[Ranking]]):

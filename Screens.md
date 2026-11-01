@@ -61,7 +61,7 @@ The viewer is always an `FPlayer`: `ClickContext.getViewer()` and `CloseContext.
 | `Button` | `icon(slot, icon)`, `icon(l -> l.FIELD)` | a click (`onClick`, `rule(...)`), a state (`state`, `states`, `cycle`), `visibleWhen`, `every(ticks)`/`render(icon -> ...)`, `dependsOn(...)` |
 | `Label` | `label(l -> l.FIELD)` | text only; a renderer that draws by element shows it as a label |
 | `PagedList<T>` | `list(source)` | one entry per slot of a region, paginated by the region's size; entries are `<id>#<n>`, arrows `<id>#previous`/`<id>#next` |
-| `InputField` | `input(l -> l.FIELD).onInput(spec, (view, value) -> ...)` | a value typed by the viewer: `TEXT_INPUT` renderers draw it in the window, the others ask through `PromptRegistry` and give the screen back |
+| `InputField` | `input(l -> l.FIELD).onInput(spec, (view, value) -> ...)` | a value typed by the viewer: every renderer asks through `PromptRegistry` and gives the screen back |
 | `ProgressBar` | `progress(l -> l.FIELD, State<Double>)` | a ratio 0..1; the patch carries it, and the icon text reads `{progress}` as a whole percentage |
 | `Choice` | `choice(l -> l.FIELD, text, gate, effects)`, `choice(slots, icon, text, gate, effects)` | a dialogue option: drawn disabled with the reason while its `Gate` fails, picking it pays the gate and runs the effects - or, after `pickedBy(click -> ...)`, hands the pick to an engine that pays it ([Dialogues](Dialogues)) |
 
@@ -238,8 +238,6 @@ renderer that `supports` the viewer and the screen and covers the screen's capab
 | `RendererCapability` | Needed when |
 |---|---|
 | `STORAGE_SLOTS` | the screen declares an editable area (`storage(...)`) |
-| `FREE_LAYOUT` | elements are placed off a grid |
-| `TEXT_INPUT` | an `InputField` is drawn in the window instead of asked through `PromptRegistry` |
 | `TEXTURES` | a custom texture is drawn |
 | `TITLE_CHANGE` | the title changes while the window is open |
 
@@ -436,8 +434,8 @@ screens through a **client mod** over a plugin-message channel. How such a rende
   `Screens.windowClosed`; `released(reason)` (the player left, changed world) only tells the client; a close the
   client reports comes back as `Screens.windowClosed(view, PLAYER_CLOSED)`.
 - **Capabilities are honest.** It declares `TITLE_CHANGE` and `TEXTURES`; not `STORAGE_SLOTS` (no real items move
-  through a mod window, so a screen with `storage(...)` falls to the chest), not `FREE_LAYOUT` (a `NamedRegion` has
-  no coordinates to place by), not `TEXT_INPUT` (an `InputField` still asks through `PromptRegistry`).
+  through a mod window, so a screen with `storage(...)` falls to the chest). An `InputField` asks through
+  `PromptRegistry` on every renderer.
 - **Textures ride on the icon fallbacks.** An `ItemSpec` whose id is not a game item (`Icon.of(ItemSpec.of("srv:coins/gold", 1),
   ItemSpec.of("minecraft:gold_ingot", 1))`) is drawn as a picture by a renderer that knows it, and every other
   renderer draws the first fallback it has - the chest shows the gold ingot.

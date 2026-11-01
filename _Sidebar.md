@@ -36,6 +36,7 @@
 - [Notifications](Notifications)
 - [NPCs](Npcs)
 - [Logic](Logic)
+- [Quests](Quests)
 - [Provenance](Provenance)
 - [Scheduler & Threading](Scheduler-and-Threading)
 - [Items & NBT](Items-and-NBT)

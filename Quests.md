@@ -1,0 +1,205 @@
+# Quests
+
+`br.com.finalcraft.evernifecore.quest` is a quest **engine**, not a quest plugin: the core ships no verb that creates
+a quest. A plugin (FinalQuests, a daily-missions plugin, a minigame) opens its own `QuestEngine`, registers
+`QuestDefinition`s read from its own YAML or built in code, and the core does the rest - it counts actions, keeps the
+progress in the plugin's own storage, pays rewards, draws pools, and serves commands, placeholders, screens and
+waypoints the plugin chooses to mount.
+
+Everything here lives in `:common` (platform-agnostic) except the optional Hytale bridge in `:hytale`.
+
+## Opening an engine
+
+```java
+public final class MyQuestSection extends QuestSection {}   // a class of your own: sections are registered by class
+
+QuestEngine engine = QuestEngine.of(pluginData, storage, MyQuestSection.class);
+engine.registerAll(definitions);
+```
+
+| Factory | Player progress | Other owners (group, global, region, world) |
+|---|---|---|
+| `QuestEngine.of(owner, storage, MyQuestSection.class)` | the plugin's `MyQuestSection` (a `PDSection`, section id `quests`, loaded at login) | `storage`, entity `quest_states` |
+| `QuestEngine.of(owner, storage)` | refused by `start` | `storage` |
+| `QuestEngine.of(owner)` | memory | memory - gone at restart (arenas, minigames) |
+
+Later calls with the same arguments return the same engine; `QuestEngine.ofIfPresent(owner)` never opens one. The core
+closes the engine with the plugin: `IECPluginBootstrap.onECPluginShutdownPre` calls `QuestEngine.closeOwnedBy(owner)`
+(writes what is dirty), and `ECPluginManager.removePluginData` calls `discardOwnedBy` (writes nothing).
+
+A player action only counts while the player's section is loaded (online). The state of a quest the engine does not know
+any more - removed from the config, or its plugin's objective type not loaded - stays in the section untouched (an
+**orphan**) until a `reset`.
+
+## A definition
+
+```yaml
+id: mine-iron                       # the full id is <plugin>:mine-iron
+version: 1
+name: "&6Iron miner"
+meta: { category: mining, icon: "minecraft:iron_ore", order: 10 }
+repeat: { cooldown: 20h }           # RepeatPolicy: {limit, cooldown, window}
+requires: [ tutorial ]              # a cycle fails at registration, naming the chain
+gate: { require: [ { type: permission, node: finalquests.mine } ], cost: [ { type: money, amount: 50 } ] }
+stages:
+  - id: mine
+    objectives:
+      - { id: ore, type: break-block, block: "minecraft:iron_ore", goal: 32,
+          conditions: [ { type: compare, variable: gamemode, op: "!=", amount: CREATIVE } ] }
+  - id: deliver
+    objectives:
+      - { id: smith, type: interact-npc, npc: "citizens:12", costs: [ { type: item, item: "minecraft:raw_iron", amount: 32 } ] }
+    on-complete: [ { type: message, text: "&aDelivered!" } ]
+rewards:
+  - effects: [ { type: money, amount: 500 } ]
+```
+
+`QuestDefinitions.parseYaml(owner, yaml)` / `parse(owner, JsonNode, zone)` read it; every `type:` is a key of a
+`TypeRegistry` (objectives, conditions, costs, effects, reward pieces), and a definition that does not read throws an
+`IllegalArgumentException` naming the quest, the key and the fix. The top-level keys are `QuestDefinitions.KEYS`:
+
+- **stages** are graph nodes: a stage's objectives are a list (all) or `{mode: all|any|at-least, count, items}`; `then`
+  on a stage or on an objective names the next stage, `COMPLETE` or `FAIL`. A graph with no path to `COMPLETE` fails.
+- **objectives** - `goal`, `mode` (`each-match`), `conditions`, `costs`, `then`, `on-match`, `hidden`, `description`,
+  `platforms`, `provenance` (`{natural, spawner, own-drop}`: each key written is a test on the origin the
+  [Provenance](Provenance) tracker recorded).
+- **params** freeze per instance (`{mob: [zombie, skeleton]}`, `random: true`); `{mob}` in any objective text is replaced.
+- `version` + `on-version-change: keep-by-id | reset`: a higher version keeps the progress of objectives whose id still
+  exists, or sends open instances back to available.
+- `fail-when` (conditions), `time-limit`, `expires-at`, `window: {from, to, zone}` (outside it `start` is refused; at
+  its end an active instance pays its `on-window-end` rules and expires), `abandonable`, `on-start|complete|fail|abandon`.
+- `owner: player | group | global | region | world` (`{type: group, provider: <kind>}` for one group kind).
+- `hytale-native` - see [Hytale](#hytale-native-objectives).
+
+### Objective types
+
+One stock event type per action source the platform raises ([Logic](Logic), `action.ActionEvents`): `break-block`,
+`place-block`, `kill`, `damage`, `pickup` (a stack counts its amount), `drop`, `craft`, `smelt`, `enchant`, `fish`,
+`tame`, `breed`, `shear`, `consume`, `command`, `xp`, `interact`, `interact-npc`, `spawn`, `respawn`, `vehicle`,
+`explore`, `explosion`, `fluid`, `fire-spread`, `flight-toggle`; plus `state` (any `Condition`, checked again after
+the sources its `getNeeds()` names, else by the 60 s sweep), `timer`, `quest-completed`, and the region ones below. An
+objective on a source this platform never raises fails at registration, naming the objective, the source and the
+platform.
+
+A plugin adds its own type (`ObjectiveType<C>` SPI, usually `ActionObjectiveType` over its own `EventSource`):
+
+```java
+EventSource capture = EventSource.register(pluginData, "pokemon-capture");
+ObjectiveTypes.register(pluginData, new CaptureObjectiveType(capture));   // key pokequest:capture
+```
+
+`cancelsNative()` true cancels the action's `Pre` when the match completes the objective. `targetOf(filter)` gives the
+objective a place (the tracked quest's waypoint, the Hytale marker).
+
+### Region objectives and conditions
+
+`enter-region`, `leave-region`, `stay-in-region` (`measure: continuous | accumulated`) and `reach-location` (a
+`TRANSIENT` region tagged `evernifecore:quest-target`, made when the quest registers and removed when it unregisters)
+count on the region system's crossings. Conditions `in-region` (`for-at-least`), `region-flag`, `region-member` and the
+variable `region-time` are in `logic.core` - see [Regions](Regions#quest-objectives-and-conditions).
+
+## The index
+
+`QuestIndex.get()` is one per process: it subscribes to an action source's `Post` only while some active objective of
+any engine needs it, and offers each action only to the owners it counts for (the player; their groups and the regions
+they stand in only when a quest of that owner kind waits on the source). `/ecore quest <player>` lists the sources it
+listens to.
+
+## Owners and rewards
+
+A `group` quest is started by a member and belongs to the group (`QuestEngine.getOwnerFor(player, quest)`): every
+member counts, and the engine keeps each member's contribution. A dissolved group or a removed region fails its quests
+with `FailCause.OWNER_GONE`.
+
+`rewards:` is a list of `logic.reward` `RewardRule`s (`eligibility`, `distribution`, `absent: deliver | forfeit`,
+`moment: on-complete | on-window-end | on-owner-gone`), paid by `Rewards.pay` with the contributions and the last actor
+the engine measured - see [Groups - Rewards](Groups#rewards). The quest adds one piece of its own:
+`completed-objective` (only who counted on that objective).
+
+## Pools
+
+```java
+QuestPool daily = engine.pool("daily", pool -> pool.fromTag("daily").draw(2).window(Window.daily(LocalTime.of(4, 0), zone))
+        .noRepeatLast(3).reroll(Gate.parse(pluginData, rerollGate, zone), Duration.ofHours(24)));
+List<QuestId> today = daily.current(ProgressOwner.player(uuid));
+RerollResult again = daily.reroll(player);       // pays the gate, redraws only what was not taken
+```
+
+or YAML `QuestDefinitions.parsePools(engine, node, zone)`:
+`{daily-mission: {from-tag: daily, draw: 1, window: 'daily at 04:00 zone UTC', no-repeat-last: 3, reroll: {cooldown: 24h}}}`.
+`noRepeatLast(K)` keeps the last K drawn ids out; weights come from `meta.extra.weight`.
+
+## Commands, placeholders, screens
+
+```java
+@FinalCMD.Node(subcmd = "quest", permission = "finalquests.quest")
+private final QuestCommandNode quests = new QuestCommandNode(engine, "finalquests.quest");
+```
+
+Verbs `list [status] [player]`, `info <quest>`, `start <quest> [player] [k=v...]`, `offer`, `abandon`, admin `reset`,
+`complete`, `progress <quest> <objective> <delta> [player]` and `track <quest|off>`; with a `permissionBase` each verb also
+needs `<base>.<verb>`. `<quest>` is read by `ArgParserQuest` (a short name in the node's engine, or a full id).
+`/ecore quest <player>` (`evernifecore.command.quest`) reads every engine.
+
+`QuestPlaceholders.register(replacer, QuestPlaceholderScope.ownedBy(plugin))` serves, under the plugin's prefix,
+`quest_[quest]_status|stage|percent|times|cooldown|time_left|name|description|progress_[obj]|goal_[obj]|param_[k]`,
+`tracked_<op>`, `quests_active_count`, `quests_completed_count` and `pool_[pool]_<n>|count|reroll_in`; the core serves
+the same over every engine by full id as `%evernifecore_quest_[<plugin>:<quest>]_status%`. Unknown quests answer `""`.
+
+Default screens: `ScreenKey.QUEST_JOURNAL` (`QuestJournalScreen`, filter by status, a click tracks) and
+`ScreenKey.QUEST_OFFER` (`QuestOfferScreen`: accept starts, the accept button lists what the gate still misses);
+restyle them in `guis/QuestJournalLayout.yml` / `guis/QuestOfferLayout.yml` or override the key ([Screens](Screens)).
+
+## Presenter and waypoints
+
+`QuestPresenter` is how an engine shows quest moments; `NotifierQuestPresenter` is the default (progress on the
+`PROGRESS` chain, completion as `COMPLETE` with a sound, the tracked quest as `TRACKED` with the stage's progress) and
+points a `Waypoint` at each target of the tracked quest. `engine.setPresenter(...)` swaps it. A presenter runs on the
+thread that moved the quest, inside the owner's lock: no I/O.
+
+## Hytale native objectives
+
+```yaml
+hytale-native: { markers: true, npc-actions: true, spawns: true, asset: "FinalQuests:Mine_Iron" }   # all off by default
+```
+
+`HyObjectivesBridge` (`:hytale`, registered by the core while it sets up) bridges such a quest to the server's
+`Hytale:Objectives`. The native plugin raises no event, so one System scans each world once a second:
+
+- `markers` - each active objective with a place gets a native objective started from an asset made at runtime (one per
+  block), whose only task carries the map marker; it is cancelled when our objective, stage or quest ends. The asset is
+  loaded off the world thread (loading waits on the worlds) and started on the next scan.
+- `npc-actions` - a native objective of `asset` started for a player (an NPC role's `ActionStartObjective`) starts the
+  quest; each native task set it closes completes the quest objective of the same position.
+- `spawns` - when the quest ends without completing, that native objective is cancelled, which takes back what its
+  spawn beacon brought.
+
+A quest with a switch on and an objective the native side cannot express is refused on registration:
+`objective 'talk': hytale-native cannot express the type 'chat' ... it maps: break-block, place-block, kill, pickup,
+craft, interact, reach-location`. The hook is `QuestEngine.addDefinitionCheck`, open to any platform.
+
+## Testing
+
+`QuestWorld` (in `evernifecore-common-tests`, [Testing Toolkit](Testing-Toolkit)) opens a fake plugin's engine on a
+scripted storage with its section registered, the shared test clock (`advance` / `runDue`), `player(name)`, the
+action factories (`breakBlock`, `pickup`, `kill`, `contexts()`), regions (`region`, `move`), `recorded(Class)` and a
+`close()` that fails if a subscription leaked. `QuestDefinitionsFixture` loads the sample quests
+(`tutorial`, `mine-iron`, `daily-zombies`, `lab-catch`, `arena-night`, `arena-warmup`); `RecordingQuestPresenter`
+records the presenter calls.
+
+```java
+QuestWorld quests = QuestWorld.open("FakeQuests", tempDir);
+quests.registerFixtures("mine-iron");
+TestFPlayerSender alex = quests.player("alex");
+QuestWorld.await(quests.getEngine().start(quests.owner(alex), quests.id("mine-iron"), QuestParams.NONE));
+quests.post(quests.breakBlock(alex, "minecraft:iron_ore"));
+```
+
+## Threads and contracts
+
+- Every public engine method is any-thread; each owner's moves run under that owner's lock (two threads progressing the
+  same owner lose nothing). Writes are batched and flushed off the caller's thread.
+- One server at a time progresses a non-player owner: two servers moving the same global quest on a network storage
+  is not a supported setup.
+- Public but internal: `QuestIndex` entries, `QuestStorage`, `QuestState` setters (Jackson) - read them, do not drive
+  the engine through them.

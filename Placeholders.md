@@ -231,6 +231,14 @@ RegionPlaceholders.register(PAPIIntegration.createPlaceholderIntegration(pluginD
         RegionPlaceholderScope.ownedBy(pluginData));
 ```
 
+### Quest placeholders
+
+`QuestPlaceholders.register(replacer, QuestPlaceholderScope.ownedBy(pluginData))` adds a plugin's quests by short name:
+`quest_[quest]_status|stage|percent|times|cooldown|time_left|name|description|progress_[obj]|goal_[obj]|param_[k]`,
+`tracked_<op>` (plus `tracked_id`), `quests_active_count`, `quests_completed_count`, `pool_[pool]_<n>|count|reroll_in`.
+The core serves the same over every engine by full id - `%evernifecore_quest_[finalquests:mine-iron]_percent%` - for
+debugging. What does not exist answers `""`. See [[Quests]].
+
 ### Ranked-list placeholders
 
 `RankedPlaceholders.register(replacer, plugin)` serves every named `RankedList` of `plugin` by its name (see [[Ranking]]):

@@ -300,6 +300,15 @@ inventory.count(alex, ItemMatcher.of("minecraft:iron_ingot"));
 (`ECoreTestWorld.withEconomy`). `withInventory(slots)` gives each player `slots` slots of 64 items of one id; without
 it an item cost or effect fails naming that builder.
 
+### Quests: `QuestWorld`
+
+`QuestWorld.open(pluginName, dataFolder)` is a fake plugin's [quest engine](Quests) on a `ScriptedStorage`, its
+`QuestWorld.TestQuestSection` registered, on the shared test clock (`advance`, `runDue`): `player(name)` logs a player
+in with the section loaded, `post(context)` / `pre(context)` hand an action to the index (`breakBlock`, `pickup`,
+`kill`, `contexts()`), `region(...)` / `move(player, pos)` drive the region objectives, `recorded(Class)` reads the bus,
+`getIndex()` the dispatch, and `close()` fails on a leaked subscription. `QuestDefinitionsFixture` / `registerFixtures(...)`
+load the sample quests from `quests/*.yml`; `RecordingQuestPresenter` records what the presenter was asked to show.
+
 ### Actions and provenance: `ActionWorld`
 
 `ActionWorld` is one plugin's game actions with no Bukkit nor Hytale: a [`RegionWorld`](#regions-regionworld) (owner,

@@ -561,6 +561,19 @@ removed or changed around the player.
   is changed only through `EverNifeCore.getPlatform().getPlayerState()` (`IPlayerStateAccess`, see
   [[Platform Abstraction|Platform-Abstraction]]).
 
+### Quest objectives and conditions
+
+The [quest engine](Quests) counts on these crossings: objectives `enter-region`, `leave-region`, `stay-in-region`
+(`measure: continuous` starts over on leaving, `accumulated` adds the stays up) and `reach-location`, whose target is a
+`TRANSIENT` region tagged `evernifecore:quest-target` made when the quest registers and removed when it unregisters
+(`RegionLookup.get().byTag("evernifecore:quest-target")`). In `logic.core` (any `Condition` user): `in-region`
+(`{region, for-at-least}`), `region-flag`, `region-member`, and the variable `region-time` (how long the player has stood inside without leaving).
+
+```yaml
+- { id: hold, type: stay-in-region, region: arena, duration: 40s, measure: accumulated }
+fail-when: [ { type: none, conditions: [ { type: in-region, region: arena } ] } ]
+```
+
 ---
 
 ## Commands: the `RegionCommandNode`

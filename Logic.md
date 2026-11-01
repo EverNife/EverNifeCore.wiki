@@ -21,7 +21,7 @@ consumers; the engine itself lives in the core:
 | Word | Meaning |
 |---|---|
 | **condition** | a question about a context that never charges: passed, or failed with a text that says why |
-| **cost** | a condition that also charges: `test` only looks, `take` takes, `refund` gives back |
+| **cost** | a condition that also charges: `test` only looks, `take` takes, `refund` gives back. A cost is a condition too: every cost type can sit in `conditions:`/`require:`, where it only tests and takes nothing |
 | **gate** | conditions plus costs: `check` lists every failure, `pay` takes the costs |
 | **effect** | a change: a message, a command, a value set, a game mode held |
 | **variable** | a value read for a context (`exp-level`, `playtime`, a plugin's own counter); a mutable one can be set |
@@ -90,7 +90,9 @@ if (!paid.isPassed()) {
 ## Effects and modifiers
 
 `Effects.parse(caller, node, zone)` reads one effect; `Effects.parseList` a list. `Effects.apply(ctx, effect)` is
-the only way to apply one. A failing effect is audited as `EFFECT_FAILED` and logged; the next ones still run.
+the only way to apply one. A failing effect is audited as `EFFECT_FAILED` and logged; the next ones still run. An
+effect that refuses and audits its own `EFFECT_FAILED` (`open-screen` without a player, a `money` effect the wallet
+refused) is not also audited as `EFFECT_APPLIED`.
 
 Every effect takes the **modifiers**, read by the engine and never by the type:
 
@@ -101,7 +103,7 @@ Every effect takes the **modifiers**, read by the engine and never by the type:
 | `if: <condition>` | apply only when the condition passes |
 | `repeat: 3` + `every: 10s` | apply N times, T apart |
 | `as: player\|console` | who runs it - only for a type that takes a sender (`command`); anywhere else it is a parse error |
-| `target: self\|group\|region-players\|world-players` | whom it applies to; each target gets its own derived context, its owner's provider lists them |
+| `target: self\|group\|region-players\|world-players\|online-players` | whom it applies to; each target gets its own derived context, its owner's provider lists them. `online-players` is every online player (the members of `ProgressOwner.global()`), whatever the owner of the context |
 | `scope: permanent\|held` | `held` holds the change for the context's `StateHolder` and gives it back when it lets go - only for a holdable type |
 | `to: <destination>` | where what the effect gives goes: `inventory`, `pending` or a plugin's destination - only for a type that hands something over (`give-item`, `money`); see [Deliveries](Deliveries#destinations) |
 
@@ -111,7 +113,9 @@ A holdable effect (`gamemode`, `fly`, `potion-effect`, `player-time`, `player-we
 player's state through `HeldPlayerState.of(uuid)`, held by a `StateHolder`: the one the consumer put in the
 context under `HoldableEffect.HOLDER_ATTRIBUTE` (a quest stage, a flag), or the caller without one. The first holder
 of a slot saves what the player had, the last one to let it go writes it back, and a quit gives back whatever is
-still held. A region flag is a `StateHolder` too (by its key), so a flag and an effect holding the same slot share
+still held. While others still hold the slot, the latest holder letting go makes the holder now latest write its own
+value again (`HeldPlayerState.hold(slot, holder, value, rewrite, persistent, online)` takes that `rewrite`): a
+`scope: held` gamemode released inside a `game-mode` region gives back the region's mode. A region flag is a `StateHolder` too (by its key), so a flag and an effect holding the same slot share
 the rule. `scope: held` on an effect that cannot be held fails the parse and names the alternatives.
 
 ### Threads
@@ -119,7 +123,12 @@ the rule. `scope: held` on an effect that cannot be held fails the parse and nam
 `Effects.apply` runs the effect in place when the caller is already on the player's world thread, and queues it
 there otherwise - the world's executor on Hytale, the main thread on Bukkit; without a player it hops with
 `ECScheduler.onMainThread`. A delayed or repeated effect whose player left goes to the `DeferredEffectSink`
-(`DeferredEffects.register`); the core's default drops it and audits `DEFERRED_DROPPED`.
+(`DeferredEffects.register`), as `defer(ctx, effect, JsonNode node, UUID absentPlayer)` - `node` is the effect's own
+node without the modifiers that already ran (`delay`, `every`, `repeat`, `target`, `chance`, `if`). The core starts
+`Deliveries` at enable, and `Deliveries.start()` registers a sink that turns it into a [delivery](Deliveries) the
+player claims on login (only the core's own effect types; a plugin's is audited `DELIVERY_DISCARDED`).
+`Deliveries.closeAll()` puts back the default sink, which drops it and audits `DEFERRED_DROPPED`; a share of a reward
+is always dropped (its node says the whole amount).
 
 ## Variables
 
@@ -139,6 +148,11 @@ CustomVariables.CustomVariable<BigDecimal> earned = mine.define("daily-money-ear
 It registers as the variable type `<plugin>:<name>`, so a text reads `{fakeshop:daily-money-earned}` and a
 definition writes `{type: compare, variable: fakeshop:daily-money-earned, op: ">=", amount: 1000}`.
 `Variables.custom(plugin)` keeps the values in memory only.
+
+**A currency's balance** is the variable named by the currency's id - there is no `balance` variable. Registering a
+currency ([Economy](Economy)) registers a variable of its id that reads the balance of the context's owner:
+`{type: compare, variable: money, op: ">=", amount: 100}` (the bare name of `evernifecore:money`), or
+`{finalpoints:points}` in a text.
 
 ## Repeat policies and counters
 
@@ -187,7 +201,9 @@ Conditions.registry().register(getPluginData(), TypeDescriptor.<Condition>of("fi
 - `.platforms(...)` and `.needsCapability(...)` make a type fail at parse on a platform that cannot run it
   (`TypeRegistry.getUnsupported` answers without throwing). On Hytale today `exp-level`, `exp-points`, `food` and
   `stat` are unsupported.
-- `Costs.register(plugin, descriptor)` puts a cost in both the cost and the condition registry.
+- `Costs.register(plugin, descriptor)` puts a cost in both the cost and the condition registry: a cost is a condition
+  as well, and inside `conditions:` (`{type: item, item: "minecraft:diamond", amount: 3}`) it only tests and takes
+  nothing.
 - A plugin's types and pending definitions leave with it (`TypeRegistries.unregisterAll` on shutdown).
 
 ## The stock types
@@ -195,8 +211,8 @@ Conditions.registry().register(getPluginData(), TypeDescriptor.<Condition>of("fi
 | Kind | Types |
 |---|---|
 | condition | `all`, `any`, `none`, `at-least`, `optional`, `compare` (`variable`, `op`, `amount`), `permission` (`node`) |
-| cost | `repeat` (`counter`, `limit`, `cooldown`, `window`, `reach`, `persistent`), `money` (`amount` - a number or a `{variable}` -, `currency`, default `money`), `item` (`item` id - a bare name matches any namespace -, `amount`, `data` - see [Items and NBT](Items-and-NBT#the-data-value-of-an-itemspec-and-an-itemmatcher), `-1` any; taken from the inventory all or nothing) |
-| effect | `money` (`amount`, `currency`, `boosted` default true - see [Boosters](Boosters)), `give-item` (`item`, `amount`, `data`, `expires`; what does not fit becomes a [delivery](Deliveries)), `message` (`text`), `command` (`command`, takes `as`), `set`/`add` (`variable`, `amount`), `teleport` (`world`, `x`, `y`, `z`), `open-screen` (`screen`, `args`), `start-dialogue` (`dialogue`, `node`) / `end-dialogue` - see [Dialogues](Dialogues); holdable: `gamemode` (`value`), `fly` (`value`), `potion-effect` (`effect`, `level`, `duration`), `player-time` (`value`, `relative`), `player-weather` (`value`) |
+| cost | `repeat` (`counter`, `limit`, `cooldown`, `window`, `reach`, `persistent`), `money` (`amount` - a number or a `{variable}` -, `currency`, default `money`, its `{variables}` resolved when it runs: `"finalpoints:{points-currency}"`), `item` (`item` id - a bare name matches any namespace -, `amount`, `data` - see [Items and NBT](Items-and-NBT#the-data-value-of-an-itemspec-and-an-itemmatcher), `-1` any; taken from the inventory all or nothing) |
+| effect | `money` (`amount`, `currency` - `{variables}` resolved when it runs -, `boosted` default true - see [Boosters](Boosters)), `give-item` (`item`, `amount`, `data`, `expires`; what does not fit becomes a [delivery](Deliveries)), `message` (`text`), `command` (`command`, takes `as`), `set`/`add` (`variable`, `amount`), `teleport` (`world`, `x`, `y`, `z`), `open-screen` (`screen`, `args`), `start-dialogue` (`dialogue`, `node`) / `end-dialogue` - see [Dialogues](Dialogues); holdable: `gamemode` (`value`), `fly` (`value`), `potion-effect` (`effect`, `level`, `duration`), `player-time` (`value`, `relative`), `player-weather` (`value`) |
 | variable | `exp-level`, `exp-points`, `health`, `food`, `gamemode` (mutable), `permission` (`node`), `placeholder` (`text`), `playtime`, `stat` (`name`), `custom` (`id`) |
 | owner | `player`, `global`, `region`, `world` |
 

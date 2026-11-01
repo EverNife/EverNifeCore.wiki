@@ -122,7 +122,8 @@ them throws.
 global event bus: a listener watch or native audience that was not there at `install()` and still is
 fails the close with an `AssertionError` naming each one, so a test that leaks bus state is caught by
 name instead of changing some later class's gate counts. It stops the region singletons
-(`RegionRuntime.shutdown()`) first - the engine started them, so they are not the test's leak.
+(`RegionRuntime.shutdown()`) first - the engine started them, so they are not the test's leak - and puts the dropping
+`DeferredEffectSink` back (`DeferredEffects.register(null)`), so a test that started `Deliveries` leaves no sink behind.
 
 ### What a `TestPlatform` records
 
@@ -209,7 +210,8 @@ manager publishes to, so two `RegionWorld`s open in one test are two owners over
 `GroupWorld` is one plugin that owns [groups](Groups) (and regions): a `RegionWorld` (`regions()`, same owner, storage
 and clock) plus a loaded `GroupManager` on that storage. `kind(name, cardinality, roles...)` registers a kind,
 `group(name, kind)` creates through the manager, `player(name)` is online and visible to the platform's
-`getOnlinePlayers()`/`getPlayer(uuid)`, `notifier()` wires a `RecordingNotifier` as the `chat` channel (what an edge
+`getOnlinePlayers()`/`getPlayer(uuid)`, `quit(player)` posts `ECPlayerQuitEvent` while the player is still online and
+then takes it offline, `login(player)` puts it back online and posts `ECPlayerFullyLoggedInEvent`, `notifier()` wires a `RecordingNotifier` as the `chat` channel (what an edge
 or a kick sends lands there), `recorded(type)` lists the group events, `advance`/`runDue` move the shared clock and
 `reopen()` gives an unloaded manager to register kinds before `load()`. `close()` fails while a group listener is still
 on the bus. `Platforms.withGlow()` makes the platform able to glow (`TestPlatform.getTestGlow()`, a `TestGlow` that
@@ -250,7 +252,9 @@ try (LogicWorld shop = LogicWorld.open("FakeShop", tempDir)) {
 the world's storage; `boosters()`, `dynamicValues()`, `contributions()` and `auditLog()` are the plugin's
 `BoosterManager`, `DynamicValues`, `Contributions` and `AuditLog` over it (the booster engine registered with the stock
 types); `deliveries()` brings up an in-memory PlayerData layer with the core's `deliveries` section and answers
-`Deliveries.get()`; `quit(player)` takes a player offline as a quit does; `close()` stops the traces, closes the
+`Deliveries.get()`; `quit(player)` takes a player offline as a quit does and `rejoin(player)` puts it back online
+(posting the login event is the test's); `awaitAudit()` blocks until every write the owner's open audit log started
+landed (`AuditLog.awaitWrites()`), so a test reads the log without polling; `close()` stops the traces, closes the
 storage and forgets the plugin and its types. A test that holds player state with `scope: held` calls
 `HeldPlayerState.forget(uuid, null)` in its tear-down: the state is one per player, static.
 

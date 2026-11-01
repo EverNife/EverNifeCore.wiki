@@ -32,7 +32,9 @@ While open, the log listens on `ECEventBus.global()` and records **only what its
 | `DEPOSIT` | a deposit to one of its contributions ([Dynamic Values](Dynamic-Values)) |
 
 `record(entry)` adds anything else; `record(trail)` files a run's `AuditTrail` (costs taken and refunded, refunds that
-failed, effects applied or failed). Writing never waits: the entry is stored off the calling thread.
+failed, effects applied or failed - an effect that audited its own `EFFECT_FAILED` is not also `EFFECT_APPLIED`).
+Writing never waits: the entry is stored off the calling thread; `awaitWrites()` (for tests and shutdown) completes when
+every write started so far landed, a failed one too (it was logged).
 
 ## `AuditEntry`
 
@@ -79,5 +81,6 @@ For debugging, `/ecore logic audit <plugin> [player] [since] [--page]` (permissi
 
 ## Testing
 
-`LogicWorld.auditLog()` is the fake plugin's log over an in-memory storage. A node is driven through the
+`LogicWorld.auditLog()` is the fake plugin's log over an in-memory storage; `LogicWorld.awaitAudit()` waits on its
+`awaitWrites()` before a query, instead of polling. A node is driven through the
 `Commands` harness like any command (see [Testing Toolkit](Testing-Toolkit)).

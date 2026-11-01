@@ -56,7 +56,8 @@ Group alpha = parties.create("alpha", party, GroupOptions.defaults().withLeader(
 alpha.invite(alex.getUniqueId(), Duration.ofMinutes(5), steve.getUniqueId());
 ```
 
-`GroupManager.of(owner)` holds TRANSIENT groups only and refuses a PERSISTENT one, saying how to persist it.
+`GroupManager.of(owner)` holds TRANSIENT groups only and refuses a PERSISTENT one, saying how to persist it (the
+`storage.Persistence` a region uses too).
 `get(name)`, `getAll()`, `getByKind(kind)`, `getGroupsOf(uuid[, kind])`, `getGroupOf(uuid, kind)` (ONE kinds),
 `flush()`, `close()`. A stored group whose kind is not registered stays unread and logged, and is read when the kind
 registers. The core closes every manager of a plugin on its shutdown, right after its regions
@@ -90,6 +91,7 @@ All in `group.event`, base `GroupEvent` (`getGroup()`), posted only when somethi
 
 | Event | When | Carries |
 |---|---|---|
+| `GroupKindRegisteredEvent` | `GroupManager.registerKind` finished - after reading the stored groups of the kind when the manager has loaded; a plugin waiting for a kind listens to this, not to the first `GroupCreatedEvent`. Not a `GroupEvent` | `getManager()`, `getKind()` |
 | `GroupCreatedEvent` | a group was created (manager, ephemeral, a region's first `getGroup`) | |
 | `GroupMemberPreJoinEvent` | before any way in - **cancellable** | `getPlayer()`, `getFPlayer()`, `getCause()` (`JoinCause`), `setDenyReason(FancyText)` |
 | `GroupMemberJoinedEvent` | after | the same and `getMember()` |
@@ -115,7 +117,7 @@ Five `ACTOR` flags of `CoreFlags`, applied by the core (the catalog rows are on 
 | `max-members` | integer, 0 = no cap | `add` answers false, `join` and `accept` refuse with `"The party 'alpha' is full (8/8, max-members): raise the flag or remove a member."` |
 | `share-xp` | fraction | each OTHER online member in range gets a copy of `amount * fraction` of the experience a member picks up (`XpGainActionEvent`), as `evernifecore:exp-points`, caller `evernifecore:group/share-xp` |
 | `share-money` | fraction | the same for a positive change of `money` (`BalanceChangeEvent`); the copies it gives carry `evernifecore:group/share-money` and are never shared again |
-| `glow-members` | Tristate | TRUE makes the online members glow for everyone, coloured by one scoreboard team per group, through the platform's `IGroupGlowProvider` (Bukkit 1.9+); a player on another plugin's team keeps it and glows white |
+| `glow-members` | Tristate | TRUE makes the online members glow for everyone, coloured by one scoreboard team per group, through the platform's `IGroupGlowProvider` (Bukkit 1.9+); a player on another plugin's team keeps it and glows white. A member who logs in starts glowing, one who quits stops while still online (no `Glowing` tag rides the logout); nothing listens while no group glows |
 
 The share flags read `ShareSettings` (`radius`, default 50 blocks, 0 = any distance; `sameWorld`, default true). A
 gain is shared once per member, by the best fraction among the sharing groups they have with the gainer. Their

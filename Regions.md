@@ -47,7 +47,7 @@ A `Region` belongs to one plugin (its owner) and one world, and has a shape.
 | Metadata | `get/setMetadata(JsonNode)` | the plugin's own data, stored with the region |
 | Display name, description | `get/setDisplayName`, `get/setDescription` | free text with colors and spaces; the `info` verb shows both |
 | Expiry | `get/setExpiresAt(Instant)` | the sweeper removes the region when it passes, with `RegionRemovedEvent.Cause.EXPIRED` |
-| Persistence | `getPersistence()` | `PERSISTENT` (stored) or `TRANSIENT` (indexed and evented, never stored; gone when the owner disables or the world unloads) |
+| Persistence | `getPersistence()` (`storage.Persistence`, shared with groups and quests) | `PERSISTENT` (stored) or `TRANSIENT` (indexed and evented, never stored; gone when the owner disables or the world unloads) |
 | Players inside | `getPlayersInside()`, `contains(...)` | |
 
 A `RegionOptions` (immutable: `defaults()` plus `withPriority`, `withParent`, `withPersistence`,
@@ -421,7 +421,8 @@ attacker (`Flag.getSubject(context)`): a party's `invincible` shields its member
 **Holders and the envelope.** A region and a group of a region are `FlagHolder`s of scope `PLACE`. A plugin may
 register holders that follow the player wherever they stand (a party, a guild) in `ActorHolders.register(owner,
 provider)`; they are `ACTOR` holders and carry only `ACTOR` flags (`FlagHolder.accepts`; a value the flag refuses
-is ignored and warned once). Every value has an envelope, a `FlagValue`:
+is ignored and warned once). The plugin's teardown (`IECPluginBootstrap.onECPluginShutdownPre`,
+`ECPluginManager.removePluginData`) drops the providers it registered, so no holder of a gone plugin joins a resolution. Every value has an envelope, a `FlagValue`:
 
 ```java
 arena.setFlag(CoreFlags.HEAL, FlagValue.permanent(Collections.singletonList(AmountEvery.parse("50 every 1s")))
@@ -486,7 +487,9 @@ actor is them; a mob, fire or a piston has no root - only `actors` / `exceptActo
 
 **Handlers per region.** `region.setFlagHandler(pd, flag, ctx -> ...)` hears `DENIED`, `ALLOWED`, `APPLIED` and
 `REMOVED` for one flag in one region; on a denied movement it may choose the way back (`revertTo`, `revertWith`,
-`allow`). Never stored: set it on every enable, after `load()`.
+`allow`). `FlagOutcomeContext.getPlayer()` is the flag's subject (`Flag.getSubject`): the victim for `invincible`,
+`deny-damage-from-mobs` and `damage-multiplier` (also under a mob's hit), else the player behind the action, null when
+none. Never stored: set it on every enable, after `load()`.
 
 ---
 
@@ -555,7 +558,10 @@ removed or changed around the player.
   `force-fly`, `game-mode`, each effect of `potion-effects`) go through the player's `HeldPlayerState` (one per
   player, `HeldPlayerState.of(uuid)`), held by any `StateHolder` - a flag is one, by its key, and so is a
   `scope: held` effect of the [[logic engine|Logic]]: the first holder of a slot saves what the player had, the last
-  one to let it go writes it back - on leaving, on
+  one to let it go writes it back. `hold(slot, holder, value, rewrite, persistent, online)` takes the holder's
+  `rewrite`: when the latest holder lets go while others still hold, the holder now latest writes its own value again
+  (a `scope: held` gamemode released inside a `game-mode` region gives back the region's mode), and a holder that takes
+  the slot again becomes the latest. What the player had comes back on leaving, on
   quitting and, with the setting `restore: PERSISTENT` (default), on the next join after a server stop, through
   the core's PDSection `region_state` (`PlayerStateBackup`). `restore: MEMORY` keeps it only in memory. The player
   is changed only through `EverNifeCore.getPlatform().getPlayerState()` (`IPlayerStateAccess`, see

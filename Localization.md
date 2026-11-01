@@ -87,7 +87,9 @@ truth for the text.
 > ⚠️ **Gotcha** - `LocaleMessage` fields must be `static` and not `final` (`public` is the convention, not a
 > rule: the scanner opens a private field too). A non-static field is logged as an error and skipped, and so
 > is a field with no `@FCLocale` annotation; a `final` one fails to be set and is logged. Two fields of the same plugin
-> resolving to the same key is an error naming both fields: the first one registered wins.
+> resolving to the same key is an error naming both fields: the first one registered wins. A class scanned by hand
+> with no `LocaleMessage` field logs a warning; for a `@FinalCMD` class it says its `@FCLocale` live in the
+> `@FinalCMD` annotations and are read when the command registers (`FinalCMDManager.registerCommand`) - drop that scan.
 
 ---
 

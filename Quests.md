@@ -23,6 +23,10 @@ engine.registerAll(definitions);
 | `QuestEngine.of(owner, storage)` | refused by `start` | `storage` |
 | `QuestEngine.of(owner)` | memory | memory - gone at restart (arenas, minigames) |
 
+`QuestEngine.of(owner, storage, MyQuestSection.class, (engine, section) -> ...)` hands the section's
+`PDSectionConfiguration.Builder<S>` to the plugin (a legacy file layout, a migration, a collection) before its one
+registration; it runs only when that call registers the section, and the lifecycle stays `ONLINE` whatever it sets.
+
 Later calls with the same arguments return the same engine; `QuestEngine.ofIfPresent(owner)` never opens one. The core
 closes the engine with the plugin: `IECPluginBootstrap.onECPluginShutdownPre` calls `QuestEngine.closeOwnedBy(owner)`
 (writes what is dirty), and `ECPluginManager.removePluginData` calls `discardOwnedBy` (writes nothing).
@@ -56,7 +60,9 @@ rewards:
 
 `QuestDefinitions.parseYaml(owner, yaml)` / `parse(owner, JsonNode, zone)` read it; every `type:` is a key of a
 `TypeRegistry` (objectives, conditions, costs, effects, reward pieces), and a definition that does not read throws an
-`IllegalArgumentException` naming the quest, the key and the fix. The top-level keys are `QuestDefinitions.KEYS`:
+`IllegalArgumentException` naming the quest, the key (with its list index: `fail-when[1]`, `rewards[0]`, `on-start[2]`),
+for an objective its stage too, and the fix (`Quest 'x', stage 'dig', objective 'iron' key 'mode': 'bogus' is not a
+progress mode - write count or each-match.`). The top-level keys are `QuestDefinitions.KEYS`:
 
 - **stages** are graph nodes: a stage's objectives are a list (all) or `{mode: all|any|at-least, count, items}`; `then`
   on a stage or on an objective names the next stage, `COMPLETE` or `FAIL`. A graph with no path to `COMPLETE` fails.
@@ -69,6 +75,8 @@ rewards:
 - `fail-when` (conditions), `time-limit`, `expires-at`, `window: {from, to, zone}` (outside it `start` is refused; at
   its end an active instance pays its `on-window-end` rules and expires), `abandonable`, `on-start|complete|fail|abandon`.
 - `owner: player | group | global | region | world` (`{type: group, provider: <kind>}` for one group kind).
+- `meta.visibility: visible | hidden | secret` - `QuestMeta.Visibility.lists(status)` is what `quest list` and the
+  journal obey: `hidden` lists once started (not LOCKED, AVAILABLE nor OFFERED), `secret` once no longer LOCKED.
 - `hytale-native` - see [Hytale](#hytale-native-objectives).
 
 ### Objective types
@@ -111,6 +119,32 @@ A `group` quest is started by a member and belongs to the group (`QuestEngine.ge
 member counts, and the engine keeps each member's contribution. A dissolved group or a removed region fails its quests
 with `FailCause.OWNER_GONE`.
 
+The gate and costs of a group or global quest are checked and paid with the member who starts it (a `permission` or
+item gate reads that member); a `money` cost still takes from the owner's wallet. `QuestEngine.getStatus(owner, id,
+viewer)` checks the gate with `viewer` - `quest list` and the journal pass the player who looks - and
+`getStatus(owner, id)` uses the owner's own player (none for a group or global owner). Gates that reach each other
+through `quest-status` answer LOCKED where the loop closes, and the chain is logged once.
+
+### When a start is refused
+
+`QuestEngine.start` / `offer` answer a `StartResult`: `getOutcome()` (`STARTED`, `OFFERED`, `DENIED`, `REFUSED`),
+`getWhy()` (the text), `getGate()` (the failures when the gate denied) and `getReason()`, which check said no:
+
+| `StartResult.Reason` | When |
+|---|---|
+| `UNKNOWN_QUEST` | no quest is registered under the id |
+| `NO_GROUP` | a group quest asked for a player in no group of its kind (`StartResult.noGroup(definition, requested)`) |
+| `NOT_LOADED` | the owner's quest states are not loaded (offline, or an engine without player quests) |
+| `STATUS` | already active, done, cooling down - or, for an offer, not available |
+| `REQUIRES` | a quest of `requires` is not completed |
+| `WINDOW` | its window has not opened yet, or has closed |
+| `OWNER_KIND` | asked for an owner of another kind than the quest's `owner` |
+| `GATE` | the gate's conditions failed or its costs could not be paid (`getGate()`) |
+| `CANCELLED` | a listener cancelled the pre event |
+
+`QuestPresenter.refusal(player, definition, result)` returns the text the quest command node and the offer screen send
+for a refusal, or null to keep the core's.
+
 `rewards:` is a list of `logic.reward` `RewardRule`s (`eligibility`, `distribution`, `absent: deliver | forfeit`,
 `moment: on-complete | on-window-end | on-owner-gone`), paid by `Rewards.pay` with the contributions and the last actor
 the engine measured - see [Groups - Rewards](Groups#rewards). The quest adds one piece of its own:
@@ -120,14 +154,19 @@ the engine measured - see [Groups - Rewards](Groups#rewards). The quest adds one
 
 ```java
 QuestPool daily = engine.pool("daily", pool -> pool.fromTag("daily").draw(2).window(Window.daily(LocalTime.of(4, 0), zone))
-        .noRepeatLast(3).reroll(Gate.parse(pluginData, rerollGate, zone), Duration.ofHours(24)));
+        .noRepeatLast(3).reroll(Gate.parse(pluginData, rerollGate, zone), Duration.ofHours(24))
+        .rerollsPerWindow(1).expireActiveOnTurn(true));
 List<QuestId> today = daily.current(ProgressOwner.player(uuid));
 RerollResult again = daily.reroll(player);       // pays the gate, redraws only what was not taken
 ```
 
 or YAML `QuestDefinitions.parsePools(engine, node, zone)`:
-`{daily-mission: {from-tag: daily, draw: 1, window: 'daily at 04:00 zone UTC', no-repeat-last: 3, reroll: {cooldown: 24h}}}`.
-`noRepeatLast(K)` keeps the last K drawn ids out; weights come from `meta.extra.weight`.
+`{daily-mission: {from-tag: daily, draw: 1, window: 'daily at 04:00 zone UTC', no-repeat-last: 3, reroll: {cooldown: 24h, per-window: 1}, expire-active-on-turn: true}}`.
+`noRepeatLast(K)` keeps the last K drawn ids out; weights come from `meta.extra.weight`. `reroll.per-window`
+(`rerollsPerWindow`, 0 = no limit) caps an owner's rerolls per window, counted by `PoolDraw.getRerolls()` and given back
+by a new draw. `expire-active-on-turn` (`expireActiveOnTurn`) expires the previous draw's quests the owner still has
+active when the window turns, as a closed window does (`QuestExpireEvent`, `on-window-end` rules); by default they stay
+active.
 
 ## Commands, placeholders, screens
 
@@ -186,7 +225,7 @@ FinalProtection over regions. Everything it adds sits on the APIs above - nothin
 - **Files.** `quests/published/**/*.yml` is the engine's grammar as is, read with `QuestDefinitions` into one
   `QuestEngine.of(plugin, storage, section)`; a file that does not read keeps the version loaded before, and a file
   changed under the same `version` is refused (the version is what moves open instances). A quest owned by a group kind
-  nobody registered waits, unregistered, until a group of that kind is created.
+  nobody registered waits, unregistered, until that kind registers (`GroupKindRegisteredEvent`), before any group of it exists.
 - **`/fq`** mounts this page's `QuestCommandNode` at its root, then adds `validate`, `types <kind>` (completed from
   `TypeRegistries`), `reload`, `journal` (a `Screens.override` of `QUEST_JOURNAL` for its own quests) and `export`.
 - **Drafts.** `quests/drafts/<name>.yml` is a quest plus a `draft` block (author, created, based-on-version, layout).

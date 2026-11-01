@@ -130,7 +130,9 @@ FancyText.of("&7Status: &aOnline")   // piece 1 - no hover
 ```
 
 `FancyFormatter.last()` returns that piece explicitly, for the caller who would rather say so out
-loud than rely on the implicit target.
+loud than rely on the implicit target. `getText()` is the exception to the last-piece rule: it returns the raw text of
+every piece concatenated in order (colour codes and `${key}` placeholders kept; null for an empty chain), so a joined
+text such as `GateResult.explain().getText()` keeps every failure.
 
 <a id="pluggable-hover"></a>
 ### Pluggable hover

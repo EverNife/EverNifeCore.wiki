@@ -44,7 +44,8 @@ Dialogues.of(plugin).register(tomas);
 ```
 
 or read from the plugin's YAML with `Dialogue.parse(plugin, "tomas", config.getRoot(), zone)` - `zone` is what a
-window without its own zone is read in:
+window without its own zone is read in - or from a YAML text with `Dialogue.parseYaml(plugin, "tomas", yaml)`, in the
+server's zone (`Window.getServerZone()`); text that is not YAML is a `DialogueDefinitionException` naming the dialogue:
 
 ```yaml
 speaker: "Tomás"

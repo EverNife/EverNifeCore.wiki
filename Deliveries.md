@@ -45,7 +45,10 @@ A node whose plugin is not loaded is never lost: it stays raw, and a claim tells
 | `purge(plugin, by)` | removes every pending delivery from one plugin, logs how many on the core's log |
 | `sweepExpired()` | drops the expired ones of every loaded player |
 
-`claimAll` runs on every login; the expired ones are swept once a minute and on login. Each step posts a
+`Deliveries.start()` (the core calls it at enable) claims on every login, sweeps the expired ones once a minute and on
+login, and registers the logic's `DeferredEffectSink`: a delayed or repeated effect whose player left becomes a delivery
+through `enqueueSelfContained` (a share of a reward is still dropped). `Deliveries.closeAll()` stops the claim and the
+sweep and puts the dropping sink back; the pending deliveries stay in the players' data. Each step posts a
 **`DeliveryEvent`** (`ENQUEUED`, `DELIVERED`, `EXPIRED`, `PURGED`, `DISCARDED`; `getDelivery()`, `getBy()`) and an
 [`AuditLog`](Audit-Log) of the delivering plugin records it.
 
@@ -87,5 +90,7 @@ The admin side is the core's: `/ecore deliveries list <plugin>` (how many each p
 
 `Platforms.withInventory(slots)` registers a `TestInventory` as `evernifecore:inventory` for the life of the world
 (`add`, `fill`, `count`, `take`, `getContents`, `clear` per player); without it an item effect fails naming that
-builder. `LogicWorld.deliveries()` brings up an in-memory PlayerData layer with the `deliveries` section. On a live
+builder. `LogicWorld.deliveries()` brings up an in-memory PlayerData layer with the `deliveries` section;
+`LogicWorld.quit(player)` / `rejoin(player)` take a player away and back, so a delayed effect can fire while they are
+gone. `ECoreTestWorld.close()` restores the dropping sink. On a live
 server the `deliveries` suite of [In-Server Conformance](In-Server-Conformance) proves both paths.

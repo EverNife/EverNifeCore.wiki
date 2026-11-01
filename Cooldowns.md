@@ -143,7 +143,7 @@ Two vocabularies on the same `Cooldown`. The **policy** one:
 | `giveBack()` | gives back one use (the refund of a gate) and closes the gap it opened |
 | `getUsesLeft()` | uses left in the current window (`Integer.MAX_VALUE` when unlimited) |
 | `getRemaining()` | time until `canUse()`: zero, the gap left, or the window's end when the uses ran out (forever for a limit without a window) |
-| `getLastUseAt()` / `seed(Instant)` | the last use / adopt one from elsewhere (a plugin migrating its own date) |
+| `getLastUseAt()` / `seed(Instant)` | the last use / adopt one from elsewhere (a plugin migrating its own date): the gap counts from it, and a limited policy counts that one use in the window of that instant - a use seeded in an older window leaves the current window's count as it is. Do not `tryUse()` and then `seed()` the same use: it counts twice |
 | `reset()` | the admin verb: forgets uses, window and gap |
 | `explain(Locale)` | "Wait 4m 12s more.", "3 of 3 used until 04:00." |
 

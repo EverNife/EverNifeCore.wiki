@@ -75,8 +75,12 @@ the `getInteractionType`/`getClickType` of FancyNpcs and ZNPCsPlus). A listener 
 subscribes to its plugin's click only while somebody needs `interact-npc` (a region, or a listener of
 `InteractNpcActionEvent`), and a cancelled `Pre` cancels the plugin's click - for a punch, the plugin's own
 left-click event, so whatever that plugin does on a left click (its click actions or commands) does not run. No core
-flag decides `interact-npc`; only a listener that cancels the `Pre`, or a plugin's own flag, denies it. The Hytale
-side raises the right click (`Use`) only, for now.
+flag decides `interact-npc`; only a listener that cancels the `Pre`, or a plugin's own flag, denies it. On Hytale
+the right click is the `Use` of the NPC (`UseEntityEvent.Pre`, `InteractionType.Use`); the left click is a hit the
+player lands on it with his own hand or weapon - the server's primary attack ends in a `Damage`, never in a
+`UseEntityEvent` (only `UseEntityInteraction`, the `Use` root, fires that) - so the DAMAGE System raises it as
+`LEFT`, and a cancelled `Pre` cancels the hit. A projectile is no click. A `UseEntityEvent` a custom root fires
+with `InteractionType.Primary` is a `LEFT` too.
 
 **Packet NPCs** (FancyNpcs, ZNPCsPlus) have no entity on the server: they never appear as the victim of a
 hit or a death, nor as the actor of a Bukkit event. Only "talked to" and "handed an item" exist for them, and

@@ -117,6 +117,7 @@ listener; here it is a boolean read per event.
 |---|---|---|---|
 | `BreakBlockEvent`, `DamageBlockEvent` (each hit) | `EntityEventSystem`, query `Archetype.empty()` | BREAK | whoever acts: player or NPC |
 | `DamageBlockEvent` dispatched at the store, nobody acting | `WorldEventSystem<EntityStore, DamageBlockEvent>` | BREAK | `environment:explosion` |
+| `EnvironmentBreakBlockEvent` (fire burning a block away, a harvest nobody did), at the store | `WorldEventSystem<EntityStore, EnvironmentBreakBlockEvent>` (`EnvironmentBreakSystem`) | BREAK (`.Post` only) | `environment:break`; the event is not cancellable, so it cannot be denied: the block reaches the `track-changes` journal and the `.Post` |
 | `PlaceBlockEvent` | `EntityEventSystem` | PLACE | the placer; the block key is the item in hand |
 | `UseBlockEvent.Pre`, `UseEntityEvent.Pre` | `EntityEventSystem` | INTERACT | the user; a denied block use also fails its interaction chain |
 | `InteractionChainStartEvent` (`Secondary`, `Ability1-4`) | `EntityEventSystem` | INTERACT | the user - hammer, bucket, hoe, light, portals |
@@ -126,7 +127,7 @@ listener; here it is a boolean read per event.
 | an `NPCEntity` added with `AddReason.SPAWN` | `RefSystem.onEntityAdded` | SPAWN | `environment:spawn`, the creature as victim |
 | `CraftRecipeEvent.Pre` / `.Post` | `EntityEventSystem` (`CraftSystem`, `CraftedSystem`) | CRAFT | the crafter; the amount is the primary output times the crafts |
 | a `DeathComponent` added | `DeathSystems.OnDeathSystem` (`KillSystem`) | KILL (`.Post` only) | the killer named by the death's damage, else `environment:death` |
-| `RespawnEvent` | `EntityEventSystem` (`RespawnSystem`) | RESPAWN | the player; a cancelled `.Pre` keeps them dead |
+| `RespawnEvent` | `EntityEventSystem` (`RespawnSystem`) | RESPAWN | the player; a cancelled `.Pre` keeps them dead; a `spawn-point` where they died sends them there - see below |
 | a chunk change in the region tick | `HyRegionMoveSystem` | EXPLORE (`.Post` only) | the player; first sight, a world change and a teleport only remember |
 | a `FinalCMD` command run by a player | `FCDefaultExecutor` | COMMAND | the player; the server has no command event, so other commands are not seen |
 
@@ -142,12 +143,31 @@ themselves to the core: `AddWorldEvent`/`RemoveWorldEvent` call `HyPlatform.fire
 (`ECEntityType.PLAYER`). An NPC gets its type from what the server exposes,
 `WorldSupport.getDefaultPlayerAttitude()`: `HOSTILE` is `MONSTER`, every other attitude `ANIMAL`, an NPC
 with no `WorldSupport` is `NPC` - and it never has a player behind it. An NPC also carries `hytale:<uuid>` as its
-`Actor.getNpc()` (`hytale.npc.HyNpcProvider`, registered on enable): a `Use` of it raises `interact-npc` from the
-same use System, with the held item, and `find`/`getLocation`/`getName` read the live entity on its world thread -
+`Actor.getNpc()` (`hytale.npc.HyNpcProvider`, registered on enable): a `Use` of it raises `interact-npc` (`RIGHT`) from the
+same use System, with the held item, and a hit a player lands on it with his hand raises it as `LEFT` from the
+DAMAGE System, and `find`/`getLocation`/`getName` read the live entity on its world thread -
 Hytale stores no NPC position apart from it. See [NPCs](Npcs). Anything else is `OTHER`. Keys
 are `hytale:<asset id>` exactly as the server spells it (`hytale:Sheep`, `hytale:Tool_Hoe_Crude`). The
 public API names no block type for a placement, nor for the block an interaction chain starts at: a
 placement is keyed by the item in hand, and a chain's block is `hytale:Unknown`.
+
+### Spawn-point after the server's own respawn
+
+The server answers an uncancelled `RespawnEvent` off the event: its respawn controller picks a point
+asynchronously and only then adds a `Teleport`, and removes the player's `DeathComponent` once that is done. A
+`Teleport` put at the event would be overwritten, so `RespawnSystem` keeps the `spawn-point` resolved where the
+player died, and `RespawnedSystem` (a `DeathSystems.OnDeathSystem`) replaces the server's teleport through the
+`CommandBuffer` when the `DeathComponent` goes. A `RespawnEvent` with no death behind it (a plugin firing it at a
+live player) has no respawn of the server's to wait for: the teleport goes at once.
+
+### What the boot log says about flags
+
+`HyActionSystems.register` declares the sources it serves and the actor kinds it never builds (`fake-player`) with
+`ActionSupport.declare`. A flag that needs no served source logs that it **has no effect**; one with only some
+served **acts in part** - `track-changes` (no EXPLOSION: an explosion is still journaled block by block) and
+`force-fly` (no FLIGHT_TOGGLE: entering puts the player flying, landing is not cancelled); a refinement only about
+actors the platform never classifies **never matches** - `deny-block-break-fake-players` and
+`deny-block-place-fake-players`.
 
 ### Explosions come block by block
 

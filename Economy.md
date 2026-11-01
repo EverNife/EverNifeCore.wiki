@@ -218,3 +218,7 @@ is what an [audit log](Audit-Log) files the change under).
 for the world, `Economies.inMemory()` / `Economies.absent()` are the `money` bridge doubles.
 `EconomyConformance.check(currency)` is read-only; `checkMutating(currency, scratchOwner, caller)` exercises the rules
 on a wallet you name - run both against your own currency.
+
+## See also
+
+- [Menus](Menus) - shops that buy and sell for a `Price` in any registered currencies

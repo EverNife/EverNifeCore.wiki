@@ -239,6 +239,15 @@ RegionPlaceholders.register(PAPIIntegration.createPlaceholderIntegration(pluginD
 The core serves the same over every engine by full id - `%evernifecore_quest_[finalquests:mine-iron]_percent%` - for
 debugging. What does not exist answers `""`. See [[Quests]].
 
+### Product placeholders: FinalParty
+
+FinalParty serves `%finalparty_...%` over the viewer's party: `%finalparty_name%`, `%finalparty_leader%`,
+`%finalparty_size%`, `%finalparty_max%`, `%finalparty_role%`, `%finalparty_members%`, `%finalparty_online%` and
+`%finalparty_flag_[flag]%` (the party's effective value, its kind's default included). A viewer in no party reads the
+plugin's lang text (`§7no party`), not `""`. Its registration takes any replacer plus how to read the viewer's uuid -
+`FinalPartyPlaceholders.register(RegexReplacer<O>, parties, Function<O, UUID>)` - so the same parsers serve
+PlaceholderAPI (`IPlayerData::getUniqueId`) and a test (`RegexReplacer<UUID>`, identity).
+
 ### Ranked-list placeholders
 
 `RankedPlaceholders.register(replacer, plugin)` serves every named `RankedList` of `plugin` by its name (see [[Ranking]]):

@@ -115,6 +115,18 @@ and start again.
 
 ---
 
+## A plugin on EverNifeCore `depend`s on it - never `loadbefore` it
+
+Every enable hook of a plugin built on the core (`onECPluginEnable`, section registration, `PlayerController`)
+needs the core already bootstrapped, so `plugin.yml` lists `EverNifeCore` under `depend`. With
+`loadbefore: [EverNifeCore]` Bukkit enables the plugin first and its enable fails with
+`PlayerController is not bootstrapped yet!`. An economy plugin needs no early slot either: the core resolves the
+Vault economy on first use, not at its own enable. The core survives such a plugin - a section it registered and
+whose jar Bukkit closed after the failed enable is dropped with a SEVERE line naming the plugin - but the plugin
+itself stays down.
+
+---
+
 ## Platform types and argument parsers register lazily, on first use
 
 Two bootstrap hooks fire the **first time** the subsystem that needs them initializes, not eagerly at

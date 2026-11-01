@@ -198,6 +198,12 @@ storage thread and hold up what comes after them: keep them cheap; a throw is lo
 Tests drive them with `PlayerDataWorld.remoteChange(section, key, op, version)` and
 `PlayerDataWorld.flushAll()` ([[Testing Toolkit]]).
 
+Which of those signals this server actually gets is a question of the backend, and
+`PlayerController.getRemoteSignal(WalletSection.class)` answers it: `RemoteSignal.LIVE` (a cache-sync
+covers the collection, so `onRemoteChange` fires), `CONFLICT_ONLY` (a shared network backend without
+cache-sync: only the next flush conflict tells) or `NONE` (file, H2, memory - no other server writes
+there). A plugin decides from it how careful a debit has to be.
+
 ---
 
 ## Cache lifecycle
@@ -346,6 +352,11 @@ CompletableFuture<List<WalletSection>> richest = PlayerController.querySections(
 controller to be ready, and fails with the backend's `IllegalArgumentException` when a field of the
 query or of `orderBy` is not `@Indexed`. Its rows are detached (above). It is the usual source of a
 [[Ranking]] list.
+
+The section key is not an indexed field, so a known set of players (a clan's members) is not a query:
+`PlayerController.findSections(WalletSection.class, uuids)` reads their rows in ONE backend call by key,
+without filling the cache and without `@Indexed`. A player with no stored row is simply absent, and the
+rows come back detached, as from `querySections`.
 
 A section declared `.lifecycle(SectionLifecycle.PRELOADED)` holds its whole collection in memory by
 contract, so it has a synchronous answer too: `PlayerController.getAllSections(WalletSection.class)` -

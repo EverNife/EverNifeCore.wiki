@@ -61,9 +61,9 @@ The viewer is always an `FPlayer`: `ClickContext.getViewer()` and `CloseContext.
 | `Button` | `icon(slot, icon)`, `icon(l -> l.FIELD)` | a click (`onClick`, `rule(...)`), a state (`state`, `states`, `cycle`), `visibleWhen`, `every(ticks)`/`render(icon -> ...)`, `dependsOn(...)` |
 | `Label` | `label(l -> l.FIELD)` | text only; a renderer that draws by element shows it as a label |
 | `PagedList<T>` | `list(source)` | one entry per slot of a region, paginated by the region's size; entries are `<id>#<n>`, arrows `<id>#previous`/`<id>#next` |
-| `InputField` | `input(l -> l.FIELD).onInput(spec, (view, value) -> ...)` | a value typed by the viewer: `TEXT_INPUT` renderers draw it in the window, the others ask through their prompt channel and give the screen back |
+| `InputField` | `input(l -> l.FIELD).onInput(spec, (view, value) -> ...)` | a value typed by the viewer: `TEXT_INPUT` renderers draw it in the window, the others ask through `PromptRegistry` and give the screen back |
 | `ProgressBar` | `progress(l -> l.FIELD, State<Double>)` | a ratio 0..1; the patch carries it, and the icon text reads `{progress}` as a whole percentage |
-| `Choice` | `choice(l -> l.FIELD, text, gate, effects)` | a dialogue option: drawn disabled with the reason while its `Gate` fails, picking it pays the gate and runs the effects |
+| `Choice` | `choice(l -> l.FIELD, text, gate, effects)`, `choice(slots, icon, text, gate, effects)` | a dialogue option: drawn disabled with the reason while its `Gate` fails, picking it pays the gate and runs the effects - or, after `pickedBy(click -> ...)`, hands the pick to an engine that pays it ([Dialogues](Dialogues)) |
 
 Element ids are checked when a view opens: two elements under one id refuse the open and name both.
 
@@ -105,11 +105,50 @@ There is no `sound(...)` on the context: the stock `sound` effect does it.
 | `open(screen)` / `open(screen, Boolean.class)` | pushes a screen; the future answers what it hands back, and is **cancelled** when nobody answers |
 | `back()` / `back(value)` | pops, handing `value` to the opener |
 | `replace(screen)` | swaps the top without growing the stack |
-| `ask(PromptSpec)` / `ask(question, parser, onAnswer)` | sets the screen aside, asks through the renderer's `PromptChannel`, brings it back |
+| `ask(PromptSpec)` / `ask(question, parser, onAnswer)` | sets the screen aside, asks through the channel `PromptRegistry` picks, brings it back |
 | `close()`, `refresh()`, `allowMove()` | close, redraw, let the item move this click would make go through |
 
-`screen.prompt` holds the contract: `Prompt.of("question").timeout(Duration.ofSeconds(30))`, `PromptParser`,
-`PromptResult` (its `Kind`: `VALUE`, `CANCELLED`, `TIMEOUT`...). A renderer without a channel refuses the ask and says so.
+### Asking for a value no button can express
+
+```java
+ctx.ask(PromptSpec.of("§eHow many?")
+        .parse(text -> {
+            if (!text.matches("[0-9]+")) throw new IllegalArgumentException("Not a number: '" + text + "'. Type digits only, like 250.");
+            return Integer.valueOf(text);
+        })
+        .prefer(PromptKind.ANVIL)          // optional; null = the richest channel that serves the player
+        .initialText("1")                  // anvil/page field; chat ignores it
+        .icon(ItemSpec.of("minecraft:paper", 1))  // the anvil's input slot; default paper
+        .timeout(Duration.ofSeconds(30))   // > 0, default 60 s
+        .cancelWord("cancel"))             // chat; closing the anvil or the page cancels too
+   .thenAccept(amount -> ...);             // cancelled (not failed) when no value came
+```
+
+`PromptRegistry.get()` keeps the question, whatever window it goes through: one per screen, the screen set aside
+before the channel opens and given back (without an `onClose`) before the future completes, the timeout on the
+screen's clock (`ScreenScheduler.ticksOf`), a refusal that never restarts the wait, a second question that ends the
+first `CANCELLED` and takes the screen over, and `QUIT` (with `onQuit`, nothing given back) when the screen is
+released mid-question - the player left, the chain was discarded, the server shuts down. The whole `PromptResult`
+(`VALUE`, `CANCELLED`, `TIMEOUT`, `QUIT`) comes from `PromptRegistry.get().ask(view, spec)`; `ctx.ask` hands the value.
+
+Which channel asks: `prefer(kind)` when it is registered and serves the player, otherwise the first registered in
+`PromptKind` order - `PAGE`, `ANVIL`, `CHAT`. None serves them: the question ends `CANCELLED` and the core logs how to
+register a channel. Bukkit registers `ANVIL` (`BukkitAnvilPromptChannel`) and `CHAT` (`BukkitChatPromptChannel`),
+Hytale `PAGE` (`HyPagePrompt`).
+
+- **Anvil** (ECNmsUtils' virtual anvil): the question is the title from 1.14 on and the icon's lore before that
+  (1.7.10 and 1.12.2 have no title). Clicking the result answers; a refused answer keeps the anvil open with the
+  parser's text as the result's name; closing it ends `CANCELLED`. Repair cost is 0 and no item reaches the player's
+  inventory. Where `NMSUtils.isSupported()` is false, or the library's anvil classes do not link on that server, it
+  does not serve the player and the question falls back to chat.
+- **Chat**: the window goes, the question is sent; a refused line never reaches public chat - the player reads why
+  and the question again.
+- **Page** (Hytale): a field with OK and Cancel; a refusal shows under the field; escape cancels.
+
+A channel is dumb: `getKind()`, `isSupported(FPlayer)`, `open(PromptSession)`, `dismiss(PromptSession)`. It reports
+`session.answer(typed)` (a `PromptReply`: `accepted()` or `refused(message)`) and `session.cancel()` from any thread;
+a session that already ended ignores both. One channel per kind - `PromptRegistry.get().register(owner, channel)`
+refuses a second, naming both; the owner's shutdown takes it out.
 
 ---
 
@@ -189,7 +228,6 @@ public interface ScreenRenderer {
     boolean supports(FPlayer viewer, Screen<?> screen);
     ScreenSurface open(ScreenView view);
     ScreenScheduler getScheduler();
-    PromptChannel getPromptChannel();      // nullable
 }
 ```
 
@@ -201,7 +239,7 @@ renderer that `supports` the viewer and the screen and covers the screen's capab
 |---|---|
 | `STORAGE_SLOTS` | the screen declares an editable area (`storage(...)`) |
 | `FREE_LAYOUT` | elements are placed off a grid |
-| `TEXT_INPUT` | an `InputField` is drawn in the window instead of asked through the prompt channel |
+| `TEXT_INPUT` | an `InputField` is drawn in the window instead of asked through `PromptRegistry` |
 | `TEXTURES` | a custom texture is drawn |
 | `TITLE_CHANGE` | the title changes while the window is open |
 
@@ -244,13 +282,14 @@ an `ExecutionContext` and `getRequest(Class<R>)` - the payload, or a refusal tha
 `ScreenRequest.of(plugin).payload(...)`. `Cancellable.cancel()` hands the key back to the layer below; a plugin's
 shutdown removes its overrides and closes its views (`Screens.closeOwnedBy`).
 
-The core ships three keys, each a working example with its layout seeded under `guis/`:
+The core ships four keys, each a working example with its layout seeded under `guis/`:
 
 | Key | Screen | Request |
 |---|---|---|
 | `ScreenKey.CONFIRM` | `ConfirmScreen` | `ConfirmRequest.of(question[, gate, effects...])`, `.display(item)`, `.dangerous()` (shift-click to confirm), `.owner(plugin)`; `{cost}` in the lore. `Screens.confirm(player, request)` answers `CompletableFuture<Boolean>`, cancelled when the player walks away |
 | `ScreenKey.DELIVERIES` | `DeliveriesScreen` | none: the viewer's pending [deliveries](Deliveries), claimed one by one or all at once; the list fills a moment after the window opens |
 | `ScreenKey.RANKING` | `RankingScreen` | `RankingRequest.of(rankedList).title(...)` over a [`RankedList`](Ranking): the viewer's row marked, a bar to the next position |
+| `ScreenKey.DIALOGUE` | `DialogueScreen` | the `DialogueSession` as payload, opened by the session itself: one node of a [dialogue](Dialogues), a `Choice` per option |
 
 The stock effect `open-screen` (`screen`, `args`) opens a key from logic; a context with no player is audited
 and opens nothing.
@@ -293,7 +332,7 @@ workbench.
   once per element.
 - A title longer than 32 characters is cut up to 1.8, where the protocol cannot hold it.
 - `FCItemBuilder.asIcon()` turns a built stack into a `screen.Icon`.
-- The chest's prompt channel is the chat (`BukkitChatPromptChannel`).
+- Questions go through the anvil (`BukkitAnvilPromptChannel`), or chat where the anvil does not serve the player.
 
 ### Editable areas - `storage(...)`
 
@@ -371,14 +410,14 @@ an `InteractiveCustomUIPage`: a frame sized to the grid, the title, one cell per
 | Name and lore | the item's own name and lore | the cell's tooltip |
 | Gestures | every Bukkit click | `PRIMARY`, `SECONDARY`, `DOUBLE` |
 | Close reasons | `PLAYER_CLOSED` (the inventory close comes first) | `PLAYER_CLOSED` (escape), `REQUESTED` (`close()`, another screen), `DISCONNECTED` (quit) |
-| Prompt channel | chat (`BukkitChatPromptChannel`) | a question page (`HyPagePrompt`) |
+| Prompt channels | `ANVIL` (`BukkitAnvilPromptChannel`), `CHAT` (`BukkitChatPromptChannel`) | `PAGE` (`HyPagePrompt`) |
 | Thread | the main thread | its own `EverNifeCore Screens` thread; the page on the viewer's world thread |
 
 ---
 
 ## What this framework deliberately does not build
 
-- **Anvil / sign input on the chest.** Free text is the chat prompt channel; another channel plugs into the SPI.
+- **Sign input.** Free text is the anvil or chat (`PromptRegistry`); another channel plugs in under a `PromptKind`.
 - **Item identity by UUID or NBT as a default.** Only inside an editable area.
 - **A layout grammar other than slots.** `Slots`, `NamedRegion` and the yml are the only ways to place.
 
@@ -386,6 +425,7 @@ an `InteractiveCustomUIPage`: a frame sized to the grid, the title, one cell per
 
 ## See also
 
+- [Menus](Menus) - a screen with offers, registered by name: prices, buy and sell, the offer button
 - [Logic](Logic) - `Gate`, `Condition`, `Effect`, the pieces a `ClickRule` is made of
 - [Items and NBT](Items-and-NBT) - `ItemSpec` and the item-data lines a `DisplayItem` is written in
 - [Localization](Localization) - `@FCLocale`, `LocaleMessage` and per-player language

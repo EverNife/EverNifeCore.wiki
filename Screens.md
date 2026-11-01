@@ -415,6 +415,38 @@ an `InteractiveCustomUIPage`: a frame sized to the grid, the title, one cell per
 
 ---
 
+## Renderers outside the core: the mod renderer
+
+Nothing above is chest-specific: a plugin can ship its own `ScreenRenderer`, and every screen of every plugin is
+drawn by it for the players it serves, with no change to those plugins. The reference case is a renderer that draws
+screens through a **client mod** over a plugin-message channel. How such a renderer fits the SPI:
+
+- **Priority above the chest** (the chest and the page are 0; the mod renderer uses 100), and `supports(viewer,
+  screen)` answers per player: true only after that player's client said a compatible hello on the channel. A
+  player without the mod - or with a mod of another protocol version - is never offered it, so the chest stays the
+  fallback and nothing breaks.
+- **`open(view)` sends the window, `apply(patches)` sends the changes.** The core calls `render()` and commits
+  right after `open`, so the first patch carries every slot: the renderer serializes, it never decides. Text is
+  already resolved for the viewer, icons arrive as `RenderedIcon` (item, fallbacks, data lines).
+- **The client is untrusted.** A click from the mod is revalidated on the server before it reaches
+  `ScreenView.click(slot, gesture, kind, cursor)`: the view is open and belongs to that player, the element is on
+  that slot and enabled, the sequence number grows. From there the screen's `ClickRule`, debounce and gates run in
+  the core exactly as for a chest click - a modified client can only send what a chest could.
+- **Closing has two directions.** `close(reason)` (the core asked) tells the client and reports
+  `Screens.windowClosed`; `released(reason)` (the player left, changed world) only tells the client; a close the
+  client reports comes back as `Screens.windowClosed(view, PLAYER_CLOSED)`.
+- **Capabilities are honest.** It declares `TITLE_CHANGE` and `TEXTURES`; not `STORAGE_SLOTS` (no real items move
+  through a mod window, so a screen with `storage(...)` falls to the chest), not `FREE_LAYOUT` (a `NamedRegion` has
+  no coordinates to place by), not `TEXT_INPUT` (an `InputField` still asks through `PromptRegistry`).
+- **Textures ride on the icon fallbacks.** An `ItemSpec` whose id is not a game item (`Icon.of(ItemSpec.of("srv:coins/gold", 1),
+  ItemSpec.of("minecraft:gold_ingot", 1))`) is drawn as a picture by a renderer that knows it, and every other
+  renderer draws the first fallback it has - the chest shows the gold ingot.
+- **Test it with the same suite.** `RendererConformance.check(renderer, world)` runs against the mod renderer with
+  its channel replaced by a queue; the suite opens viewers of its own, so a renderer whose `supports` depends on a
+  per-player handshake is checked through a wrapper that serves every online viewer.
+
+---
+
 ## What this framework deliberately does not build
 
 - **Sign input.** Free text is the anvil or chat (`PromptRegistry`); another channel plugs in under a `PromptKind`.

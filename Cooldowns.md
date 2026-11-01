@@ -19,7 +19,7 @@ picked, kept as a field of the handle. Counters owned by a **region, a world or 
 plugin's storage instead - see [Counters of other owners](#counters-of-other-owners-cooldowns).
 
 > **Coming from an older 3.0.1 build?** `GenericCooldown`, `PlayerCooldown` and `NetworkCooldown` are gone; every
-> handle is a `Cooldown`. `PlayerCooldown.of` / `PlayerCooldown.network` are `Cooldown.of(uuid, id)` /
+> handle is a `Cooldown`. `PlayerCooldown.of` / `PlayerCooldown.network` were replaced by `Cooldown.of(uuid, id)` /
 > `Cooldown.network(uuid, id)`; `new GenericCooldown` with an empty id (a handle that is never stored) is
 > `Cooldown.inMemory(id)`; `Cooldown.initialize()` is `Cooldowns.loadServerFile()` (same `Cooldowns.yml`, same
 > `AllCooldowns.<id>` keys); `getMapOfCooldowns`/`fromConfigMap` moved to `Cooldowns`. `isInCooldown`,

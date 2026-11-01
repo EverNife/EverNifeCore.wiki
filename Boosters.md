@@ -45,7 +45,7 @@ the core's):
 | Source | Boosters |
 |---|---|
 | `BoosterManager` of each plugin (`<plugin>:manager`) | the ones it granted, for the context's owner |
-| `PermissionBoosterSource` (core) | `vip.booster.<gain>.<factor>` held by the player - `vip.booster.money.2` or `.2.0`; the factors tried are `config.yml` `Boosters.permission-factors` (default 1.1, 1.25, 1.5, 2.0, 3.0), the largest held counts |
+| `PermissionBoosterSource` (core) | `vip.booster.<gain>.<factor>` held by the player - `vip.booster.money.2` or `.2.0`; the factors tried are `config.yml` `Boosters.permission-factors` (default 1.1, 1.25, 1.5, 2.0, 3.0), the largest held counts. A node counts only when it is set on the player (`FCommandSender.isPermissionSet`) and granted: a Bukkit op without the node gets no booster (it used to get the largest factor), and a node negated outright gets none. A Hytale operator still gets it - `hytale:Admin` grants `*`, a set node |
 | `RegionBoosterSource` (core) | the region flag `boosters` where the player stands (see [Regions](Regions)) |
 
 A plugin adds its own with `Boosters.addSource(owner, source)` (`getId()`, `boostersFor(ctx, gain)`; it must not

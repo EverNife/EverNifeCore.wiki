@@ -161,6 +161,7 @@ steve.grant("myplugin.use");
 steve.online(false);                    // ... and anything still ticking for them reads this
 steve.playedBefore(true);               // hasPlayedBefore() - false until set
 steve.hide(alex);                       // steve.canSee(alex) is false from now on, as a vanish
+steve.op(true);                         // hasPermission answers true to every node; isPermissionSet only what grant gave
 ```
 
 `TestFPlayerSender.online(boolean)` exists so a test can cover what happens **after a player leaves** -
@@ -262,7 +263,7 @@ storage and forgets the plugin and its types. A test that holds player state wit
 try (ScreenWorld world = ScreenWorld.open(tempDir)) {          // optional RendererCapability... for the recorder
     TestFPlayerSender steve = world.viewer("Steve");
     ScreenView view = world.open(screen, steve);
-    world.click(view, "buy", ClickGesture.PRIMARY);              // or click(view, slot, gesture, kind)
+    world.click(view, "buy", ClickGesture.PRIMARY);              // or click(view, slot, gesture, kind); see below
     world.advanceTicks(1);                                       // the batched commit lands
     RecordingSurface surface = world.getRenderer().surfaceOf(view);
     RenderedIcon shown = surface.getSlot(13);                    // also getApplies(), getLastPatch(slot), getTitles()
@@ -275,7 +276,9 @@ try (ScreenWorld world = ScreenWorld.open(tempDir)) {          // optional Rende
 `prompts()` hands the `FakePromptChannels` registered in the real `PromptRegistry` (one fake `CHAT` serving everybody;
 `register(PromptKind, supports)`, `type(text)`, `closeWindow()`, `lastOpened()`, each fake's `getOpened()`/
 `getDismissed()`; a question is armed one tick after it is asked), `answeringPromptsWith(...)`/`answerPrompt(text)`
-answer through another platform's channel instead, `withRenderer(other)` adds a
+answer through another platform's channel instead. `click(...)` answers whether the item move the gesture would make
+may go through, never whether a handler ran - assert the click's effect, not that boolean. The world's platform
+answers `platformProviderId("test")`. `withRenderer(other)` adds a
 renderer of the test's own, `tickingWith(...)` hands the clock to another rig, and
 `ScreenWorld.open(tempDir, Platforms::offWorldThread)` adjusts the platform (a renderer proving it hops to the
 viewer's world thread - the Hytale page renderer's tests do). `close()` fails while a view is open,
@@ -451,8 +454,11 @@ same idea for a `Currency` - see [Economy](Economy). `ECEventConformance` holds 
 subtype to the names its platform base reserves; it checks the classes you name, so a new event only
 becomes guarded once you add it to the call - see [Events](Events). `RendererConformance` is what every
 `ScreenRenderer` is held to: one named scenario per failure (`open-registers-view`, `patch-batches-per-tick`,
-`close-runs-onclose-once`, `prompt-sets-aside-and-restores`, `capability-refusal-teaches`...); the renderer must be
-registered in the `ScreenWorld` it is handed - see [Screens](Screens).
+`close-runs-onclose-once`, `prompt-sets-aside-and-restores`, `capability-refusal-teaches`..., and one per element
+kind: `label-draws-its-text`, `choice-disabled-carries-reason`, `progress-reports-ratio`,
+`input-asks-through-a-prompt`, `list-pages-with-arrows`); the renderer must be registered in the `ScreenWorld` it is
+handed. `check(renderer, world, Supplier<FPlayer> viewers)` takes the player each scenario opens for, for a renderer
+whose `supports` needs a per-player handshake - see [Screens](Screens).
 
 `ECEventConformance` checks three things: the reserved names (`isAsynchronous`, `getEventName`,
 `getHandlers`, `callEvent`), `isCancelled`/`setCancelled` on an event that does not implement

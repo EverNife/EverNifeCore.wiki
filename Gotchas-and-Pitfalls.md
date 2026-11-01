@@ -252,6 +252,18 @@ template, so the second form cannot misbehave.
 
 ---
 
+## An op holds every node through `hasPermission` - ask `isPermissionSet` before granting by an undeclared node
+
+On Bukkit, `hasPermission` answers true to an op for any node nobody declared, so a factor read by
+`hasPermission("vip.booster.money.3")` would hand every op the largest booster. `FCommandSender.isPermissionSet(node)`
+answers whether the node is actually set (by a node, a group or a wildcard the permission plugin knows; Bukkit
+through `Permissible.isPermissionSet`), never by "an op answers everything". The core's `PermissionBoosterSource`
+counts a node only when it is set **and** granted - see [Boosters](Boosters). A platform with no notion of an unset
+node answers `hasPermission` (the default). On Hytale an operator's `hytale:Admin` group grants `*`, a set node, so
+an op there still holds it. In tests, `TestFPlayerSender.op(true)` reproduces the Bukkit op.
+
+---
+
 ## A page button runs a command, and which one is your choice to get right
 
 Turning a [PageViewer](PageViewer) page runs something. The three strategies pay very different

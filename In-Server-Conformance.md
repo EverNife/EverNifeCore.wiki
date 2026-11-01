@@ -67,7 +67,7 @@ Cases that need a player are `SKIPPED` without `--player`, and a skipped case ne
 | `platform` | `PlatformConformance`, `ECEventConformance` (the region events) and `EconomyConformance` against `Currencies.money()` (`SKIPPED`, "no economy", on a server without one) |
 | `version` | detected version, server software, the NMS revision with the two strings it was resolved from, world height, action bar, PlaceholderAPI detection |
 | `commands` | registration, dispatch and tab-complete on the real command map, registering twice, `/list` owned by the core |
-| `screen` | 18 screens: open, window type and size, title, close seen once as `PLAYER_CLOSED`; plus what each exists to show - a pushed and popped screen, a chat prompt that times out, an anvil prompt the server closes (`prompt-anvil`: `kind=ANVIL`, `CANCELLED`, the screen back without an `onClose`, level and inventory unchanged; `CHAT`/`TIMEOUT` where `NMSUtils.isSupported()` is false), an editable area, a page turned, the seeded layout, `ConfirmScreen`, a seeded delivery claimed from `DeliveriesScreen`, a three-entry `RankingScreen`, an `InputField` asked in chat, a `ProgressBar` drawn at 50%, a `Choice` gated by a permission the player lacks drawn disabled, and a `dependsOn` button that holds `item-pickup` needed only while open |
+| `screen` | 19 screens: open, window type and size, title, close seen once as `PLAYER_CLOSED`; plus what each exists to show - a pushed and popped screen, a chat prompt that times out, an anvil prompt the server closes (`prompt-anvil`: `kind=ANVIL`, `CANCELLED`, the screen back without an `onClose`, level and inventory unchanged; `CHAT`/`TIMEOUT` where `NMSUtils.isSupported()` is false), an editable area, a page turned, the seeded layout, `ConfirmScreen`, a seeded delivery claimed from `DeliveriesScreen`, a three-entry `RankingScreen`, an `InputField` asked in chat, a `ProgressBar` drawn at 50%, a `Choice` gated by a permission the player lacks drawn disabled, and a `dependsOn` button that holds `item-pickup` needed only while open |
 | `scheduler` | main-thread hand-off from async, next tick and sync runs never inline |
 | `playerdata` | a `PDSection` written before a restart reads back after it (`write`/`read` only) |
 | `events` | an `ECEvent` reaches the bus and the Bukkit `@EventHandler` once; Forge detection matches the server |
@@ -84,6 +84,33 @@ Cases that need a player are `SKIPPED` without `--player`, and a skipped case ne
 | `quests` | `QuestsSuite`, over the plugin's in-memory engine: three `BlockBreakEvent`s of the bot complete `ecc-mine` (count 3) with BREAK listened only while it is active; a stack of 5 dropped at the bot's feet counts 5 when picked up; `/ecc quest start|progress|info` round-trip through the mounted `QuestCommandNode`; `%ecc_quest_[ecc-cmd]_progress_[tally]%` through the real PlaceholderAPI (skipped without it) |
 | `npcs` | no NPC plugin is installed: the providers `citizens`, `fancynpcs`, `znpcsplus` are registered, each available exactly when its plugin is enabled (none here), `provider:id` round-trips lowercased, lookups of an unknown NPC answer empty without throwing, and `interact-npc` is served with its Pre; the boot leaves no linkage error (the reflection names the plugins only as strings) |
 | `groups` | a party of the conformance plugin with the bot: `glow-members` TRUE makes the bot glow (`Player.isGlowing()`, read by reflection) from 1.9 on, and below it `/ecore group` reports `glow-members: unsupported on this platform` (the case fails if the version and the provider disagree); the group's `deny-friendly-fire` resolves TRUE at the bot through the server's lookup, the bot shares the group with a second (offline) member and the DAMAGE source is served - the hit between two real players stays in the unit suite, the matrix runs one bot per server; `max-members` refuses a third member and the bot's `join` of a full party says `is full`; `/ecore group <bot>` (`CoreGroupCommands.show`) lists the party by its id |
+
+### The sample screens by hand
+
+`/ecc screen <screen> <player>` builds the screen for a person at the keyboard: it answers where the check only
+measures, and the check itself still reads the values it always read. What each one shows:
+
+| command | what a person sees |
+|---|---|
+| `/ecc screen basic <player>` | a diamond with a two-line lore, red wool coloured by data, paper; nothing can be taken |
+| `/ecc screen hopper <player>` | a hopper window with an emerald in slot 2 |
+| `/ecc screen dispenser <player>` | a dispenser window with an emerald in slot 4 |
+| `/ecc screen workbench <player>` | a crafting-table window with an emerald in slot 5 |
+| `/ecc screen nav <player>` | the chest opens a second screen; closing that one brings the first back |
+| `/ecc screen storage <player>` | a row of stones ("border - not takeable") over two editable rows kept per player: what is left there is back on the next open, until a restart |
+| `/ecc screen prompt <player>` | the paper asks in chat (5 s); the screen comes back after the answer or the timeout |
+| `/ecc screen prompt-anvil <player>` | the paper asks "how many?" on an anvil (chat without the NMS bridge); a number is accepted and said back in chat, anything else is refused with the way out |
+| `/ecc screen pager <player>` | 30 numbered papers over two pages, turned by slots 18 and 26 |
+| `/ecc screen title-long <player>` | a 40-character title, cut to 32 up to 1.8 |
+| `/ecc screen layout <player>` | the layout seeded to `guis/SeededLayout.yml`: an emerald in the middle, panes in the corners |
+| `/ecc screen confirm <player>` | `ConfirmScreen`: CONFIRM and DENY each close the window, and nothing can be taken after the click |
+| `/ecc screen deliveries <player>` | `DeliveriesScreen` with a diamond delivery queued just before it opens; a click claims it into the inventory |
+| `/ecc screen shop <player>` | the `ecoreconformance:shop` menu: left buys a diamond for 10, right sells one back for 4 - in `money` when an economy (Vault) answers, otherwise in tokens, 100 of them given on every open |
+| `/ecc screen ranking <player>` | `RankingScreen` of alpha, beta, gamma, each entry with its score in the lore |
+| `/ecc screen input <player>` | the name tag asks in chat for 30 s and says back what was typed, or that the time ran out |
+| `/ecc screen progress <player>` | a bar that starts at 50% and fills a tenth every second, starting over after 100% |
+| `/ecc screen choice <player>` | the open choice says "choice picked" in chat; the gated one is drawn disabled, its reason naming the missing node |
+| `/ecc screen reactive <player>` | a hopper named "Re-checked N x": drop an item and pick it up, and each pickup redraws it one higher |
 
 ### On Hytale
 

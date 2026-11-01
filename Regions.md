@@ -116,7 +116,7 @@ regions.load(policy)
 
 ## Flags
 
-A flag is a subclass of `Flag<T>` (`br.com.finalcraft.evernifecore.flag`; the 56 core flags and `CoreFlags` in
+A flag is a subclass of `Flag<T>` (`br.com.finalcraft.evernifecore.flag`; the 61 core flags and `CoreFlags` in
 `flag.core`) registered in `FlagRegistry.get()` - never a listener of its own. What a flag decides on - the action
 contexts, `Actor`, `EventSource`, `EventSourceUsage` - lives in `br.com.finalcraft.evernifecore.action`, and what the
 session flags change on a player (`HeldPlayerState`, `IPlayerStateAccess`) in `player.state`. Its key

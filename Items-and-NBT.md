@@ -250,6 +250,25 @@ compares two stacks part-by-part - each part answering with the very value it re
 lets you exclude specific keys. These are the primitives shops and reward systems use to recognise a
 configured item at runtime.
 
+### The data value of an `ItemSpec` and an `ItemMatcher`
+
+The platform-neutral `item.ItemSpec` (`:common`) carries an optional data value: the colour of a pre-1.13 wool
+(`minecraft:wool` with `14` is red), the damage of a tool - what Bukkit's `ItemStack.getDurability()` answers.
+`getData()` is `-1` when unspecified (the default, and always on Hytale); `withData(int)` sets it (below `-1` is
+refused). `ItemSpec.equals` includes it.
+
+```java
+ItemSpec redWool = ItemSpec.of("minecraft:wool", 16).withData(14);
+ItemMatcher onlyRed = ItemMatcher.of("minecraft:wool", 14);   // or ItemMatcher.of("minecraft:wool").withData(14)
+ItemMatcher anyWool = ItemMatcher.of("minecraft:wool");       // getData() == -1: any colour
+```
+
+A matcher compares the data only when both sides specify one, so `of("minecraft:wool", 14)` no longer takes white
+wool, and a spec with `-1` matches any. The Bukkit inventory describes every stack with its `getDurability()` (0 for
+a plain one) and builds what it hands out with the spec's data; the chest draws a spec's data before 1.13 (from 1.13
+the colour is in the id). The stock `give-item` effect and `item` cost take an optional `data`
+(`{type: give-item, item: minecraft:wool, amount: 4, data: 14}`), and a pending delivery keeps it.
+
 ## Testing item code
 
 `ItemEngine.install(ItemRuntime)` puts the engine on a runtime you name, and `ItemEngine.uninstall()`

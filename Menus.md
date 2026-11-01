@@ -33,10 +33,14 @@ MenuRegistry.get().open(player, "myplugin:shop-vip", Collections.singletonList(p
   viewer by the screen), a `screen` of your own (layout and plain elements; 3 rows by default), an `openGate`, the
   `clicks` (a `ClickMap`), the `successText`/`denyText` the player reads after a click, and the offers:
   `offer(id, slot, offers...)` - one button holding at most one BUY and one SELL - or
-  `offers(region, source)` for a paged catalog. `build()` refuses, saying what to change, a button with no offer or
+  `offers(region, source)` / `offers(region, previous, next, source)` for a paged catalog (see
+  [Paged offers](#paged-offers)). `build()` refuses, saying what to change, a button with no offer or
   two of one type, an effect offer with no icon, or two buttons on one slot.
 - `MenuRegistry.get()` - `register(owner, menu)` (a second registration of an id names both owners),
-  `find(id)`, `getAll()`, `getOwnedBy(owner)`, `unregisterAll(owner)` (the plugin's shutdown calls it).
+  `find(id)`, `getAll()`, `getOwnedBy(owner)`, `unregister(owner, name)` and `unregisterAll(owner)` (the plugin's
+  shutdown calls it). `unregister` takes out one menu - a reload that drops a menu file, an editor that deletes one;
+  `name` is the bare name or `owner:name`, it answers whether the menu was there, and a menu another plugin
+  registered is refused with an `IllegalArgumentException` naming both.
   `open(viewer, id, args)` starts a new navigation; `open(ctx, id, args)` opens on top of the screen a click came
   from, so back returns there. The open gate is paid first: a denial tells the viewer why and opens nothing. An
   unknown id throws a message naming the id, the menus registered and how to register one.
@@ -44,6 +48,23 @@ MenuRegistry.get().open(player, "myplugin:shop-vip", Collections.singletonList(p
   same open from any definition - a quest, a dialogue, a region flag.
 - `MenuContext` reads off an `ExecutionContext` what the menu glue set as attributes: `getMenu`, `getOffer`,
   `getClick` (the gesture), `getArguments`, `getView`. There is no context subclass.
+
+### Paged offers
+
+```java
+Menu catalog = Menu.of(plugin, "blocks")
+        .screen(Screen.of(6))
+        .offers(Slots.box(1, 1, 5, 9), Slots.of(45), Slots.of(53), () -> blockOffers)  // region, previous, next, source
+        .build();
+catalog.getOfferList().arrows(Icon.of("minecraft:arrow").displayName("§7Back"), null);  // null keeps the framework's
+```
+
+`offers(region, previous, next, source)` draws the framework's page arrows on the raw slots given (a null side
+draws none) and reads `source` again on every page. `Menu.getOfferList()` (`@Nullable PagedList<Offer, ?>`, null
+when the menu has none) is the screen's own list - id `offers`, arrows `offers#previous` and `offers#next` - so
+`arrows(...)`, `pagedBy(...)`, `spillIntoPageArrows` or `pager` on it change what the menu draws. A menu pours one
+paged offer list: a second `offers(...)` throws, saying to put every offer in one source or give the others their
+own `offer(id, slot, ...)` buttons.
 
 ## `Offer`, `Price`, `Goods`
 
@@ -53,7 +74,7 @@ MenuRegistry.get().open(player, "myplugin:shop-vip", Collections.singletonList(p
 | `Price` | lines of currencies - `Price.of(currency, amount)`, `.and(...)`, `Price.of(currency, Variable<BigDecimal>)` read at every quote (a `DynamicValue` is one) - and, on a BUY, of items (`andItem(matcher, count)`). A SELL offer refuses an item line: a sale pays the player and only a currency can be paid |
 | `Goods` | the other side: `Goods.ofItem(item[, matcher])` (`ItemGoods`, one unit = `item.getAmount()` items, matched by an `ItemMatcher` on what the player hands over) or `Goods.ofEffects([description,] effects)` (`EffectGoods`, run once per unit, never sold). A plugin decorates or writes its own |
 | `Quantity` | `ONE`, `STACK` (the goods' stack), `ALL_THAT_FITS` (BUY: the smallest of the room, what each price line's balance affords and the uses left; SELL: the units held - `ALL_HELD`), `ASK` (the player types a number), `of(n)` |
-| `LimitScope` | whose counter a limit is kept under: `PLAYER` (default), `GROUP` (the context's group owner), `GLOBAL` |
+| `LimitScope` | whose counter a limit is kept under: `PLAYER` (default), `GROUP` (the context's group owner), `GLOBAL`; `findOwner(ctx)` answers that owner, or null when the context has none of the scope (`ownerOf(ctx)` throws, teaching how to build the context) |
 
 The limit is a [`RepeatPolicy`](Logic) counted on the owner's [`Cooldown`](Cooldowns) handle: "3 a day per player" is
 `limit("diamond", RepeatPolicy.limited(3).window(Window.daily(...)), LimitScope.PLAYER)`. Buying 2 uses 2; a quote
@@ -85,14 +106,16 @@ line name the amount, the player and the uuid.
 
 | Verb | What it does |
 |---|---|
-| `quote(ctx, offer, n)` | steps 1-3 and the funds check; nothing taken, nothing posted |
-| `buy(ctx, offer, n)` / `sell(ctx, offer, n)` | the whole order |
+| `quote(ctx, offer, n)` | steps 1-3 and the funds check; nothing taken, nothing posted. A limit whose owner the context lacks (a catalog priced from the console or a server-wide screen) is skipped, every other check runs |
+| `buy(ctx, offer, n)` / `sell(ctx, offer, n)` | the whole order; a limited offer without its owner in the context throws `IllegalStateException` |
 | `trade(ctx, offer, quantity)` | resolves the `Quantity` (the prompt for `ASK`, `CANCELLED` when dismissed or with no screen to ask through) and buys or sells |
 | `sellAll(ctx, catalog)` / `sellHand(ctx, catalog, scope)` | see below |
 
 `TransactionResult` says `isSuccess()`, the `Failure`, the offer, the quantity, the `Quote`, the `GateResult`, the
 missing line and the pending delivery (`getDelivery()`); `describe(ctx)` is the text for the player - "Bought 3x
-Diamond for 750.00 coins", or why it failed. `Transactions` sends no message itself: the caller does.
+Diamond for 750.00 coins", or why it failed. `Transactions` sends no message itself: the caller does. Every text it
+writes for the player - the refusals, the quantity prompt and its errors, and `describe` - is a core locale message
+in `EN_US` and `PT_BR`, read in `ExecutionContext.getLocale()` (see [Localization](Localization)).
 
 ## The offer button
 
@@ -118,6 +141,9 @@ TransactionResult hand = Transactions.sellHand(ctx, catalog, HandScope.HELD_STAC
 TransactionResult same = Transactions.sellHand(ctx, catalog, HandScope.SAME_ITEM_EVERYWHERE); // every unit that offer matches
 SellAllResult all = Transactions.sellAll(ctx, catalog);    // one sell per offer matched; getUnits(), getTotals() per currency
 ```
+
+`new SellAllResult(List<TransactionResult>)` is public: a plugin that sells over its own catalog builds the same
+summary from its results, in the order they were traded.
 
 `plainOnly()` refuses a renamed item (or one with lore); an item the catalog does not buy is `NOT_SELLABLE`, with no
 event. A tax is a `TransactionPreEvent` listener that lowers the totals of a sale; the original stays visible.
@@ -179,7 +205,8 @@ public final MenuCommandNode menus = new MenuCommandNode(plugin, "myplugin.menu"
 
 `Menus.in(screenWorld, logicWorld)` (in `common-tests`) gives the shop two currencies (`<shop>:coins`, `<shop>:gold`),
 logged-in players with a balance, offer shortcuts, `clickOffer`, `answerPrompt`, `confirm` and the event recorder;
-`CountedGoods` and `RecordingGoods` are goods doubles. Open the screen world with `ScreenWorld.open(dir,
+`CountedGoods` and `RecordingGoods` are goods doubles. It loads the core's trade texts, which only the real boot
+loads otherwise. Open the screen world with `ScreenWorld.open(dir,
 Menus::inventorySlots)` for item goods.
 
 ## See also

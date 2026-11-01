@@ -178,6 +178,36 @@ A quest with a switch on and an objective the native side cannot express is refu
 `objective 'talk': hytale-native cannot express the type 'chat' ... it maps: break-block, place-block, kill, pickup,
 craft, interact, reach-location`. The hook is `QuestEngine.addDefinitionCheck`, open to any platform.
 
+## FinalQuests, the authoring product
+
+The engine reads no file and has no authoring verb; **FinalQuests** is the product that does, the quest counterpart of
+FinalProtection over regions. Everything it adds sits on the APIs above - nothing in the core knows it:
+
+- **Files.** `quests/published/**/*.yml` is the engine's grammar as is, read with `QuestDefinitions` into one
+  `QuestEngine.of(plugin, storage, section)`; a file that does not read keeps the version loaded before, and a file
+  changed under the same `version` is refused (the version is what moves open instances). A quest owned by a group kind
+  nobody registered waits, unregistered, until a group of that kind is created.
+- **`/fq`** mounts this page's `QuestCommandNode` at its root, then adds `validate`, `types <kind>` (completed from
+  `TypeRegistries`), `reload`, `journal` (a `Screens.override` of `QUEST_JOURNAL` for its own quests) and `export`.
+- **Drafts.** `quests/drafts/<name>.yml` is a quest plus a `draft` block (author, created, based-on-version, layout).
+  `/fq test <draft>` registers it as `finalquests:draft-<name>` - `meta.visibility: secret`, gated by
+  `finalquests.author` for a player quest - and starts it for the author; `/fq publish <draft> [--reset]` validates the
+  whole quest (codec, `then` targets, quests waiting on each other through `requires:` or a `quest-status` gate), writes
+  `version = max(published, based-on-version) + 1` and reloads it under `on-version-change` (`keep-by-id`, or `reset`).
+- **In game.** `/fq create` and `/fq edit <draft>` are four `Screen`s whose objective and effect palettes are
+  `ObjectiveTypes.registry()` / `Effects.registry()` filtered by `getUnsupported`, each required `ParamSpec` asked
+  through a `PromptSpec` - so a type another plugin registers appears with no change to FinalQuests.
+- **On the web.** `/fq editor open <draft>` sends a single-use link to a graph editor served by the JDK's
+  `com.sun.net.httpserver` (bound to `127.0.0.1` by default, no TLS of its own): the stages as nodes and `then` as arrows,
+  a form per `ParamSpec`, save validated with the same text as `/fq validate`, and the draft's saves, tests and publishes
+  pushed live as server-sent events. A port that does not bind is a warning; every other path keeps working.
+- **Party quests** are `owner: { type: group, provider: <plugin>:party }`; the product names the kind only in text, and
+  a test run outside a group of the kind teaches `/<kind> create`.
+
+Its placeholders are `%finalquests_...%` ([Placeholders](Placeholders)) and its texts translate through the overlay
+(`/fq export en_US`, [Localization](Localization)). The full manual - grammar, every verb, the editor's routes and how to
+put it behind a proxy or an SSH tunnel - is the README of the FinalQuests repository.
+
 ## Testing
 
 `QuestWorld` (in `evernifecore-common-tests`, [Testing Toolkit](Testing-Toolkit)) opens a fake plugin's engine on a

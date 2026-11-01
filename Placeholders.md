@@ -248,6 +248,18 @@ plugin's lang text (`§7no party`), not `""`. Its registration takes any replace
 `FinalPartyPlaceholders.register(RegexReplacer<O>, parties, Function<O, UUID>)` - so the same parsers serve
 PlaceholderAPI (`IPlayerData::getUniqueId`) and a test (`RegexReplacer<UUID>`, identity).
 
+### Product placeholders: FinalQuests
+
+FinalQuests registers the core's `QuestPlaceholders` with `QuestPlaceholderScope.ownedBy` its own plugin, so its quests
+read by short name:
+
+- `%finalquests_quest_[mine-iron]_status%`, `%finalquests_quest_[mine-iron]_stage%`
+- `%finalquests_quest_[mine-iron]_progress_[ore]%` (`5` at 5/32) and `%finalquests_quest_[mine-iron]_goal_[ore]%`
+- `%finalquests_tracked_name%`, `%finalquests_quests_active_count%`, `%finalquests_quests_completed_count%`
+
+and the rest of the list above. Unlike the core, a quest it does not have does not answer `""`: a manipulator of the same
+shape registered first answers `no quest <name> (quests: ...)`, naming the plugin's quests.
+
 ### Product placeholders: FinalMenus
 
 FinalMenus serves its shops' numbers: `%finalmenus_price_[shop]_[offer]_buy%` and `%finalmenus_price_[shop]_[offer]_sell%`

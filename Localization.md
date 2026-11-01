@@ -301,6 +301,12 @@ and how many were already there. A value already in the file is never overwritte
 `overlay.reload()` re-reads every overlay file (the export does it on its own); a plugin calls it from
 its reload. Its overlay is dropped at its shutdown.
 
+A product registers its own definitions under a prefix of its choosing. FinalQuests registers each quest as
+`quest:<name>`, its stages and objectives keyed by id (a list of objects with an `id` has no stable index), so
+`/ecore i18n export finalquests en_US` - which its own `/fq export en_US` calls - writes keys such as
+`quest:mine-iron.name` and `quest:mine-iron.stages.mine.objectives.ore.description`; `/fq reload` reads the
+translations back.
+
 ---
 
 ## See also

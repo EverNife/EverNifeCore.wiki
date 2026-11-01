@@ -128,7 +128,7 @@ them throws.
 global event bus: a listener watch or native audience that was not there at `install()` and still is
 fails the close with an `AssertionError` naming each one, so a test that leaks bus state is caught by
 name instead of changing some later class's gate counts. It stops the region singletons
-(`RegionRuntime.shutdown()`) first - the engine started them, so they are not the test's leak - and puts the dropping
+(`RegionManager.closeAll()`) first - the engine started them, so they are not the test's leak - and puts the dropping
 `DeferredEffectSink` back (`DeferredEffects.register(null)`), so a test that started `Deliveries` leaves no sink behind.
 
 The guard does not look at plain subscriptions, on purpose: about twenty production subscriptions on the global bus

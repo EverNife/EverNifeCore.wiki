@@ -136,7 +136,9 @@ entry must not use it.
 
 **`registered(...)` needs a list whose content does not depend on arguments**, because the id has to
 mean the same thing tomorrow. Building a `RankedList.of(owner, name, ...)` is the whole registration;
-`/ecpage <id> <page>` sends the renderer the last `PageViewer.of(list).build()` attached.
+`/ecpage <id> <page>` sends the renderer the last `PageViewer.of(list).build()` attached, which
+`PageViewer.attachedTo(list)` answers (`null` for an anonymous list or one never paged). The list itself
+knows nothing of its chat renderer: keep the `PageViewer` you built in a field and send through it.
 
 **`session()` is the fallback for a page that depends on an argument** and therefore cannot be named.
 The handle belongs to one reader - somebody else holding it is answered exactly like a handle that

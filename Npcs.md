@@ -52,7 +52,8 @@ triggers a quest or a dialogue compares are action events:
 
 | Trigger | Event | NPC |
 |---|---|---|
-| talked to | `InteractNpcActionEvent` (source `interact-npc`) | `event.getContext().getEntity().getNpc()` |
+| talked to | `InteractNpcActionEvent` (source `interact-npc`), `getContext().getClickType()` = `RIGHT` | `event.getContext().getEntity().getNpc()` |
+| punched | the same event, `getClickType()` = `LEFT` | the same |
 | handed an item | the same event | plus `getContext().getItemInHandKey()` |
 | killed | `KillActionEvent` | `getContext().getVictim().getNpc()` - NPCs with an entity only |
 
@@ -65,9 +66,17 @@ ECEventBus.global().subscribe(InteractNpcActionEvent.Post.class, event -> {
 ```
 
 `interact-npc` is a source apart from `interact`: a packet NPC has no server entity to raise an interact,
-so each provider raises it from its plugin's own click event - right clicks only. Like every source it is
-on-demand: a provider subscribes to its plugin's click only while somebody needs `interact-npc` (a region, or
-a listener of `InteractNpcActionEvent`), and a cancelled `Pre` cancels the plugin's click.
+so each provider raises it from its plugin's own click events - both clicks, each with its
+`EntityContext.ClickType` (`RIGHT` the use, `LEFT` the punch; Citizens' `NPCRightClickEvent` and `NPCLeftClickEvent`,
+the `getInteractionType`/`getClickType` of FancyNpcs and ZNPCsPlus). A listener that only means a talk checks
+`getClickType() == RIGHT`; the stock consumers already do: a dialogue opens on the right click only, and an
+`interact-npc` objective counts the right click unless it says `click: left`
+(`{ id: punch, type: interact-npc, npc: "citizens:12", click: left }`). Like every source it is on-demand: a provider
+subscribes to its plugin's click only while somebody needs `interact-npc` (a region, or a listener of
+`InteractNpcActionEvent`), and a cancelled `Pre` cancels the plugin's click - for a punch, the plugin's own
+left-click event, so whatever that plugin does on a left click (its click actions or commands) does not run. No core
+flag decides `interact-npc`; only a listener that cancels the `Pre`, or a plugin's own flag, denies it. The Hytale
+side raises the right click (`Use`) only, for now.
 
 **Packet NPCs** (FancyNpcs, ZNPCsPlus) have no entity on the server: they never appear as the victim of a
 hit or a death, nor as the actor of a Bukkit event. Only "talked to" and "handed an item" exist for them, and
@@ -135,7 +144,8 @@ FakeNpcProvider citizens = new FakeNpcProvider("citizens")
         .at(guard, WorldLocPos.of(10, 64, 10, "world")).named(guard, "Guard")
         .knows(nativeEntity, guard);          // resolve/find
 Npcs.register(owner, citizens);
-citizens.click(player, guard);                // raises interact-npc while the source is needed
+citizens.click(player, guard);                // raises interact-npc (RIGHT) while the source is needed
+citizens.leftClick(player, guard);            // ... the punch (LEFT)
 citizens.click(player, guard, "minecraft:emerald");   // ... holding an emerald
 // after the test: Npcs.unregisterAll(owner)
 ```

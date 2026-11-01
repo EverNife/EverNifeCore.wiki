@@ -154,7 +154,7 @@ while a session is open.
 | Entry | Who | How |
 |---|---|---|
 | effect `start-dialogue` | any gate, quest, menu, flag | `{type: start-dialogue, dialogue: owner:name, node: <optional>}`; the context's caller becomes the session's origin, its `npc` attribute the session's NPC. `end-dialogue` ends the player's session (and does nothing without one). The dialogue is looked up when the effect runs, so its owner may load later |
-| NPC | a trigger `npc: <provider:id>` | a player using that NPC ([`InteractNpcActionEvent`](Npcs)) starts it, origin `npc:<ref>`, the NPC in the context. The core hears NPC uses only while a registered dialogue has an `npc:` trigger - that is what keeps the `interact-npc` source needed |
+| NPC | a trigger `npc: <provider:id>` | a player using that NPC with the right click ([`InteractNpcActionEvent`](Npcs)) starts it - a left click (a punch) opens nothing - origin `npc:<ref>`, the NPC in the context. The core hears NPC uses only while a registered dialogue has an `npc:` trigger - that is what keeps the `interact-npc` source needed |
 | region | a trigger `region-enter: <owner:name>` | a `RegionCrossedEvent` entering that region starts it, origin `region-enter:<id>`; holds `MOVE` while such a trigger exists |
 | command | the plugin | `@Arg("<dialogue>") Dialogue dialogue` (`ArgParserDialogue`: `owner:name`, or a bare name exactly one plugin has) then `Dialogues.start(...)` |
 

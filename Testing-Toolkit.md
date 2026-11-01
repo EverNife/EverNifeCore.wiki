@@ -125,6 +125,20 @@ name instead of changing some later class's gate counts. It stops the region sin
 (`RegionRuntime.shutdown()`) first - the engine started them, so they are not the test's leak - and puts the dropping
 `DeferredEffectSink` back (`DeferredEffects.register(null)`), so a test that started `Deliveries` leaves no sink behind.
 
+The guard does not look at plain subscriptions, on purpose: about twenty production subscriptions on the global bus
+have no owner and live for the JVM (`FlagRegistry`, `RegionPlaceholders`, `Notifier`, `Dialogues`, `Deliveries`,
+`QuestEngine`, ...), each made once on first use, so a guard over them would accuse every one. A test that wants to
+prove it removed its own compares `ECEventBus.global().getSubscriptions(type).size()` before and after (as
+`GroupWorld` does for the quit listener).
+
+**The core's plugin data goes back on `close()`.** A world that needs the core's `ECPluginData` (the core's log, its
+debug modules) and finds none lends one, built on a lenient double so a strict world needs no logging for it;
+`withCorePluginData(data)` lends your own instead, for a test that asserts on the core's log. Either way `close()` puts
+back whatever was there before, `null` included (`EverNifeCore.onLoaderInstantiate(null)` clears it), so no test leaves
+its plugin data behind for the rest of the JVM. `FinalCmdTestHarness` lends through its world and hands back the same
+way. Running the suite with `-Dec.debug=LOGIC,QUESTS` (any `ECDebugModule` names, comma-separated) switches the core's
+debug and those modules on in every world, after the core is lent - `./gradlew :common:test -Dec.debug=LOGIC`.
+
 ### What a `TestPlatform` records
 
 | Accessor | What it holds |
@@ -204,6 +218,11 @@ try (RegionWorld prot = RegionWorld.open("FakeProt", tempDir)) {
 `openUnloaded(...)` gives a manager that never loaded - what a plugin sees while its regions are still
 loading. `flush()` writes the owner's pending changes now; `getLookup()` is the one global lookup every
 manager publishes to, so two `RegionWorld`s open in one test are two owners over the same lookup.
+
+Inside this repository, the older tests of `common`'s `region` package (and a few of `flag`) build regions with
+`TestRegions`, a helper in `common/src/test` that reaches the package-private constructor and index directly. It is
+not published and is not the model: a plugin's test, and a new core test, uses `RegionWorld`, which goes through the
+same public path a plugin does.
 
 ### Groups: `GroupWorld`
 

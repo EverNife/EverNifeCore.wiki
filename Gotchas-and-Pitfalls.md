@@ -385,6 +385,24 @@ What that means in practice:
 - **Test on the hybrid you support.** Which ones have actually been run, and which have never been
   touched, is on [Forge Hybrids](Forge-Hybrids); an untested branch there is unknown, not fine.
 
+## `checkLinkage` does not see NMS: an ECNmsUtils era class can break on a server and still build green
+
+`checkLinkage` asks every runtime of the matrix whether the `org/bukkit/` references of the jar exist there. It
+skips ECNmsUtils' era packages (`v1_*`) on purpose: an era class loads only on the server it was written for, and
+the Bukkit API jars know nothing of the NMS and CraftBukkit classes it names. So a `NoSuchMethodError` inside an era
+package - the 1.21 anvil prompt reaching its view by a method that era renamed was one - compiles, passes the unit
+suite and `checkLinkage`, and fails only on that server. The proof for an era class is the in-server matrix
+([In-Server Conformance](In-Server-Conformance)); ECNmsUtils checks itself against the CraftBukkit jar of each era,
+an owner-only setup.
+
+## On 1.7.10 a late anvil rename sends an empty payload, and the server kicks the player
+
+The 1.7.10 client sends the anvil's item name (`MC|ItemName`) as soon as it draws the anvil. If that packet reaches
+a Crucible server after the anvil already closed - a prompt answered or closed before the client got to send it -
+the server hands an empty payload to the plugin messenger and kicks the player. A plugin that opens an anvil prompt on
+1.7.10 and closes it at once (a timeout of a few ticks, a close right after the open) lets the client draw it first;
+the conformance suite waits a second for that before it closes the anvil.
+
 ---
 
 ## Hover does not exist on Hytale

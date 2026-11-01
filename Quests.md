@@ -84,7 +84,8 @@ progress mode - write count or each-match.`). The top-level keys are `QuestDefin
 One stock event type per action source the platform raises ([Logic](Logic), `action.ActionEvents`): `break-block`,
 `place-block`, `kill`, `damage`, `pickup` (a stack counts its amount), `drop`, `craft`, `smelt`, `enchant`, `fish`,
 `tame`, `breed`, `shear`, `consume`, `command`, `xp`, `interact`, `interact-npc`, `spawn`, `respawn`, `vehicle`,
-`explore`, `explosion`, `fluid`, `fire-spread`, `flight-toggle`; plus `state` (any `Condition`, checked again after
+`explore`, `explosion`, `fluid`, `fire-spread`, `flight-toggle` (`interact-npc` counts the right click; `click: left`
+counts the punch instead, `{ id: punch, type: interact-npc, npc: "citizens:12", click: left }`); plus `state` (any `Condition`, checked again after
 the sources its `getNeeds()` names, else by the 60 s sweep), `timer`, `quest-completed`, and the region ones below. An
 objective on a source this platform never raises fails at registration, naming the objective, the source and the
 platform.

@@ -81,7 +81,9 @@ A placed block past `retention.player-placed` reads `NATURAL`, and its record is
 - Recording runs on the action event's thread.
 - Creatures and items live in memory only, at most 50 000 (the least recently read leave first): a mob that
   outlives a restart reads `NATURAL`. A native tag on the entity is the upgrade if a product ever needs it.
-- A block moved by a piston keeps nothing: pistons post no action event.
+- A block moved by a piston keeps nothing: pistons post no action event. Nor does growth, nor a replant done by
+  another plugin: a crop it replants by setting the block raises no place event, so that block reads `NATURAL`; a
+  grown block keeps the record only while its key is the one that was placed (see the model).
 
 ## Testing
 

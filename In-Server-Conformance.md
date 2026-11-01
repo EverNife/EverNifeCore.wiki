@@ -189,6 +189,10 @@ framework's command-line client, one call per step. For each Minecraft flavor (`
 6. collects the markers through the framework's event reader into `events.ndjson`, copies the plugin's
    NDJSON reports, and stops everything.
 
+On `crucible-1.7.10` the driver also drops the WorldEdit-GTNH mod into `mods/` (the only WorldEdit there that keeps
+tile entities), so the boot warning for a 1.7.10 server with the WorldEdit plugin and no mod never shows in the matrix:
+that warning is pinned by the unit test `WorldEditForgeTest` (`WorldEditForge.bootWarning`), not by a server.
+
 The Hytale flavor `hytale-0.7.1` is run only when named (`--flavors hytale-0.7.1`) and goes another way:
 
 1. boots the server with the core, `ECoreConformance` and the framework's Hytale harness routed into

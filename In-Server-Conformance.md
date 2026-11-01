@@ -210,8 +210,8 @@ framework's command-line client, one call per step. For each Minecraft flavor (`
    server is healthy) - then reads the boot's `plugins` and `linkage_errors` from `mc_status`, ops the
    player, arms `/ecc click` and has it click a block;
 3. `ecc run all`, then `ecc write all`;
-4. opens each of the 17 screens and records both sides: what the server says is open
-   (`screen/<screen>.server.json`) and what the client drew (`screen/<screen>.client.json`);
+4. opens each of the 18 screens of the driver's `SCREENS` (the suite's 19 minus `shop`) and records both
+   sides: what the server says is open (`screen/<screen>.server.json`) and what the client drew (`screen/<screen>.client.json`);
 5. restarts the server, reconnects the player, waits until the server sees it online, `ecc read all`;
 6. collects the markers through the framework's event reader into `events.ndjson`, copies the plugin's
    NDJSON reports, and stops everything.
@@ -232,8 +232,8 @@ The Hytale flavor `hytale-0.7.1` is run only when named (`--flavors hytale-0.7.1
 5. copies the `[ECoreConformance] <suite>/<case>` lines of the server log into the flavor's
    `summary.md` and the NDJSON reports, and stops the server. There is no restart.
 
-The synthetic player never acknowledges a teleport, so the suite answers for it
-(`HyWorld.acknowledgeTeleport`) - see [[Gotchas and Pitfalls|Gotchas-and-Pitfalls]].
+The harness answers each teleport for the synthetic player, as a client would; the suite only reads whether
+one is still pending (`HyWorld.isTeleportPending`) - see [[Gotchas and Pitfalls|Gotchas-and-Pitfalls]].
 
 ### Flavors in parallel
 

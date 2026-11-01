@@ -120,7 +120,9 @@ Five `ACTOR` flags of `CoreFlags`, applied by the core (the catalog rows are on 
 The share flags read `ShareSettings` (`radius`, default 50 blocks, 0 = any distance; `sameWorld`, default true). A
 gain is shared once per member, by the best fraction among the sharing groups they have with the gainer. Their
 listener is one for the engine and is on the bus only while some group shares that gain. A group's own value wins;
-without one, its kind's `flagDefault`. `max-members` caps a region's group too; the other four mean nothing on a
+without one, its kind's `flagDefault` - in the flag resolution too (`Group.getFlagValue` answers it as a permanent value
+set when the group was created), so a kind that defaults `deny-friendly-fire: TRUE` protects its members with no value
+written on any group. `max-members` caps a region's group too; the other four mean nothing on a
 region or on a region's group, and the load warns once.
 
 Platforms: Hytale has no XP source (`share-xp` logs once) and no glow provider (`glow-members` logs once, `/ecore
@@ -256,6 +258,37 @@ interface it implements: `Eligibility`, `Distribution`, `Absence`, `Moment`, `Re
 another engine's state reads it through `RewardContext.getAttribute(key)`, which its caller filled. A test opens a
 `GroupWorld` and a `LogicWorld` together (one clock, one online list; `deliveries()` and `auditLog()` from the
 `LogicWorld`, which registers the pieces with its stock).
+
+---
+
+## FinalParty: the reference product
+
+FinalParty (a separate plugin) is the shape of a product over this engine, and the place to copy from. Its party is a
+`GroupKind` `finalparty:party` of cardinality `ONE`, registered on `GroupManager.of(plugin, storage)` before `load()`,
+with the ladder `member(0) < officer(10) < leader(20)` and the config defaults of the five group flags as
+`flagDefault`s (the core resolves them for every party that sets nothing). What the engine leaves to the product:
+
+- **One leader, transferable.** The member holding `leader` is also `Group.getLeader()`; `transfer` sets both and
+  leaves the old leader `officer`. `remove` of a leader leaves the group without one, so the product picks the
+  successor (the oldest officer, else the oldest member) right after a leader leaves.
+- **Refusals that teach.** Before `Group.accept`/`join` (which would answer the engine's English text), the product
+  checks its own rules - already in a party, full (`getEffectiveFlag(MAX_MEMBERS)` at invite time), expired invite
+  (the stored invite is still there until the sweep: `getStoredInvites()` tells expired from absent) - and answers
+  its own lang message.
+- **Dissolve when empty.** A PERSISTENT group has no `Dissolution.whenEmpty()`; the product dissolves when the last
+  member leaves (`dissolve(DissolveCause.EMPTY)`).
+- **Notices on chains of its own.** Instead of `Edge.notify` (one `NotifyKind` chain), each edge sends through the
+  `Notifier` with the chain the server configured (`Notification.channels(NotifyChain.parse(...))`), validated on
+  enable with `Notifier.validate`.
+- **A teleport behind a gate.** `Gate.parse(plugin, node, zone)` of `tp.gate` plus
+  `RepeatPolicy.unlimited().cooldown(...).asCost(counter)` appended last, so a denied try never spends the cooldown and
+  a failed cost refunds the money.
+- **Placeholders over any replacer.** `register(RegexReplacer<O>, parties, Function<O, UUID>)`, so a test drives it
+  with a `RegexReplacer<UUID>`.
+
+Its tests run on `GroupWorld` + the command harness + `LogicWorld`/`PlayerDataWorld` for the teleport (a player
+cooldown lives in the core's PlayerData), with the relocated kit `evernifecore-minecraft-tests` because the gate is read
+as a relocated `JsonNode`.
 
 ---
 

@@ -58,12 +58,12 @@ The viewer is always an `FPlayer`: `ClickContext.getViewer()` and `CloseContext.
 
 | Element | Declared by | What it is |
 |---|---|---|
-| `Button` | `icon(slot, icon)`, `icon(l -> l.FIELD)` | a click (`onClick`, `rule(...)`), a state (`state`, `states`, `cycle`), `visibleWhen`, `every(ticks)`/`render(icon -> ...)`, `dependsOn(...)` |
-| `Label` | `label(l -> l.FIELD)` | text only; a renderer that draws by element shows it as a label |
+| `Button` | `icon(slot, icon)`, `icon(l -> l.FIELD)` | a click (`onClick`, `rule(...)`), a state (`state`, `states`, `cycle`), `visibleWhen(Predicate<ScreenView>)` (or a `Supplier<Boolean>`), `every(ticks)`/`render(icon -> ...)`, `dependsOn(...)` |
+| `Label` | `label(l -> l.FIELD)`, `label(slots, icon)` | text only; a renderer that draws by element shows it as a label |
 | `PagedList<T>` | `list(source)` | one entry per slot of a region, paginated by the region's size; entries are `<id>#<n>`, arrows `<id>#previous`/`<id>#next` |
-| `InputField` | `input(l -> l.FIELD).onInput(spec, (view, value) -> ...)` | a value typed by the viewer: every renderer asks through `PromptRegistry` and gives the screen back |
-| `ProgressBar` | `progress(l -> l.FIELD, State<Double>)` | a ratio 0..1; the patch carries it, and the icon text reads `{progress}` as a whole percentage |
-| `Choice` | `choice(l -> l.FIELD, text, gate, effects)`, `choice(slots, icon, text, gate, effects)` | a dialogue option: drawn disabled with the reason while its `Gate` fails, picking it pays the gate and runs the effects - or, after `pickedBy(click -> ...)`, hands the pick to an engine that pays it ([Dialogues](Dialogues)) |
+| `InputField` | `input(l -> l.FIELD)` or `input(slots, icon)`, then `.onInput(spec, (view, value) -> ...)` | a value typed by the viewer: every renderer asks through `PromptRegistry` and gives the screen back |
+| `ProgressBar` | `progress(l -> l.FIELD, State<Double>)`, `progress(slots, icon, State<Double>)` | a ratio 0..1; the patch carries it, and the icon text reads `{progress}` as a whole percentage |
+| `Choice` | `choice(l -> l.FIELD, text, gate, effects)`, `choice(slots, icon, text, gate, effects)` | a dialogue option: each redraw checks its `Gate` once - a pass draws its costs as the last lore line, a failure draws it disabled with every reason, one per line (or not at all after `hiddenUntilPassed()`); a name with no colour of its own reads green or grey to match. Picking it pays the gate and runs the effects - or, after `pickedBy(click -> ...)`, hands the pick to an engine that pays it ([Dialogues](Dialogues)) |
 
 Element ids are checked when a view opens: two elements under one id refuse the open and name both.
 
@@ -71,13 +71,15 @@ Element ids are checked when a view opens: two elements under one id refuse the 
 PagedList<Kit, MyLayout> kits = screen.list(() -> kitService.all())
         .id("kits")
         .into(l -> l.ENTRY)                       // or into(Slots.box(2, 2, 4, 8))
-        .pagedBy(l -> l.PREVIOUS, l -> l.NEXT)
+        .pagedBy(l -> l.PREVIOUS, l -> l.NEXT)   // or pagedBy(Slots.of(36), Slots.of(44)).arrows(prev, next)
         .render((kit, icon) -> icon.displayName("§e" + kit.getName()))
         .onClick((click, kit) -> kit.give(click.getViewer()));
 ```
 
 `list(...)` also takes a `List<T>` or a `PagedList.PageSource<T>` (a page read on demand, `total(...)` for the
-count). A `Pager` handed to `pager(pager)` reads and turns the page from outside.
+count). A `Pager` handed to `pager(pager)` reads and turns the page from outside. Arrows placed on raw slots by
+`pagedBy(SlotSet, SlotSet)` carry no icon of their own: `arrows(Icon previous, Icon next)` gives them one (a `null`
+side keeps the framework's arrow; called after the layout form, it replaces the layout icons).
 
 ---
 
@@ -166,8 +168,16 @@ button. Closing the view releases the holds. A condition with no source is asked
 
 ```java
 screen.icon(l -> l.CLAIM).dependsOn(hasTheItem)        // a condition that needs item-pickup
-        .visibleWhen(() -> view.test(hasTheItem));
+        .visibleWhen(view -> view.test(hasTheItem));
 ```
+
+`visibleWhen(Predicate<ScreenView>[, ticks])` receives the view being drawn, so one screen shows an icon to one viewer
+and hides it from another (`view.getViewer()`, `view.test(condition)`). It is asked once a tick, every `ticks`, or
+only on a redraw with `0`; the `Supplier<Boolean>` forms answer the same for every viewer.
+
+`ScreenNavigation.replace(current, next)` (what `ClickContext.replace` runs) of a view set aside under another
+screen swaps it in place: `next` waits set aside where `current` was, inheriting what it owed its opener, and the
+screen on top keeps its window. A refused replacement drops the old screen from the chain and cancels its answer.
 
 `ScreenOpenEvent` and `ScreenCloseEvent` (with its `CloseReason`) are posted on the core bus when someone listens.
 
@@ -249,6 +259,10 @@ its `ElementKind`, the slot, the resolved `RenderedIcon`, the progress ratio and
 not) - enough for a renderer that draws by element. A grid renderer extends `GridSurface`, which turns patches
 into `writeSlot` calls; the diff lives in the `ScreenView`, so both kinds only ever receive what changed.
 `ScreenSurface.released(CloseReason)` is where a window gives back what it held, before `onClose`.
+`ScreenSurface.suspended()` (a no-op by default, renderer thread) says the view was set aside - a prompt asks, or a
+screen opened on top: the window goes, the view stays and comes back on a new surface, and nothing reports this
+window closed. The chest closes its inventory there a tick later, only if the player still has it open (a screen
+or an anvil opened on top replaces the window by itself); a click on it in that tick is cancelled.
 
 A renderer reports a window that went away with `Screens.windowClosed(view, reason)` /
 `Screens.viewerGone(uuid, reason)`; `ScreenView.click(slot, gesture, kind, cursor)` and
@@ -278,16 +292,38 @@ Screens.open(player, ScreenKey.RANKING, ScreenRequest.of(myPlugin)
 The factory is a `Function<ViewContext, Screen<?>>`: `ViewContext` gives the viewer, key, owner, args, locale,
 an `ExecutionContext` and `getRequest(Class<R>)` - the payload, or a refusal that teaches
 `ScreenRequest.of(plugin).payload(...)`. `Cancellable.cancel()` hands the key back to the layer below; a plugin's
-shutdown removes its overrides and closes its views (`Screens.closeOwnedBy`).
+shutdown removes its overrides and closes its views (`Screens.closeOwnedBy`). `Screens.closeAll()` and
+`Screens.closeOwnedBy(owner)` run from any thread: each screen closes (and each one set aside is released) on its
+renderer's thread, inline when the caller is already there, and the call waits up to 5 s, naming in a SEVERE line
+the viewers whose screens did not close.
 
 The core ships four keys, each a working example with its layout seeded under `guis/`:
 
 | Key | Screen | Request |
 |---|---|---|
-| `ScreenKey.CONFIRM` | `ConfirmScreen` | `ConfirmRequest.of(question[, gate, effects...])`, `.display(item)`, `.dangerous()` (shift-click to confirm), `.owner(plugin)`; `{cost}` in the lore. `Screens.confirm(player, request)` answers `CompletableFuture<Boolean>`, cancelled when the player walks away |
+| `ScreenKey.CONFIRM` | `ConfirmScreen<L extends ConfirmLayout>` | `ConfirmRequest.of(question[, gate, effects...])`, `.display(item)`, `.dangerous()` (shift-click to confirm), `.owner(plugin)`; `{cost}` in the lore. `Screens.confirm(player, request)` answers `CompletableFuture<Boolean>`, cancelled when the player walks away |
 | `ScreenKey.DELIVERIES` | `DeliveriesScreen` | none: the viewer's pending [deliveries](Deliveries), claimed one by one or all at once; the list fills a moment after the window opens |
 | `ScreenKey.RANKING` | `RankingScreen` | `RankingRequest.of(rankedList).title(...)` over a [`RankedList`](Ranking): the viewer's row marked, a bar to the next position |
 | `ScreenKey.DIALOGUE` | `DialogueScreen` | the `DialogueSession` as payload, opened by the session itself: one node of a [dialogue](Dialogues), a `Choice` per option |
+
+`ConfirmScreen.of(request)` answers a `ConfirmScreen<ConfirmLayout>`. A plugin with a confirmation of its own extends
+it (`protected` constructor) over a layout that extends `ConfirmLayout`, and keeps the shift-click of a dangerous
+request, the paid gate and `{cost}`:
+
+```java
+@ScreenLayout(title = "§8Claim it?", rows = 3)
+public class ClaimLayout extends ConfirmScreen.ConfirmLayout {
+    @IconData(slot = {4})
+    public Icon REWARD = Icon.of(ItemSpec.of("minecraft:chest", 1));
+}
+
+public class ClaimScreen extends ConfirmScreen<ClaimLayout> {
+    public ClaimScreen(ConfirmRequest request) {
+        super(Layouts.of(ClaimLayout.class), request);   // CONFIRM and DENY already wired
+        icon(l -> l.REWARD).id("reward");
+    }
+}
+```
 
 The stock effect `open-screen` (`screen`, `args`) opens a key from logic; a context with no player is audited
 and opens nothing.
@@ -311,9 +347,15 @@ try (ScreenWorld world = ScreenWorld.open(tempDir)) {
 
 The `RecordingRenderer` keeps every patch (`RecordingSurface.getApplies()`, `getSlot`, `getLastPatch`);
 `world.recorded(ScreenOpenEvent.class)` reads the bus; `close()` fails when a view is left open or a source is
-still held. `RendererConformance.check(renderer, world)` answers the list of failed scenarios
-(`patch-batches-per-tick`, `close-runs-onclose-once`, `capability-refusal-teaches`...): every renderer passes
-it, the chest included.
+still held. `world.click(...)` answers whether the item move the gesture would make may go through, never whether a
+handler ran - assert the click's effect. `RendererConformance.check(renderer, world)` answers the list of failed
+scenarios, and every renderer passes it, the chest included: `open-registers-view`, `open-posts-event`,
+`click-routes-by-id-and-gesture`, `patch-batches-per-tick`, `patch-touches-only-dirty-elements`,
+`close-runs-onclose-once`, `close-posts-event-with-reason`, `prompt-sets-aside-and-restores`,
+`nav-push-pop-hands-value`, `capability-refusal-teaches`, `title-change-when-declared`, and one per element kind -
+`label-draws-its-text`, `choice-disabled-carries-reason`, `progress-reports-ratio`, `input-asks-through-a-prompt`,
+`list-pages-with-arrows`. `check(renderer, world, Supplier<FPlayer> viewers)` takes the player each scenario opens
+for (each call answers one with no screen open), for a renderer whose `supports` needs a per-player handshake.
 
 ---
 
@@ -331,6 +373,12 @@ workbench.
 - A title longer than 32 characters is cut up to 1.8, where the protocol cannot hold it.
 - `FCItemBuilder.asIcon()` turns a built stack into a `screen.Icon`.
 - Questions go through the anvil (`BukkitAnvilPromptChannel`), or chat where the anvil does not serve the player.
+- A disabled element (a `Choice` whose gate fails) shows its name grey, unless it has a colour of its own, and its
+  reason as the last lore lines in red, one failure per line.
+- A spec's data value (`ItemSpec.withData`) is drawn before 1.13; from 1.13 the colour is in the id.
+- An icon re-read from `guis/<Layout>.yml` keeps the fallbacks its field declared (the file holds only the primary
+  item), so `CONFIRM`/`DENY` still fall back to wool on a server without the mod items (`Icon.setFallbacks`,
+  `Icon.getStateFallbacks(name)`).
 
 ### Editable areas - `storage(...)`
 
@@ -439,9 +487,8 @@ screens through a **client mod** over a plugin-message channel. How such a rende
 - **Textures ride on the icon fallbacks.** An `ItemSpec` whose id is not a game item (`Icon.of(ItemSpec.of("srv:coins/gold", 1),
   ItemSpec.of("minecraft:gold_ingot", 1))`) is drawn as a picture by a renderer that knows it, and every other
   renderer draws the first fallback it has - the chest shows the gold ingot.
-- **Test it with the same suite.** `RendererConformance.check(renderer, world)` runs against the mod renderer with
-  its channel replaced by a queue; the suite opens viewers of its own, so a renderer whose `supports` depends on a
-  per-player handshake is checked through a wrapper that serves every online viewer.
+- **Test it with the same suite.** `RendererConformance.check(renderer, world, viewers)` runs against the mod
+  renderer with its channel replaced by a queue; `viewers` answers players that already made the handshake.
 
 ---
 

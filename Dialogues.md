@@ -167,10 +167,14 @@ A trigger never interrupts a dialogue the player is already in.
 label with the node's line as lore, then one `Choice` per option (element id `option:<id>`). Each draw checks the
 option's gate with the session's context:
 
-- passes: the choice is active, its lore shows what the gate costs;
-- fails: the choice is drawn **disabled** with **every** failure, one per lore line (and joined as the choice's reason,
-  which a renderer that draws by element shows as a tooltip);
-- fails and `hidden: true`: not drawn; the gate's sources redraw it, so it appears when the gate passes.
+- passes: the choice is active, the costs of the gate as its last lore line;
+- fails: the choice is drawn **disabled** with **every** failure as its reason, one per line - the chest draws the
+  name grey and each line in red at the end of the lore, a renderer that draws by element shows it as a tooltip;
+- fails and `hidden: true` (`Choice.hiddenUntilPassed()`): not drawn; the gate's sources redraw it, so it appears
+  when the gate passes.
+
+That one check per redraw decides all three, so a redraw posts one `GateCheckEvent` per option. A name with no colour
+of its own reads green when the option can be picked and grey when not.
 
 The admin restyles it in `guis/DialogueLayout.yml` (`SPEAKER`, `OPTION` - its slots are where options go, in order -,
 `BACKGROUND`). A plugin replaces it for its own dialogues, reading the session from the request:

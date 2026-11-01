@@ -241,7 +241,8 @@ server page: an `InteractiveCustomUIPage` opened through the player's `PageManag
 Hytale live on a serial thread of their own (`EverNifeCore Screens`, a tick being a tick of the default world).
 Every call into the server hops to the viewer's world thread through `IPlatform.runOnWorldThread`, and every
 click or dismissal hops back. So `open` promises the window before the server shows it; a player who left in
-between closes the view as `DISCONNECTED`.
+between closes the view as `DISCONNECTED`. `Screens.closeAll()` / `closeOwnedBy(owner)` from the shutdown thread hop
+to that thread too, so each `onClose` runs where its screen lives; the call waits up to 5 s.
 
 The `screen` suite of the `hytale-0.7.1` conformance flavor proves this on a live server through the page manager
 (see [[In-Server Conformance|In-Server-Conformance]]). The synthetic player there swallows the pages: that a

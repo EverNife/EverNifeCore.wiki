@@ -74,7 +74,7 @@ World lobby = ItemWorld.world("lobby");   // a named world, e.g. for a Location 
   its listener and the real `Screens` registry over a described server: containers that record every write
   (`SurfaceDouble`), players (`PlayerDouble`), a tick clock the test moves (`SchedulerDouble`) and clicks
   (`ClickSimulator`). `install(dir)` answers items that remember names, lore and flags, so a test reads the text the
-  chest drew (`installWithItemMetadata(dir)` is now the same world); `over(screenWorld, dir)` lays the same server
+  chest drew; `over(screenWorld, dir)` lays the same server
   over a [`ScreenWorld`](#screens-screenworld) (close it first), on items with no metadata. A player of
   `world.newPlayer(name)` is online on the world's platform: `EverNifeCore.getPlatform().getPlayer(uuid)` finds them
   without `Platforms.onlinePlayers(...)`:

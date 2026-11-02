@@ -28,7 +28,10 @@ Raw effect nodes owed to one player, parsed again when claimed:
 | `getPolicy()` | `KEEP_SELF_CONTAINED` (default) hands out the core's effects and keeps a missing plugin's ones raw; `REQUIRES_ORIGIN` waits whole until every plugin it names is loaded |
 | `getEffects()` / `isSelfContained()` | the nodes; whether every one is a core type |
 
-A node whose plugin is not loaded is never lost: it stays raw, and a claim tells the player what it is waiting for.
+A node is never lost - not one whose plugin is not loaded, nor one whose effect failed on the claim and stays in the delivery:
+the first stays raw, and a claim tells the player what it is waiting for; the second (audited `EFFECT_FAILED`: a currency
+that is not registered or cannot pay, no inventory) is logged with its failure and tried again on the next claim. A node
+is one effect: a list whose one child failed comes back whole.
 
 ## `Deliveries`
 
@@ -40,7 +43,7 @@ A node whose plugin is not loaded is never lost: it stays raw, and a claim tells
 | `keepFor(ctx, policy, ttl, node)` | what an effect does with what it could not hand over: inside a claim it stays in the claimed delivery, anywhere else it becomes a new one from the context's caller |
 | `enqueueSelfContained(ctx, recipient, effects)` | keeps only the core's nodes and audits each other one as `DELIVERY_DISCARDED` - the path of a delayed effect whose player left |
 | `listOf(recipient)` | every pending delivery, oldest first |
-| `claim(player, id)` / `claimAll(player)` | hands out what fits now; what still does not fit stays in the same delivery; answers a `ClaimResult` (`getDelivered`, `getKept`, `getExpired`) |
+| `claim(player, id)` / `claimAll(player)` | hands out what fits now; what still does not fit, and what failed, stays pending in the same delivery; answers a `ClaimResult` (`getDelivered`, `getKept`, `getExpired`) |
 | `listFrom(plugin)` | every player's deliveries from one plugin |
 | `purge(plugin, by)` | removes every pending delivery from one plugin, logs how many on the core's log |
 | `sweepExpired()` | drops the expired ones of every loaded player |

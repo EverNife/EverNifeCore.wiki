@@ -54,11 +54,13 @@ ECScheduler.onMainThreadLater(() -> warmUpCaches());               // never in p
 
 | Verb | Bukkit | Hytale |
 |---|---|---|
-| `onMainThread(task)` | in place on the server thread, else as `onMainThreadLater` | same as `onMainThreadLater` - there is no main thread to test against |
-| `onMainThreadLater(task)` | a zero-delay `runSync` task: asked during enable it runs on the first tick, after every plugin enabled; asked from a running scheduler task it may run in that same tick; it holds the tick until it returns | a background thread once the start phase came (every plugin's `setup()` done, worlds loaded); asked after it, right away |
+| `onMainThread(task)` | in place on the server thread, else as `onMainThreadLater` | in place on the core's own main thread (`evernifecore-main`), else as `onMainThreadLater` |
+| `onMainThreadLater(task)` | a zero-delay `runSync` task: asked during enable it runs on the first tick, after every plugin enabled; asked from a running scheduler task it may run in that same tick; it holds the tick until it returns | queued on the core's own main thread - one thread for the server, tasks one at a time in the order asked; asked before the start phase (every plugin's `setup()` done, worlds loaded) it waits for it, asked after it runs next; it holds that thread until it returns |
 
 Both return a `CompletableFuture` completed with the task's outcome (a throwable is printed too), and throw
-`IllegalStateException` when no platform installed a main thread. `onMainThreadLater` is not "the next tick": to
+`IllegalStateException` when no platform installed a main thread. Hytale ticks each world on its own thread and has no server thread, so the core owns one:
+code written for one main thread (no lock between two main-thread tasks) is correct on both platforms. Never join an
+`onMainThreadLater` future from the main thread - the task is queued behind the caller. `onMainThreadLater` is not "the next tick": to
 pace work one piece per tick use `IPlatform.runOnWorldThreadNextTick(world, task)`. In tests,
 `Platforms.mainThreadInline()` (and `Platforms.lenient()`) installs a main thread that runs both verbs in place for
 the life of the `ECoreTestWorld`; a strict platform without it refuses the hop and names that builder call.

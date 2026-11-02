@@ -41,7 +41,7 @@ export JAVA_HOME=/path/to/jdk-25
 ./gradlew test
 
 # Run a single test class
-./gradlew :minecraft:test --tests "br.com.finalcraft.evernifecore.config.ConfigTest"
+./gradlew :minecraft:test --tests "br.com.finalcraft.evernifecore.minecraft.screen.ChestCloseTest"
 ```
 
 ### The deployable artifact is the shadow jar

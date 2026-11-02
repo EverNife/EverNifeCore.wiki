@@ -204,6 +204,11 @@ These types resolve out of the box - just declare the parameter type (positional
 | `FCTimeFrame` | A duration like `10m`, `2h`, `3d`. |
 | `Argumento` | The raw single token, unparsed. |
 | `PageVisualization` | A page, a range (`2-4`) or `all`, for a [PageViewer](PageViewer). |
+| `ObjectNode` | A set of named values: `key=value` pairs separated by spaces, where a double-quoted value keeps its spaces (`revert=spawn note="two words"`), or a JSON object when the text starts with `{`. A pair's value is always text. |
+| `Region` | A region by `owner:name`, or by its bare name. Under a command that is a `RegionScope` a bare name means that scope's owner only; with no scope it means the one region of any owner with that name, and a name two owners share is refused listing both full ids. With `fromSender = true`, the region the player stands in. |
+| `Flag` | A registered flag by `owner:name`, or by a name only one flag has; an unknown name is refused with the close matches. |
+| `Dialogue` | A registered dialogue by `owner:name`, or by its bare name when exactly one plugin has a dialogue so called. |
+| `QuestDefinition` | A quest by its name under a `QuestCommandNode` (that node's engine), or by its full `owner:name` anywhere - the engine of the plugin the id names. |
 
 On the **Minecraft platform** these are registered additionally (lazily, see below): `Player` and
 `World`, plus `OreDictEntry` (on modded servers) and `FCWorldGuardRegion` (when WorldGuard is present).

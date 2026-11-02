@@ -57,6 +57,9 @@ triggers a quest or a dialogue compares are action events:
 | handed an item | the same event | plus `getContext().getItemInHandKey()` |
 | killed | `KillActionEvent` | `getContext().getVictim().getNpc()` - NPCs with an entity only |
 
+A denied `interact-npc` cancels the NPC plugin's click, not the punch: the punch's damage is the `damage` source's,
+asked on the NPC's entity when it has one (a packet NPC has none, so it takes no hit).
+
 ```java
 ECEventBus.global().subscribe(InteractNpcActionEvent.Post.class, event -> {
     if (guard.equals(event.getContext().getEntity().getNpc())) {

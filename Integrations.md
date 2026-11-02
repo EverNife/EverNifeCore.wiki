@@ -196,9 +196,9 @@ absent answers `isAvailable() == false` (the API class is looked up once) and is
 
 | Provider | Plugin | NPC | `NpcRef` | Location / name | Click (`interact-npc`) |
 |---|---|---|---|---|---|
-| `citizens` | Citizens 2 | an entity | `citizens:<numeric id>` | `getStoredLocation()` / `getFullName()` | `NPCRightClickEvent` |
-| `fancynpcs` | FancyNpcs | a packet NPC | `fancynpcs:<NpcData id>` | `NpcData.getLocation()` / `getDisplayName()` | `NpcInteractEvent`, `RIGHT_CLICK` only |
-| `znpcsplus` | ZNPCsPlus 2 | a packet NPC | `znpcsplus:<entry id>` | `Npc.getLocation()` in its world / the entry id | `NpcInteractEvent`, `RIGHT_CLICK` only |
+| `citizens` | Citizens 2 | an entity | `citizens:<numeric id>` | `getStoredLocation()` / `getFullName()` | `NPCRightClickEvent` / `NPCLeftClickEvent` |
+| `fancynpcs` | FancyNpcs | a packet NPC | `fancynpcs:<NpcData id>` | `NpcData.getLocation()` / `getDisplayName()` | `NpcInteractEvent`, `RIGHT_CLICK` and `LEFT_CLICK` |
+| `znpcsplus` | ZNPCsPlus 2 | a packet NPC | `znpcsplus:<entry id>` | `Npc.getLocation()` in its world / the entry id | `NpcInteractEvent`, `RIGHT_CLICK` and `LEFT_CLICK` |
 
 - **Entity or packet.** A Citizens NPC is a real entity: `Npcs.resolve(entity)` names it, a kill of it carries its
   `NpcRef`, and any entity with the `NPC` metadata is classified `ECEntityType.NPC`. FancyNpcs and ZNPCsPlus draw their
@@ -206,7 +206,9 @@ absent answers `isAvailable() == false` (the API class is looked up once) and is
 - **Clicks.** Each provider subscribes to its plugin's click (`registerEvent` on the event class by name) only while
   `interact-npc` is needed, and posts `InteractNpcActionEvent.Pre` (a cancel cancels the plugin's click) and `Post`.
   Citizens is heard through its own event because it cancels the Bukkit interact of an NPC that runs commands.
-- **Left clicks** are not raised: an action context has no click kind yet.
+- **Left clicks** are raised too, as `getClickType() == LEFT` (the punch); `RIGHT` is the use. Denying `interact-npc`
+  cancels the NPC plugin's click event, never the hit: a punch's damage is decided by the `damage` source, on the NPC's
+  entity when it has one.
 - **Your own provider.** A plugin that owns NPCs implements `NpcProvider` and calls `Npcs.register(plugin, provider)`;
   see [NPCs](Npcs#registering-a-provider).
 

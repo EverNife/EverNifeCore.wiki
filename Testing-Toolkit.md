@@ -507,7 +507,14 @@ ECEventConformance.checkAll(MyEvent.class, MyOtherEvent.class);
 List<String> failed = RendererConformance.check(myRenderer, screenWorld);
 ```
 
-`PlatformConformance` is what a new `IPlatform` implementation is held to. `EconomyConformance` is the
+`PlatformConformance` is what a new `IPlatform` implementation is held to. Its thread probes observe the hop:
+`runOnWorldThread("world", task)` must hand back a future that completes within 5 s ("did not complete" otherwise -
+a task nobody runs), and one that completes normally must have run the task where `isWorldThread("world")` answers
+true; completing exceptionally is the answer of a platform without that world. `runOnWorldThreadNextTick` is held to
+the same only when the caller is not the world's thread, since that thread would wait on the tick it has to give
+itself - that the task lands in a later tick is proved in a live server (`world-thread-next-tick`, see
+[In-Server Conformance](In-Server-Conformance)). `onWorldLoaded`/`onWorldUnloaded` must refuse a null listener; the
+check registers no listener of its own, since one is kept for the life of the process. `EconomyConformance` is the
 same idea for a `Currency` - see [Economy](Economy). `ECEventConformance` holds an `ECEvent`
 subtype to the names its platform base reserves; it checks the classes you name, so a new event only
 becomes guarded once you add it to the call - see [Events](Events). `RendererConformance` is what every

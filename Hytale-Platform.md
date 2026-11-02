@@ -120,7 +120,7 @@ listener; here it is a boolean read per event.
 | `EnvironmentBreakBlockEvent` (fire burning a block away, a harvest nobody did), at the store | `WorldEventSystem<EntityStore, EnvironmentBreakBlockEvent>` (`EnvironmentBreakSystem`) | BREAK (`.Post` only) | `environment:break`; the event is not cancellable, so it cannot be denied: the block reaches the `track-changes` journal and the `.Post` |
 | `PlaceBlockEvent` | `EntityEventSystem` | PLACE | the placer; the block key is the item in hand |
 | `UseBlockEvent.Pre`, `UseEntityEvent.Pre` | `EntityEventSystem` | INTERACT | the user; a denied block use also fails its interaction chain |
-| `InteractionChainStartEvent` (`Secondary`, `Ability1-4`) | `EntityEventSystem` | INTERACT | the user - hammer, bucket, hoe, light, portals |
+| `InteractionChainStartEvent` (`Secondary`, `Ability1-4`) | `EntityEventSystem` | INTERACT | the user - hammer, bucket, hoe, light, portals; the target is the block or entity the client aimed at, read from the chain data (the context's target meta is filled only after the event) |
 | `Damage` | `DamageEventSystem` in `DamageModule.get().getFilterDamageGroup()` | DAMAGE | the attacker (a projectile, with its shooter as root); else `environment:<cause>` |
 | `DropItemEvent.Drop` | `EntityEventSystem` | ITEM_DROP | the dropper; the key is the item |
 | `InteractivelyPickupItemEvent` | `EntityEventSystem` | ITEM_PICKUP | the one picking up - only the pickup asked for; walking over an item raises nothing |
@@ -149,16 +149,22 @@ DAMAGE System, and `find`/`getLocation`/`getName` read the live entity on its wo
 Hytale stores no NPC position apart from it. See [NPCs](Npcs). Anything else is `OTHER`. Keys
 are `hytale:<asset id>` exactly as the server spells it (`hytale:Sheep`, `hytale:Tool_Hoe_Crude`). The
 public API names no block type for a placement, nor for the block an interaction chain starts at: a
-placement is keyed by the item in hand, and a chain's block is `hytale:Unknown`.
+placement is keyed by the item in hand, and a chain's block is `hytale:Unknown`. Where that block is comes from the
+chain data the client sent (`InteractionChain.getChainData()`: `blockPosition`, `entityId`, negative for none), the
+only place it exists while the chain's start event runs - the server puts `TARGET_BLOCK`/`TARGET_ENTITY` in the
+context only after the event. It is the block clicked, not the root of a multiblock the server maps it to later.
 
 ### Spawn-point after the server's own respawn
 
 The server answers an uncancelled `RespawnEvent` off the event: its respawn controller picks a point
 asynchronously and only then adds a `Teleport`, and removes the player's `DeathComponent` once that is done. A
 `Teleport` put at the event would be overwritten, so `RespawnSystem` keeps the `spawn-point` resolved where the
-player died, and `RespawnedSystem` (a `DeathSystems.OnDeathSystem`) replaces the server's teleport through the
-`CommandBuffer` when the `DeathComponent` goes. A `RespawnEvent` with no death behind it (a plugin firing it at a
-live player) has no respawn of the server's to wait for: the teleport goes at once.
+player died, and `RespawnedSystem` (a `DeathSystems.OnDeathSystem`) acts when the `DeathComponent` goes. The server's
+teleport is still on the player then, and its teleport system removes it through its own buffer: a `Teleport` set
+over it is a replacement that system never plays. So the point waits, a world tick at a time, until the player
+carries no `Teleport` nor `PendingTeleport`, and only then gets its own; past 60 ticks (two seconds) it is dropped
+with a warning, and a player who leaves ends the wait. A `RespawnEvent` with no death behind it (a plugin firing it
+at a live player) has no respawn of the server's to wait for: the teleport goes at once.
 
 ### What the boot log says about flags
 

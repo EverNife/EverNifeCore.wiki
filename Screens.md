@@ -359,6 +359,10 @@ scenarios, and every renderer passes it, the chest included: `open-registers-vie
 `list-pages-with-arrows`. `check(renderer, world, Supplier<FPlayer> viewers)` takes the player each scenario opens
 for (each call answers one with no screen open), for a renderer whose `supports` needs a per-player handshake.
 
+To read what the Bukkit chest itself drew (an icon's name and lore), `evernifecore-minecraft-tests` ships
+`BukkitScreenWorld.installWithItemMetadata(dir)` (`testing.minecraft.screen`): the real `ChestScreenRenderer` over a
+described server ([Testing Toolkit](Testing-Toolkit)).
+
 ---
 
 ## The chest renderer

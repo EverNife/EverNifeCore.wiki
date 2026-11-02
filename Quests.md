@@ -70,8 +70,9 @@ progress mode - write count or each-match.`). The top-level keys are `QuestDefin
   `platforms`, `provenance` (`{natural, spawner, own-drop}`: each key written is a test on the origin the
   [Provenance](Provenance) tracker recorded). `costs` are paid per counted match, after the `ObjectiveProgressPreEvent`
   let it count (a cancelled match costs nothing, a match whose cost cannot be paid does not count), and by
-  `QuestEngine.progress` alike; an objective already done charges nothing. `on-match` effects run once the owner's lock
-  is released.
+  `QuestEngine.progress` alike; an objective already done charges nothing. Every effect (`on-match`, `on-start`,
+  `on-complete`, `on-fail`, `on-abandon`, a stage's `on-complete`) and every reward rule runs once the engine let go of
+  the owner's lock: a `start-quest` there takes another owner's lock without two owners waiting for each other.
 - **params** freeze per instance (`{mob: [zombie, skeleton]}`, `random: true`); `{mob}` in any objective text is replaced.
 - `version` + `on-version-change: keep-by-id | reset`: a higher version keeps the progress of objectives whose id still
   exists, or sends open instances back to available - applied when the definition is registered, when the states are
@@ -108,7 +109,12 @@ objective a place (the tracked quest's waypoint, the Hytale marker).
 
 `enter-region`, `leave-region`, `stay-in-region` (`measure: continuous | accumulated`) and `reach-location` (a
 `TRANSIENT` region tagged `evernifecore:quest-target`, made when the quest registers and removed when it unregisters)
-count on the region system's crossings. Conditions `in-region` (`for-at-least`), `region-flag`, `region-member` and the
+count on the region system's crossings. `stay-in-region` closes at the moment the duration ends - every crossing that
+leaves the owner inside schedules one check for then, and the 60 s sweep is only the safety net. On a group's quest
+`presence: all | any` (default `all`) says when the group is inside: every online member in the region, or at least one;
+no member online is outside. Any member's crossing measures the group again; `continuous` counts from when the
+presence last started to hold (with `any`, the longest stay of a member inside), `accumulated` adds up the stretches
+it held. A player's quest ignores `presence`. Conditions `in-region` (`for-at-least`), `region-flag`, `region-member` and the
 variable `region-time` are in `logic.core` - see [Regions](Regions#quest-objectives-and-conditions).
 
 ## The index

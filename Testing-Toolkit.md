@@ -73,12 +73,14 @@ World lobby = ItemWorld.world("lobby");   // a named world, e.g. for a Location 
 - `br.com.finalcraft.evernifecore.testing.minecraft.screen.BukkitScreenWorld` - the real `ChestScreenRenderer`,
   its listener and the real `Screens` registry over a described server: containers that record every write
   (`SurfaceDouble`), players (`PlayerDouble`), a tick clock the test moves (`SchedulerDouble`) and clicks
-  (`ClickSimulator`). `install(dir)` answers items with no metadata (two stacks compare by type and amount);
-  `installWithItemMetadata(dir)` remembers names, lore and flags, for a test that reads the text the chest drew;
-  `over(screenWorld, dir)` lays the same server over a [`ScreenWorld`](#screens-screenworld) (close it first):
+  (`ClickSimulator`). `install(dir)` answers items that remember names, lore and flags, so a test reads the text the
+  chest drew (`installWithItemMetadata(dir)` is now the same world); `over(screenWorld, dir)` lays the same server
+  over a [`ScreenWorld`](#screens-screenworld) (close it first), on items with no metadata. A player of
+  `world.newPlayer(name)` is online on the world's platform: `EverNifeCore.getPlatform().getPlayer(uuid)` finds them
+  without `Platforms.onlinePlayers(...)`:
 
 ```java
-try (BukkitScreenWorld world = BukkitScreenWorld.installWithItemMetadata(tempDir)) {
+try (BukkitScreenWorld world = BukkitScreenWorld.install(tempDir)) {
     PlayerDouble player = world.newPlayer("Steve");
     Screen<Layout> screen = Screen.of(1);
     screen.icon(0, Icon.of("minecraft:paper").displayName("§eHello").lore("§7World"));
@@ -102,7 +104,7 @@ try (BukkitScreenWorld world = BukkitScreenWorld.installWithItemMetadata(tempDir
   NMS bridge to read a tag with.
 
   Its platform is `Platforms.lenient()`, where `makePlayerExecuteCommand` throws and `createPlaceholderIntegration`
-  answers `null`. `install(dir, platform)` / `installWithItemMetadata(dir, platform)` adjust it with a
+  answers `null`. `install(dir, platform)` adjusts it with a
   `UnaryOperator<Platforms>`, the same form as `ScreenWorld.open(dir, platform)`:
   `BukkitScreenWorld.install(dir, Platforms::capturingCommands)` for a button that runs a command as the player (read
   it in `world.getPlatform().getSenderCommands()`), `p -> p.parsingWith((viewer, text) -> ...)` for the placeholder of
@@ -169,7 +171,13 @@ ECoreTestWorld world = Platforms.strict()
 `pluginsLoaded(...)` answers `true` to both `isPluginLoaded` and `isPluginEnabled`;
 `pluginsDisabled(...)` answers only `isPluginLoaded` - a plugin that failed to enable or was disabled.
 It needs `pluginsLoaded(...)` too, even an empty one. A strict double asked either question without
-them throws.
+them throws, naming both answers: `pluginsLoaded("X")` when X runs, `pluginsLoaded()` with no names when no plugin does.
+
+Off a server nothing loads the core's own `@FCLocale` classes, so a static `LocaleMessage` of a core class nobody
+loaded is `null` in a test: load it first (`FCLocaleManager.loadLocale(pluginData, true, TheClass.class)`). `FCTimeFrame`
+is the exception - without its locale it formats in English (`1 minute and 30 seconds`). Without an NMS bridge (every
+unit test) `FCItemFactory.from("minecraft:<id>")` resolves a vanilla id with no snbt through the Bukkit `Material` of the
+same name, and refuses any other id with a message that names the Bukkit material to write instead.
 
 `install()` registers the double as the live platform and hands back an `ECoreTestWorld` that must be
 `close()`d; `build()` returns the `TestPlatform` without installing it. `close()` is strict about the

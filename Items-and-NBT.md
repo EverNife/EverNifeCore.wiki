@@ -13,7 +13,7 @@ import br.com.finalcraft.evernifecore.minecraft.itemstack.FCItemFactory;
 import br.com.finalcraft.evernifecore.minecraft.itemstack.itembuilder.FCItemBuilder;
 
 FCItemBuilder builder = FCItemFactory.from(Material.DIAMOND_SWORD);
-FCItemFactory.from("minecraft:diamond_sword");   // Bukkit OR Minecraft identifier
+FCItemFactory.from("minecraft:diamond_sword");   // Bukkit OR Minecraft identifier (no NMS bridge: vanilla ids only)
 FCItemFactory.from(existingItemStack);           // clones the stack into a recipe
 FCItemFactory.from(itemDataLines);               // a block of "key:value" lines, read now
 ```

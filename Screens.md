@@ -364,7 +364,7 @@ scenarios, and every renderer passes it, the chest included: `open-registers-vie
 for (each call answers one with no screen open), for a renderer whose `supports` needs a per-player handshake.
 
 To read what the Bukkit chest itself drew (an icon's name and lore), `evernifecore-minecraft-tests` ships
-`BukkitScreenWorld.installWithItemMetadata(dir)` (`testing.minecraft.screen`): the real `ChestScreenRenderer` over a
+`BukkitScreenWorld.install(dir)` (`testing.minecraft.screen`): the real `ChestScreenRenderer` over a
 described server ([Testing Toolkit](Testing-Toolkit)).
 
 ---

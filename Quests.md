@@ -207,6 +207,11 @@ restyle them in `guis/QuestJournalLayout.yml` / `guis/QuestOfferLayout.yml` or o
 points a `Waypoint` at each target of the tracked quest. `engine.setPresenter(...)` swaps it. A presenter runs on the
 thread that moved the quest, inside the owner's lock: no I/O.
 
+A subscriber of a quest event (`QuestStartPreEvent`, `QuestCompleteEvent`, ...) runs there too. It may call the engine
+back for the same owner; for another owner it leaves the thread first (`ECScheduler.runAsync(() -> engine.start(...))`).
+Asked for another owner inside a held lock, the engine throws an `IllegalStateException` that says so, where two threads
+nesting two owners in opposite orders would wait for each other forever.
+
 ## Hytale native objectives
 
 ```yaml

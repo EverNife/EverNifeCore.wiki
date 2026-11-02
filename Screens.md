@@ -211,7 +211,7 @@ screen.icon(l -> l.ENTRY).onClick(...);                     // checked by the co
 
 `@ScreenLayout`: `title`, `rows` (default 6), `integrateToPAPI`, `locale`. `@IconData`: `slot`, `permission`,
 `background`, `order`, `group`, `locale`. A `DisplayItem` is read as `material:`/`type:`/`id:`, `amount:`,
-`name:`, `lore:`; any other item-data line is kept raw on the `Icon` and applied by the renderer, which warns
+`name:`, `lore:` (`material:` reads the vanilla `minecraft:` prefix in any case, `MINECRAFT:STONE` included); any other item-data line is kept raw on the `Icon` and applied by the renderer, which warns
 once per (layout, field) when it cannot. An icon's per-language text goes in `addLocale(lang, name, lore...)` -
 giving the same icon a `displayName` too is refused as "the same icon in two places".
 

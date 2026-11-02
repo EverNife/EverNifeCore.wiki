@@ -151,6 +151,9 @@ Each of them sells up to the offer's limit: 15 diamonds under "10 a day" sell 10
 shift-right button; a limit already used up answers `LIMIT_REACHED`. `HELD_STACK` with less than one unit of the
 offer in hand (2 diamonds where a unit is 4) answers `NO_ITEMS` and takes nothing from elsewhere.
 
+`count`, `take`, `sellHand` and `sellAll` read the main inventory (storage and hotbar, 36 slots): armor and the
+off-hand are never counted nor taken, and worn armor never pays an item price.
+
 `new SellAllResult(List<TransactionResult>)` is public: a plugin that sells over its own catalog builds the same
 summary from its results, in the order they were traded.
 

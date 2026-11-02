@@ -21,12 +21,17 @@ ECScheduler.runAsync(() -> {
 // Run once after a delay (milliseconds), off the main thread.
 ECScheduler.scheduleAsync(() -> reloadCaches(), 5_000);
 
-// The underlying scheduled executor, for fixed-rate / fixed-delay scheduling.
-ECScheduler.getScheduler().scheduleAtFixedRate(task, 0, 500, TimeUnit.MILLISECONDS);
+// Run after 30 s, then 30 s after each run ends, until cancelled.
+ECScheduler.RepeatingTask sweep = ECScheduler.repeatAsync(() -> expireOldEntries(), 30_000, 30_000);
+sweep.cancel();   // no run starts after this; one already running finishes
 ```
 
-Both `runAsync` and `scheduleAsync` wrap your `Runnable` so an uncaught `Throwable` is printed rather than
-killing the worker - a failing task never takes the pool down with it.
+`runAsync`, `scheduleAsync` and every run of `repeatAsync` wrap your `Runnable` so an uncaught `Throwable` is
+printed rather than killing the worker - a failing task never takes the pool down with it, and a repeated task
+still runs the next time. `scheduleAsync` and `repeatAsync` go through `ECScheduler.Backend`, which a test swaps for
+a virtual clock (`TestClock`: `advance(period)` then `runDue()` runs one pass), so a repeated job is testable
+without sleeping. The underlying executor (`getScheduler()`) is still there for a fixed-rate schedule, outside
+that seam.
 
 ### Virtual threads, with a fallback
 

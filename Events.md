@@ -356,7 +356,7 @@ ECEventBus.global().subscribe(BreakActionEvent.Post.class, event -> {
 | `SPAWN` | `SpawnActionEvent` | `SpawnContext` (`getReason()` the platform's word) | yes | yes |
 | `EXPLOSION`, `FLUID`, `FIRE_SPREAD`, `VEHICLE`, `FLIGHT_TOGGLE` | `ExplosionActionEvent`, ... | their own | yes | not raised |
 | `RESPAWN` | `RespawnActionEvent` | `SimpleContext` | no | yes, `.Pre` keeps the player dead |
-| `ITEM_PICKUP`, `ITEM_DROP` | `PickupActionEvent`, `DropActionEvent` | `ItemContext` (`getItemEntityId()`) | yes | yes |
+| `ITEM_PICKUP`, `ITEM_DROP` | `PickupActionEvent`, `DropActionEvent` | `ItemContext` (`getItemEntityId()`, `getItem()`) | yes | yes |
 | `CRAFT` | `CraftActionEvent` | `ItemContext` (`getAmount()` the whole craft, shift-click included) | yes | yes |
 | `SMELT`, `XP_GAIN` | `SmeltActionEvent`, `XpGainActionEvent` | `ItemContext`, `XpContext` | no | not raised |
 | `FISH`, `CONSUME`, `ENCHANT` | `FishActionEvent`, ... | `ItemContext` | yes | not raised |
@@ -365,6 +365,11 @@ ECEventBus.global().subscribe(BreakActionEvent.Post.class, event -> {
 | `EXPLORE` | `ExploreActionEvent` | `ExploreContext` (the chunk left and the one entered) | yes | `.Post` only |
 
 `MOVE` (the region sessions), `TICK` and `NONE` have no action event.
+
+`ItemContext.getItem()` is the item itself as an `ItemSpec`: name and lore, and the platform's stack in
+`getNativeItem()`, with no reach into the native event. The stack is copied on the first call, not when the context
+is built - ask inside the listener, while the event still runs. It is `null` for a Bukkit smelt and a Hytale craft,
+whose events carry no stack.
 
 - **Built only while somebody listens, and the source only while somebody listens.** An event is built only when it
   has a subscriber, and the native listener (Bukkit) or the System's work (Hytale) of a source exists only while a

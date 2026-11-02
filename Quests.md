@@ -68,10 +68,14 @@ progress mode - write count or each-match.`). The top-level keys are `QuestDefin
   on a stage or on an objective names the next stage, `COMPLETE` or `FAIL`. A graph with no path to `COMPLETE` fails.
 - **objectives** - `goal`, `mode` (`each-match`), `conditions`, `costs`, `then`, `on-match`, `hidden`, `description`,
   `platforms`, `provenance` (`{natural, spawner, own-drop}`: each key written is a test on the origin the
-  [Provenance](Provenance) tracker recorded).
+  [Provenance](Provenance) tracker recorded). `costs` are paid per counted match, after the `ObjectiveProgressPreEvent`
+  let it count (a cancelled match costs nothing, a match whose cost cannot be paid does not count), and by
+  `QuestEngine.progress` alike; an objective already done charges nothing. `on-match` effects run once the owner's lock
+  is released.
 - **params** freeze per instance (`{mob: [zombie, skeleton]}`, `random: true`); `{mob}` in any objective text is replaced.
 - `version` + `on-version-change: keep-by-id | reset`: a higher version keeps the progress of objectives whose id still
-  exists, or sends open instances back to available.
+  exists, or sends open instances back to available - applied when the definition is registered, when the states are
+  loaded and when a player logs in, so an instance read from storage after a restart moves too.
 - `fail-when` (conditions), `time-limit`, `expires-at`, `window: {from, to, zone}` (outside it `start` is refused; at
   its end an active instance pays its `on-window-end` rules and expires), `abandonable`, `on-start|complete|fail|abandon`.
 - `owner: player | group | global | region | world` (`{type: group, provider: <kind>}` for one group kind).
@@ -116,7 +120,7 @@ listens to.
 
 ## Owners and rewards
 
-A `group` quest is started by a member and belongs to the group (`QuestEngine.getOwnerFor(player, quest)`): every
+A `group` quest is started (or offered) by a member and belongs to the group (`QuestEngine.getOwnerFor(player, quest)`): every
 member counts, and the engine keeps each member's contribution. A dissolved group or a removed region fails its quests
 with `FailCause.OWNER_GONE`.
 
@@ -136,9 +140,9 @@ through `quest-status` answer LOCKED where the loop closes, and the chain is log
 | `UNKNOWN_QUEST` | no quest is registered under the id |
 | `NO_GROUP` | a group quest asked for a player in no group of its kind (`StartResult.noGroup(definition, requested)`) |
 | `NOT_LOADED` | the owner's quest states are not loaded (offline, or an engine without player quests) |
-| `STATUS` | already active, done, cooling down - or, for an offer, not available |
+| `STATUS` | already active, done or cooling down (an offer also refuses one already offered); a failed, abandoned or expired quest begins again |
 | `REQUIRES` | a quest of `requires` is not completed |
-| `WINDOW` | its window has not opened yet, or has closed |
+| `WINDOW` | its window has not opened yet, or has closed, or past `expires-at` (start and offer) |
 | `OWNER_KIND` | asked for an owner of another kind than the quest's `owner` |
 | `GATE` | the gate's conditions failed or its costs could not be paid (`getGate()`) |
 | `CANCELLED` | a listener cancelled the pre event |
@@ -270,8 +274,12 @@ quests.post(quests.breakBlock(alex, "minecraft:iron_ore"));
 
 ## Threads and contracts
 
-- Every public engine method is any-thread; each owner's moves run under that owner's lock (two threads progressing the
-  same owner lose nothing). Writes are batched and flushed off the caller's thread.
+- Every public engine method is any-thread; each owner's moves run under that owner's lock, shared by every engine (two
+  threads progressing the same owner lose nothing, and an engine reading another engine's quest of the same owner never
+  deadlocks with it). Writes are batched and flushed off the caller's thread.
+- `getStatus` reads a failed, abandoned or expired instance as AVAILABLE while the quest still takes new ones (the raw
+  status and `getFailCause()` stay on the `QuestState`). A stage closes once: when a listener cancels the
+  `QuestCompletePreEvent`, the sweep retries only the completion, never the stage's `on-complete` again.
 - One server at a time progresses a non-player owner: two servers moving the same global quest on a network storage
   is not a supported setup.
 - Public but internal: `QuestIndex` entries, `QuestStorage`, `QuestState` setters (Jackson) - read them, do not drive

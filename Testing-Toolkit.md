@@ -90,7 +90,8 @@ try (BukkitScreenWorld world = BukkitScreenWorld.installWithItemMetadata(tempDir
 ```
 
   It replaces `Bukkit.server` and the item engine for its life: one at a time, in a try-with-resources, never
-  beside an open `ItemWorld`.
+  beside an open `ItemWorld`. A message sent to a player (a click's `getViewer().sendMessage(...)`) lands as legacy
+  text in `PlayerDouble.getMessages()`.
 
 Its POM brings `evernifecore-minecraft` and `junit-jupiter` at compile scope, and `commons-lang3`,
 `jackson-annotations` and `log4j-api` at runtime (what a server would otherwise supply).

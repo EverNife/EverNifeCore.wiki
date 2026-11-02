@@ -214,8 +214,12 @@ screen.icon(l -> l.ENTRY).onClick(...);                     // checked by the co
 `name:`, `lore:` (`material:` reads the vanilla `minecraft:` prefix in any case, `MINECRAFT:STONE` included); any other item-data line is kept raw on the `Icon` and applied by the renderer, which warns
 once per (layout, field) when it cannot. `name:`, `lore:`, the `Locale` blocks and `Settings.title` accept `&` colour
 codes: `&a` is read as `§a` (an `&` that starts no code, as in `Tom & Jerry`, stays text), a `§` written in the file
-is kept, and a seeded file writes its colours with `&`. An icon's per-language text goes in `addLocale(lang, name, lore...)` -
-giving the same icon a `displayName` too is refused as "the same icon in two places".
+is kept, and a seeded file writes its colours with `&`. Text written in code follows the same rule: `Screen.title`
+(and so `ConfirmRequest.of`, `RankingRequest.title`, `Menu.Builder.title`), `Icon.displayName` and `Icon.lore` read
+`&a` and `&#RRGGBB` as colour; a value put in later (`{0}`, a replacer, a placeholder) is never coloured. An icon's
+per-language text goes in `addLocale(lang, name, lore...)`; a later `displayName`/`lore` replaces that block, so
+`DefaultIcons.info().displayName("x")` draws "x". A layout field that names its text both in `@IconData(locale = ...)`
+and in `.displayName()` is refused as "the same icon in two places".
 
 Text resolves in one fixed order, whatever order the screen was declared in: the viewer's language block, the
 open's `{0}`..`{n}`, the icon's scopes (`icon.addScope(replacer, object)`), the screen's replacers, its `subject`,
@@ -378,6 +382,7 @@ workbench.
   once per element.
 - A title longer than 32 characters is cut up to 1.8, where the protocol cannot hold it.
 - `FCItemBuilder.asIcon()` turns a built stack into a `screen.Icon`.
+- `ChestItems.specOf(stack)` carries the stack's own name and lore, so a player's item is drawn with the name it has.
 - Questions go through the anvil (`BukkitAnvilPromptChannel`), or chat where the anvil does not serve the player.
 - A disabled element (a `Choice` whose gate fails) shows its name grey, unless it has a colour of its own, and its
   reason as the last lore lines in red, one failure per line.

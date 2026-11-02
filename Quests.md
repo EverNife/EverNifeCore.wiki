@@ -240,7 +240,10 @@ FinalProtection over regions. Everything it adds sits on the APIs above - nothin
 - **On the web.** `/fq editor open <draft>` sends a single-use link to a graph editor served by the JDK's
   `com.sun.net.httpserver` (bound to `127.0.0.1` by default, no TLS of its own): the stages as nodes and `then` as arrows,
   a form per `ParamSpec`, save validated with the same text as `/fq validate`, and the draft's saves, tests and publishes
-  pushed live as server-sent events. A port that does not bind is a warning; every other path keeps working.
+  pushed live as server-sent events. The session cookie is `Secure` behind an `https://` `public-url`.
+  `/fq editor close` ends your own sessions; `/fq editor close <author>|all` (`finalquests.admin`) ends anyone's,
+  and an author online without `finalquests.author` is refused by the API on the next call and loses the session.
+  A port that does not bind is a warning; every other path keeps working.
 - **Party quests** are `owner: { type: group, provider: <plugin>:party }`; the product names the kind only in text, and
   a test run outside a group of the kind teaches `/<kind> create`.
 

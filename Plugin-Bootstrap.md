@@ -99,10 +99,15 @@ debug modules belongs here, not in the enable - see
 
 `runECPluginShutdown()`:
 
-1. `onECPluginShutdownPre()` - **the default is not a no-op**: it takes back every entry point the
-   plugin opened - listeners registered through `ECListener.register`, commands registered through
-   `FinalCMDManager`, argument parsers registered through `ArgParserManager` (its own and the global
-   ones it owns), and subscriptions taken in this plugin's name on the [[event bus|Events]]
+1. `onECPluginShutdownPre()` - **the default is not a no-op**: it takes back everything the core keeps
+   for the plugin - its managers (regions, groups and quests written while its storage is still open;
+   boosters, audit log, cooldowns, variables, values, contributions, rankings, dialogues, screens closed),
+   its registrations (flags, currencies, destinations, types, multipliers, prompts, menus, notify
+   channels, npcs, waypoints...) and every entry point it opened - listeners registered through
+   `ECListener.register`, commands registered through `FinalCMDManager`, argument parsers registered
+   through `ArgParserManager` (its own and the global ones it owns), and subscriptions taken in this
+   plugin's name on the [[event bus|Events]]. Each step runs on its own: one that throws is logged on
+   the plugin's log and the rest still runs
 2. **`onECPluginShutdown()`** - mandatory, the shared teardown
 3. `onECPluginShutdownPost()` - optional
 4. the file loggers this plugin opened and left open
@@ -115,6 +120,12 @@ debug modules belongs here, not in the enable - see
 
 The order is the point: the plugin's entry points are gone *before* the main teardown closes the
 resources those listeners and commands would have touched.
+
+A plugin can also leave without this hook - one that does not implement `IECPluginBootstrap`, or one that
+overrides it without calling `super`. On Bukkit, the core's `PluginDisableEvent` listener then calls
+`ECPluginManager.removePluginData(name)`, which takes back the **same set**, step by step, except that
+the regions, groups and quests discard what they still had to write (the plugin's storage is gone by
+then). Running both is harmless: every step is idempotent.
 
 ### Reload
 

@@ -88,7 +88,7 @@ One per plugin; any thread.
 |---|---|
 | `BoosterManager.of(owner, storage)` | the plugin's manager, kept in its storage (collection `ec_boosters`, key the booster id) |
 | `BoosterManager.of(owner)` | the same, in memory only |
-| `ofIfPresent(owner)` / `closeOwnedBy(owner)` | look it up / close it (done for you at the owner's shutdown) |
+| `ofIfPresent(owner)` / `closeOwnedBy(owner)` | look it up / close it (done for you when the owner leaves, by its shutdown hook or by `removePluginData`) |
 | `grant(booster)` | completes when the storage has it; posts a `BoosterGrantedEvent`; recorded in the owner's [audit log](Audit-Log) as `BOOSTER_GRANTED` |
 | `revoke(id)` | completes with whether it existed |
 | `getActive(owner)` / `getAll()` | what counts now for an owner / everything kept |

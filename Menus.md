@@ -100,7 +100,9 @@ Every verb runs on the caller's thread (a click, a command), without blocking I/
 5. one `Gate.pay` of the fixed costs and every price line (BUY) - taken in order and refunded in reverse when one
    does not come out (`INSUFFICIENT_FUNDS`, `getMissingLine()` names it);
 6. the goods handed over (BUY) or taken, and every price line paid to the player (SELL - each line times the
-   player's boosters of that currency, `ctx.getMultiplier(currencyId)`);
+   player's boosters of that currency, `ctx.getMultiplier(currencyId)`); goods whose `give` throws refund what was
+   charged and answer `NOT_DELIVERED` (the exception goes to the plugin's log, the player reads "... could not be
+   handed over; what you paid went back.");
 7. the limit counted, an `AuditKind.TRANSACTION` entry in the owner's [audit log](Audit-Log), and
    `TransactionEvent` - once, only after a success.
 
@@ -217,7 +219,7 @@ public final MenuCommandNode menus = new MenuCommandNode(plugin, "myplugin.menu"
 
 `Menus.in(screenWorld, logicWorld)` (in `common-tests`) gives the shop two currencies (`<shop>:coins`, `<shop>:gold`),
 logged-in players with a balance, offer shortcuts, `clickOffer`, `answerPrompt`, `confirm` and the event recorder;
-`CountedGoods` and `RecordingGoods` are goods doubles. It loads the core's trade texts, which only the real boot
+`CountedGoods` (`refuseGives(why)` for goods that cannot be handed over) and `RecordingGoods` are goods doubles. It loads the core's trade texts, which only the real boot
 loads otherwise. Open the screen world with `ScreenWorld.open(dir,
 Menus::inventorySlots)` for item goods.
 

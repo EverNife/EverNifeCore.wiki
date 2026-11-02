@@ -96,6 +96,9 @@ Each only when something listens, on `ECEventBus.global()` (and mirrored to the 
 
 - **`BalanceChangeEvent`** - exactly one per change: `getCurrency()`, `getOwner()`, `getBefore()`, `getAfter()`,
   `getDelta()`, `getCause()` (`GIVE`, `TAKE`, `SET`, `TRANSFER_OUT`, `TRANSFER_IN`, `TRANSFER_REFUND`), `getCaller()`.
+  `take`/`give`/`transfer` round the amount to the currency's `NumericSpec` before the wallet moves, so `getBefore()`
+  is a balance a reader saw (`take(0.015)` at `100.00`, scale 2: before `100.00`, after `99.98`); an amount that rounds
+  to zero moves nothing and posts nothing.
 - **`TransferEvent`** - one per `transfer`: `getFrom()`, `getTo()`, `getAmount()`, `getTake()`, `getGive()`,
   `getRefund()` (the give-back when the second leg failed), `isSuccess()`, `getCaller()`.
 

@@ -147,7 +147,9 @@ GroupLookup.get().register(plugin, new GroupProvider() { ... });   //a clans plu
 `GroupLookup.get()` asks every manager and every registered provider: `getGroupsOf`, `byId` (managed groups only),
 `exists`, `getMembers`, `getLeader`, `hasOnlineMember`, `shareGroup`, `getHoldersOf` (the ACTOR layer of the flag
 resolution, highest priority first), `byScope(prefix)`. One provider per kind key; a plugin's providers leave with
-its shutdown. A member joining, leaving or expiring and a flag change of a group invalidate the member's region
+its shutdown. A registered provider that throws, in any of these, counts as one that does not answer: the lookup goes
+on with the other providers, and the server is warned once per registration, naming the provider's plugin and the
+exception (registering it again re-arms the warning). The core's own managers are not shielded. A member joining, leaving or expiring and a flag change of a group invalidate the member's region
 session.
 
 `ProgressOwner.group(id)` (owner kind `group`) is answered by the core over the same lookup: `contains` is

@@ -277,7 +277,9 @@ try (GroupWorld parties = GroupWorld.open("FakeParty", tempDir)) {
 
 `LogicWorld` is one plugin that owns [logic](Logic): its `ECPluginData`, an in-memory `ECStorage` that counts
 calls (`getBackend().callsTo("save")`), hands back the last entity a collection saved (`lastSaved(collection, type)`)
-and holds writes on demand (`holdWrites()` / `releaseWrites()`, `pendingSaves()`), the core's stock types registered
+and holds writes on demand (`holdWrites()` / `releaseWrites()` in arrival order, `pendingSaves()`; `heldWrites()` and
+`releaseNewestWrite()` let them through newest first, and `lastLanded(collection, type)` is the entity the backend took
+last - for code that must survive writes completing out of order), the core's stock types registered
 while any `LogicWorld` is open, and the
 clock and scheduler of `TestClock` - the same ones `RegionWorld` uses, so the two open in one test see the same hour
 and `runDue()` runs both. Beside a `GroupWorld` (what a reward test opens) it adds its players to the platform's
@@ -330,7 +332,9 @@ try (ScreenWorld world = ScreenWorld.open(tempDir)) {          // optional Rende
 `register(PromptKind, supports)`, `type(text)`, `closeWindow()`, `lastOpened()`, each fake's `getOpened()`/
 `getDismissed()`; a question is armed one tick after it is asked), `answeringPromptsWith(...)`/`answerPrompt(text)`
 answer through another platform's channel instead. `click(...)` answers whether the item move the gesture would make
-may go through, never whether a handler ran - assert the click's effect, not that boolean. The world's platform
+may go through, never whether a handler ran - assert the click's effect, not that boolean.
+`getRenderer().refuseOpens(true)` makes every open answer no window; `refuseNextOpen()` refuses only the next one, so
+a test of a screen refused on top still sees the way back to the screen below open. The world's platform
 answers `platformProviderId("test")`. `withRenderer(other)` adds a
 renderer of the test's own, `tickingWith(...)` hands the clock to another rig, and
 `ScreenWorld.open(tempDir, Platforms::offWorldThread)` adjusts the platform (a renderer proving it hops to the

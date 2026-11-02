@@ -38,7 +38,8 @@ price.reset(market);                      // back to the base
 - In a config a spec is written `{base: 100, min: 50, max: 400, step: 5, decay: {amount: 1, every: 10m}}` (codec
   registered by the core).
 
-Any thread; the writes of one owner are serialized.
+Any thread; the writes of one owner are serialized, and the storage ends with the owner's latest state whatever
+order the backend completes writes in (one write per row on its way; a change meanwhile writes again once it lands).
 
 ## `Contribution`
 
@@ -62,7 +63,8 @@ result.isCompleted();  // this deposit reached the target
   counts what the member holds, and counts only what they hold beyond what already counted.
 - Events: `ContributionDepositEvent` per deposit (`getAmount()`, `getTotal()`), `ContributionCompletedEvent` once. Each
   deposit is recorded as `DEPOSIT` in the owner's [audit log](Audit-Log), when it has one.
-- Storage: collection `ec_contributions`, key `<id>@<target>`; what a deposit writes is a snapshot of the row.
+- Storage: collection `ec_contributions`, key `<id>@<target>`; what a deposit writes is a snapshot of the row's latest state, one write per row
+  on its way, so two deposits whose writes complete out of order still leave the last total in storage.
 - **Threads.** Any thread. The requirement (`take`/`countHeld`) runs while the contribution is **not** locked: a wallet
   or an inventory may wait for the player's thread, and that thread may be reading `getTotal()` for a menu. Deposits
   racing for the last of the target are counted one at a time, and the total never passes the target: what one took

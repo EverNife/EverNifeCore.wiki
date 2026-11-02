@@ -32,6 +32,9 @@ price.reset(market);                      // back to the base
   [Logic](Logic) definition, a price included.
 - Storage: collection `ec_dynamic_values`, key `<id>@<owner>`. `define(id, spec)` accepts `name` or `<plugin>:name`
   (another plugin's id is refused); `find(id)` looks one up. `DynamicValues.closeOwnedBy(owner)` runs at shutdown.
+  `DynamicValues.of(owner)` without a storage returns the open instance, or a memory-only one when none is open;
+  reopening with another storage waits for the writes of the instance it replaces (so do `Contributions.of` and
+  `BoosterManager.of`).
 - In a config a spec is written `{base: 100, min: 50, max: 400, step: 5, decay: {amount: 1, every: 10m}}` (codec
   registered by the core).
 
@@ -59,8 +62,15 @@ result.isCompleted();  // this deposit reached the target
   counts what the member holds, and counts only what they hold beyond what already counted.
 - Events: `ContributionDepositEvent` per deposit (`getAmount()`, `getTotal()`), `ContributionCompletedEvent` once. Each
   deposit is recorded as `DEPOSIT` in the owner's [audit log](Audit-Log), when it has one.
-- Storage: collection `ec_contributions`, key `<id>@<target>`. Any thread; deposits to one contribution are
-  serialized.
+- Storage: collection `ec_contributions`, key `<id>@<target>`; what a deposit writes is a snapshot of the row.
+- **Threads.** Any thread. The requirement (`take`/`countHeld`) runs while the contribution is **not** locked: a wallet
+  or an inventory may wait for the player's thread, and that thread may be reading `getTotal()` for a menu. Deposits
+  racing for the last of the target are counted one at a time, and the total never passes the target: what one took
+  past it goes back through `ContributionRequirement.giveBack(ctx, amount)` - a currency to the wallet, items to the
+  inventory and what does not fit as a delivery. A `giveBack` that throws is audited `REFUND_FAILED` and logged
+  severe on the plugin's log, never thrown out of `deposit`.
+- A custom `ContributionRequirement` implements `getSubject`, `getTarget`, `isConsuming`, `countHeld(ctx)`,
+  `take(ctx, upTo)` (what actually left, up to `upTo`) and `giveBack(ctx, amount)`.
 
 ## Testing
 

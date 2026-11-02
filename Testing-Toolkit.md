@@ -254,7 +254,9 @@ try (GroupWorld parties = GroupWorld.open("FakeParty", tempDir)) {
 ### Logic: `LogicWorld`
 
 `LogicWorld` is one plugin that owns [logic](Logic): its `ECPluginData`, an in-memory `ECStorage` that counts
-calls (`getBackend().callsTo("save")`), the core's stock types registered while any `LogicWorld` is open, and the
+calls (`getBackend().callsTo("save")`), hands back the last entity a collection saved (`lastSaved(collection, type)`)
+and holds writes on demand (`holdWrites()` / `releaseWrites()`, `pendingSaves()`), the core's stock types registered
+while any `LogicWorld` is open, and the
 clock and scheduler of `TestClock` - the same ones `RegionWorld` uses, so the two open in one test see the same hour
 and `runDue()` runs both. Beside a `GroupWorld` (what a reward test opens) it adds its players to the platform's
 online list instead of replacing it, and puts the stock - the reward pieces included - on a core plugin data the test

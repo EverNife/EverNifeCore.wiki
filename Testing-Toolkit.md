@@ -70,6 +70,28 @@ ItemWorld.registerConfigTypes();          // the Bukkit config codecs, once per 
 World lobby = ItemWorld.world("lobby");   // a named world, e.g. for a Location in a config
 ```
 
+- `br.com.finalcraft.evernifecore.testing.minecraft.screen.BukkitScreenWorld` - the real `ChestScreenRenderer`,
+  its listener and the real `Screens` registry over a described server: containers that record every write
+  (`SurfaceDouble`), players (`PlayerDouble`), a tick clock the test moves (`SchedulerDouble`) and clicks
+  (`ClickSimulator`). `install(dir)` answers items with no metadata (two stacks compare by type and amount);
+  `installWithItemMetadata(dir)` remembers names, lore and flags, for a test that reads the text the chest drew;
+  `over(screenWorld, dir)` lays the same server over a [`ScreenWorld`](#screens-screenworld) (close it first):
+
+```java
+try (BukkitScreenWorld world = BukkitScreenWorld.installWithItemMetadata(tempDir)) {
+    PlayerDouble player = world.newPlayer("Steve");
+    Screen<Layout> screen = Screen.of(1);
+    screen.icon(0, Icon.of("minecraft:paper").displayName("§eHello").lore("§7World"));
+    world.open(screen, player);
+    world.advanceTicks(1);                                    // the batched commit lands
+    ItemMeta meta = world.getSurface().getItem(0).getItemMeta();
+    assertEquals("§eHello", meta.getDisplayName());
+}
+```
+
+  It replaces `Bukkit.server` and the item engine for its life: one at a time, in a try-with-resources, never
+  beside an open `ItemWorld`.
+
 Its POM brings `evernifecore-minecraft` and `junit-jupiter` at compile scope, and `commons-lang3`,
 `jackson-annotations` and `log4j-api` at runtime (what a server would otherwise supply).
 `spigot-api` is `provided`, so it never reaches you - declare the server API your plugin compiles
@@ -314,7 +336,8 @@ renderer of the test's own, `tickingWith(...)` hands the clock to another rig, a
 `ScreenWorld.open(tempDir, Platforms::offWorldThread)` adjusts the platform (a renderer proving it hops to the
 viewer's world thread - the Hytale page renderer's tests do). `close()` fails while a view is open,
 a question is still out, or a source a screen held (`dependsOn`) is still needed. It lives beside `LogicWorld` (the default deliveries screen
-reads `LogicWorld.deliveries()`).
+reads `LogicWorld.deliveries()`). The same screens on the real Bukkit chest: `BukkitScreenWorld` in
+[`evernifecore-minecraft-tests`](#bukkit-side-tests-evernifecore-minecraft-tests).
 
 ### Dialogues: `DialogueTrees`
 
@@ -521,7 +544,8 @@ runs the same three against the platform a real server registered, inside the se
 | `new FailingExceptionHandler()` | the handler that fails the test: a broken subscriber or watch callback becomes an `AssertionError` at the post, with the real failure as its cause |
 | `new RecordingExceptionHandler()` | the handler that writes failures down and throws nothing: `getFailures()` (subscription or watch, event, throwable), `getFailureCount()`, `reset()` |
 | `new RecordingAudience()` | a native audience with no native bus behind it: `getDispatched()`, `getDispatchedOf(Class)`, `setHasListeners(boolean)`, `getGateChecks()`, `getGateCheckLog()`, `reset()` |
-| `Plugins.fakePluginData(name, dir)` / `Plugins.forget(name)` | a ready `ECPluginData` for a plugin that exists only for the test - to own subscriptions and watches - and its removal |
+| `Plugins.fakePluginData(name, dir)` / `Plugins.forget(name)` | a ready `ECPluginData` for a plugin that exists only for the test - to own subscriptions and watches - and its removal; it installs its own extractor |
+| `Plugins.fakeOther(name, dir)` | the `ECPluginData` of a second fake plugin (the owner of a currency, a flag or a group kind) built without replacing the extractor the world installed, so every other lookup still names the world's plugin; `Plugins.fakeCore(dir)` is `fakeOther(Plugins.CORE, dir)` |
 
 `RecordingAudience` implements the audience gate as `hasListeners(Class<? extends IECEvent> eventType)`
 - the bus asks per class, before any event exists - and records every ask in `getGateCheckLog()`

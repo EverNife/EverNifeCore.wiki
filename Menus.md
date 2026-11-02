@@ -42,8 +42,9 @@ MenuRegistry.get().open(player, "myplugin:shop-vip", Collections.singletonList(p
   `name` is the bare name or `owner:name`, it answers whether the menu was there, and a menu another plugin
   registered is refused with an `IllegalArgumentException` naming both.
   `open(viewer, id, args)` starts a new navigation; `open(ctx, id, args)` opens on top of the screen a click came
-  from, so back returns there. The open gate is paid first: a denial tells the viewer why and opens nothing. An
-  unknown id throws a message naming the id, the menus registered and how to register one.
+  from, so back returns there. The open gate is checked first and paid once the screen is up: a denial tells the
+  viewer why and opens nothing, an open the platform refuses (the player asleep, another plugin cancelling it) charges
+  nothing, and a payment that fails after the window opened closes it again. An unknown id throws a message naming the id, the menus registered and how to register one.
 - The effect `evernifecore:open-menu` (`{type: open-menu, menu: finalmenus:shop-vip, args: ["{player}"]}`) is the
   same open from any definition - a quest, a dialogue, a region flag.
 - `MenuContext` reads off an `ExecutionContext` what the menu glue set as attributes: `getMenu`, `getOffer`,
@@ -93,7 +94,9 @@ Every verb runs on the caller's thread (a click, a command), without blocking I/
 3. the room (`NO_SPACE`, only with `REFUSE`) or the units held (`NO_ITEMS`);
 4. `TransactionPreEvent` - cancellable (`CANCELLED`), with a mutable quantity and mutable totals
    (`getQuote().setTotal(lineId, amount)` - a tax, a discount, a stock price; `getQuote().getOriginal()` keeps what the
-   offer asked; a negative total is refused);
+   offer asked; a negative total is refused, and so is a fractional one on an item line - round it yourself). A
+   quantity the listener changed goes through steps 2-3 again, so a "bonus" listener cannot pass the limit, the room
+   or the items held;
 5. one `Gate.pay` of the fixed costs and every price line (BUY) - taken in order and refunded in reverse when one
    does not come out (`INSUFFICIENT_FUNDS`, `getMissingLine()` names it);
 6. the goods handed over (BUY) or taken, and every price line paid to the player (SELL - each line times the
@@ -122,8 +125,10 @@ in `EN_US` and `PT_BR`, read in `ExecutionContext.getLocale()` (see [Localizatio
 Each offer button is one `ClickRule` per gesture of the menu's `ClickMap` - the screen's one click path.
 `ClickMap.market()` (the default): left buys one, shift-left a stack, right sells one, shift-right everything held,
 middle asks how many to buy. A gesture bound to SELL does nothing on a button without a SELL offer; a `readOnly()`
-offer gets no rule at all. A `confirm()` offer opens `ScreenKey.CONFIRM` on top first - whatever override answers it,
-so a shop can restyle its confirmation with `Screens.override(plugin, ScreenKey.CONFIRM, ScreenScope.ownedBy(plugin), ...)`.
+offer gets no rule at all. A `confirm()` offer resolves the quantity first and opens `ScreenKey.CONFIRM` on top naming
+it and its total ("Sell 30x Diamond for 300.00 coins?"); a yes trades exactly that quantity. With `ASK` the number is
+asked before the confirmation; where nothing fits there is no question, only the trade's refusal. Whatever override
+answers `ScreenKey.CONFIRM` asks it, so a shop can restyle its confirmation with `Screens.override(plugin, ScreenKey.CONFIRM, ScreenScope.ownedBy(plugin), ...)`.
 After the trade the player reads the menu's `successText` (`{result}`) or `denyText` (`{missing}`). The button's own
 text reads `{price}` (one unit of the BUY offer), `{sell-price}` and `{quantity}`, in each currency's format.
 
@@ -141,6 +146,10 @@ TransactionResult hand = Transactions.sellHand(ctx, catalog, HandScope.HELD_STAC
 TransactionResult same = Transactions.sellHand(ctx, catalog, HandScope.SAME_ITEM_EVERYWHERE); // every unit that offer matches
 SellAllResult all = Transactions.sellAll(ctx, catalog);    // one sell per offer matched; getUnits(), getTotals() per currency
 ```
+
+Each of them sells up to the offer's limit: 15 diamonds under "10 a day" sell 10 and leave 5, the same as the
+shift-right button; a limit already used up answers `LIMIT_REACHED`. `HELD_STACK` with less than one unit of the
+offer in hand (2 diamonds where a unit is 4) answers `NO_ITEMS` and takes nothing from elsewhere.
 
 `new SellAllResult(List<TransactionResult>)` is public: a plugin that sells over its own catalog builds the same
 summary from its results, in the order they were traded.

@@ -387,9 +387,12 @@ What that means in practice:
 
 ## `checkLinkage` does not see NMS: an ECNmsUtils era class can break on a server and still build green
 
-`checkLinkage` asks every runtime of the matrix whether the `org/bukkit/` references of the jar exist there. It
-skips ECNmsUtils' era packages (`v1_*`) on purpose: an era class loads only on the server it was written for, and
-the Bukkit API jars know nothing of the NMS and CraftBukkit classes it names. So a `NoSuchMethodError` inside an era
+`checkLinkage` asks every runtime of the matrix whether the `org/bukkit/` references of the jar exist there. An
+ECNmsUtils era package (`v1_*`) loads only on the revision it was written for, so its `org/bukkit/` references are
+asked of that revision's release alone (`linkageEraRuntimes` in `tools/linkcheck.gradle`: `v1_7_R4` 1.7.10,
+`v1_12_R1` 1.12.2, `v1_16_R3` 1.16.5, `v1_20_R1` 1.20.1, `v1_20_R2` 1.20.2, `v1_21_R1` 1.21.1; an unmapped era
+fails the check). The Bukkit API jars know nothing of the NMS and CraftBukkit classes it names, so those stay
+unasked. So a `NoSuchMethodError` inside an era
 package - the 1.21 anvil prompt reaching its view by a method that era renamed was one - compiles, passes the unit
 suite and `checkLinkage`, and fails only on that server. The proof for an era class is the in-server matrix
 ([In-Server Conformance](In-Server-Conformance)); ECNmsUtils checks itself against the CraftBukkit jar of each era,

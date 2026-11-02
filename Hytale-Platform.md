@@ -173,7 +173,8 @@ at a live player) has no respawn of the server's to wait for: the teleport goes 
 served **acts in part** - `track-changes` (no EXPLOSION: an explosion is still journaled block by block) and
 `force-fly` (no FLIGHT_TOGGLE: entering puts the player flying, landing is not cancelled); a refinement only about
 actors the platform never classifies **never matches** - `deny-block-break-fake-players` and
-`deny-block-place-fake-players`.
+`deny-block-place-fake-players`. Each flag logs its line once: the player-state capabilities declared after the
+sources only add the lines they change (`weather-lock`, `feed`, `hunger-over-time`).
 
 ### Explosions come block by block
 

@@ -90,8 +90,16 @@ try (BukkitScreenWorld world = BukkitScreenWorld.installWithItemMetadata(tempDir
 ```
 
   It replaces `Bukkit.server` and the item engine for its life: one at a time, in a try-with-resources, never
-  beside an open `ItemWorld`. A message sent to a player (a click's `getViewer().sendMessage(...)`) lands as legacy
-  text in `PlayerDouble.getMessages()`.
+  beside an open `ItemWorld`. A message sent to a player (a click's `getViewer().sendMessage(...)`, a
+  `LocaleMessage.send(player.asFPlayer())`) lands as legacy text in `PlayerDouble.getMessages()`. A title and an
+  action bar (`McHudAccess`, which takes the Bukkit API when no core plugin runs) land in `getTitles()`
+  (`PlayerDouble.Title`; `Title.CLEARED` for a cleared one) and `getActionBars()`.
+
+  A whole sale runs on it: `world.withEconomy(Economies.inMemory().balance(uuid, 100).build())` installs the economy
+  for the life of the world (put back on `close()`, the same form as `ECoreTestWorld.withEconomy`), and the player's
+  inventory answers `getStorageContents`, so `FCInventoryUtil.getAmount`/`contains`/`removeFrom` count and take from
+  it - with a `ComparableItem`, or a `ComparableItemComplex`, which compares by `ItemStack.isSimilar` when there is no
+  NMS bridge to read a tag with.
 
   Its platform is `Platforms.lenient()`, where `makePlayerExecuteCommand` throws and `createPlaceholderIntegration`
   answers `null`. `install(dir, platform)` / `installWithItemMetadata(dir, platform)` adjust it with a
@@ -133,6 +141,16 @@ is the default on purpose: a double that quietly answers "nothing" is a double t
 code instead of describing a server.
 
 `Platforms.lenient()` is the old no-op behaviour, opt-in.
+
+The refusal is a `PlatformNotConfiguredException` (an `UnsupportedOperationException`). Core code that only reports a
+failure - a subscriber on the global bus, the login claim of `Deliveries` - would turn it into a log line and a green
+test, so `ECoreTestWorld` watches the global bus's exception handler for it and fails `close()`:
+
+```text
+The platform double refused a call this test never configured, and the core only reported it (nothing failed where it
+happened): [IPlatform#getPlatformProviderId not configured on this test platform - use
+Platforms.strict().platformProviderId("test") (or Platforms.lenient() for the old no-op defaults)]
+```
 
 ```java
 ECoreTestWorld world = Platforms.strict()
@@ -564,7 +582,7 @@ runs the same three against the platform a real server registered, inside the se
 | `new RecordingExceptionHandler()` | the handler that writes failures down and throws nothing: `getFailures()` (subscription or watch, event, throwable), `getFailureCount()`, `reset()` |
 | `new RecordingAudience()` | a native audience with no native bus behind it: `getDispatched()`, `getDispatchedOf(Class)`, `setHasListeners(boolean)`, `getGateChecks()`, `getGateCheckLog()`, `reset()` |
 | `Plugins.fakePluginData(name, dir)` / `Plugins.forget(name)` | a ready `ECPluginData` for a plugin that exists only for the test - to own subscriptions and watches - and its removal; it installs its own extractor |
-| `Plugins.fakeOther(name, dir)` | the `ECPluginData` of a second fake plugin (the owner of a currency, a flag or a group kind) built without replacing the extractor the world installed, so every other lookup still names the world's plugin; `Plugins.fakeCore(dir)` is `fakeOther(Plugins.CORE, dir)` |
+| `Plugins.fakeOther(name, dir)` | the `ECPluginData` of a second fake plugin (the owner of a currency, a flag or a group kind) built without replacing the extractor the world installed, so every other lookup still names the world's plugin; `Plugins.fakeCore(dir)` is `fakeOther(Plugins.CORE, dir)` - over a core someone else registered (a `BukkitScreenWorld`'s) it hands that one out, and `forget(Plugins.CORE)` then leaves it registered |
 
 `RecordingAudience` implements the audience gate as `hasListeners(Class<? extends IECEvent> eventType)`
 - the bus asks per class, before any event exists - and records every ask in `getGateCheckLog()`

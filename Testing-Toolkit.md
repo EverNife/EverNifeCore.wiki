@@ -93,6 +93,13 @@ try (BukkitScreenWorld world = BukkitScreenWorld.installWithItemMetadata(tempDir
   beside an open `ItemWorld`. A message sent to a player (a click's `getViewer().sendMessage(...)`) lands as legacy
   text in `PlayerDouble.getMessages()`.
 
+  Its platform is `Platforms.lenient()`, where `makePlayerExecuteCommand` throws and `createPlaceholderIntegration`
+  answers `null`. `install(dir, platform)` / `installWithItemMetadata(dir, platform)` adjust it with a
+  `UnaryOperator<Platforms>`, the same form as `ScreenWorld.open(dir, platform)`:
+  `BukkitScreenWorld.install(dir, Platforms::capturingCommands)` for a button that runs a command as the player (read
+  it in `world.getPlatform().getSenderCommands()`), `p -> p.parsingWith((viewer, text) -> ...)` for the placeholder of
+  an icon with `integrateToPAPI(true)`.
+
 Its POM brings `evernifecore-minecraft` and `junit-jupiter` at compile scope, and `commons-lang3`,
 `jackson-annotations` and `log4j-api` at runtime (what a server would otherwise supply).
 `spigot-api` is `provided`, so it never reaches you - declare the server API your plugin compiles

@@ -211,6 +211,7 @@ debug and those modules on in every world, after the core is lent - `./gradlew :
 | `getTestHud()` | the `TestHud` behind `getHud()`: `getActionBarCalls()`, `getTitleCalls()`, `getBossBarCalls()` (+ `getBossBar(player, id)`, the last state), `getSidebarCalls()`, `getToastCalls()`, `getTrackerCalls()`, `getSoundCalls()`, `getCompassCalls()`, each a `List<HudCall>` (`player`, `action`, `text`, `extras`) |
 | `getInfoMessages()` / `getLoggedMessages()` | what was logged through an adapter this platform created |
 | `getShutdownReasons()` | what asked the server to stop |
+| `getBroadcastConsole()` | the console of the broadcast audience: with `neutralChatAdapter()` a broadcast (`FancyText.broadcast()`, `LocaleMessage.broadcast()`, `TestLocaleMessage.broadcast()`) reaches every online player and this `TestCommandSender` |
 | `reset()` | clears all of the above |
 
 The three capture lists are the answer to a specific problem: **forwarding a command or writing an
@@ -224,6 +225,17 @@ Both `makeConsoleExecuteCommand` and `makePlayerExecuteCommand` answer `true` un
 > without the ones named - that is how a test becomes "1.7.10" or "Hytale" for a notify chain; `hudAccess(IHudAccess)`
 > installs any double (`null` kept, as the violation a conformance test needs). `Platforms.lenient()` calls `hud()`;
 > the strict double without it refuses `getHud()` naming `Platforms.strict().hud()`.
+
+> A broadcast is observable only with `neutralChatAdapter()` (`commandCapture()` and `ScreenWorld` already use it):
+> `Platforms.lenient()` alone has no chat adapter, the way a platform without one looks.
+
+```java
+try (ECoreTestWorld world = Platforms.lenient().neutralChatAdapter().onlinePlayers(List.of(steve)).install()) {
+    ranking.broadcast();
+    steve.assertAnyMessageContains("1st Steve");
+    world.platform().getBroadcastConsole().assertAnyMessageContains("1st Steve");
+}
+```
 
 ---
 

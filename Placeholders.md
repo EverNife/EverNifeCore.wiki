@@ -128,6 +128,21 @@ replacer.describeAll().forEach((key, description) ->
 A [[Localization]] message exposes the same thing for its own declarations through
 `getPlaceholderProvider().describeAll()`.
 
+Manipulators are listed apart: `describeManipulators()` maps every template to its description, in registration
+order (`addManipulator(template, description, parser)` gives one; the other overloads leave `""`).
+`Manipulator.bareForm()` is the placeholder a template answers with every optional block left out
+(`battle_win_[filters?]` -> `battle_win`), or null when a `{gap}` or a mandatory `[block]` has none - so a listing
+can show both the template and the key the user may type as is:
+
+```java
+replacer.describeManipulators().forEach((template, description) ->
+        sender.sendMessage("&e" + template + " &7- " + description));
+replacer.getManipulators().stream()
+        .map(parser -> parser.getManipulator().bareForm())
+        .filter(Objects::nonNull)
+        .forEach(keys::add);
+```
+
 ---
 
 ## Combining replacers - `CompoundReplacer`
@@ -210,6 +225,18 @@ replacer.addManipulator("players_[region]_top_[options?]", (data, ctx) -> {
 `getInt`/`getEnum`/`getBoolean` on the wrong text, a key outside `allowOnly` - answers
 `[<block>: <what failed>]` where the value would be, e.g. `[options: index must be a number, got 'x']`.
 `PlaceholderArgs` is immutable and equal by content whatever the key order, so it can key a cache.
+
+A filter block of boolean flags reads a bare word as the flag itself with `bareWordsAsTrue(flags...)`:
+`[shiny]` equals `[shiny=true]` (cache key included), `[shiny|legendary]` turns both on, `[shiny=false]` is
+unchanged, and a bare word that is none of the flags answers `[filters: 'banana' is none of the flags shiny, ...]`.
+A block that does not call it keeps reading `[arena_red]` as a positional value.
+
+```java
+PlaceholderArgs filters = ctx.getArgs("[filters]")
+        .bareWordsAsTrue("shiny", "legendary")
+        .allowOnly("shiny", "legendary", "name");
+boolean shiny = filters.getBoolean("shiny", false);
+```
 
 ### Region placeholders
 

@@ -127,8 +127,12 @@ session flags change on a player (`HeldPlayerState`, `IPlayerStateAccess`) in `p
 arena.setFlag(CoreFlags.DENY_BLOCK_BREAK, Tristate.TRUE);
 arena.setFlag(CoreFlags.GREETING, "§aWelcome to the arena");
 arena.setFlag(CoreFlags.DENY_PVP, Tristate.FALSE, Duration.ofMinutes(5));   //temporary: the permanent value comes back after
-arena.removeFlag(CoreFlags.GREETING);
+arena.removeTemporaryFlag(CoreFlags.DENY_PVP);                              //ends it early: the permanent value reads again
+arena.removeFlag(CoreFlags.GREETING);                                       //both layers
 ```
+
+A temporary value is a layer over the permanent one (the store keeps both, no extra cost): `removeTemporaryFlag`
+drops only that layer and answers false when none was live, `removeFlag` drops both. A `Group` has the same pair.
 
 `getFlag(flag)` is the region's LOCAL value only - no group, no parent, no neighbour. `setFlag` with a flag
 that is not registered throws; a stored value of a flag that is absent stays raw in `getUnknownFlags()` and

@@ -57,7 +57,8 @@ alpha.invite(alex.getUniqueId(), Duration.ofMinutes(5), steve.getUniqueId());
 ```
 
 `GroupManager.of(owner)` holds TRANSIENT groups only and refuses a PERSISTENT one, saying how to persist it (the
-`storage.Persistence` a region uses too).
+`storage.Persistence` a region uses too). With nowhere to write, its `flush()` and `close()` complete at once - no
+scheduler hop - so a test fixture under a `TestClock` nobody pumps closes it without waiting.
 `get(name)`, `getAll()`, `getByKind(kind)`, `getGroupsOf(uuid[, kind])`, `getGroupOf(uuid, kind)` (ONE kinds),
 `flush()`, `close()`. A stored group whose kind is not registered stays unread and logged, and is read when the kind
 registers. The core closes every manager of a plugin on its shutdown, right after its regions

@@ -5,7 +5,9 @@ becomes a **pending delivery** instead of being lost. The core keeps them (packa
 `br.com.finalcraft.evernifecore.logic.delivery`), in each player's `deliveries` section: it is the one piece of
 engine state the core keeps for plugins.
 
-Most plugins never call it: the stock `give-item` effect already does it.
+Most plugins never call it: the stock `give-item` effect already does it. So does `command` for an offline member of a
+reward paid with `Absence.deliver()`: the line waits as a delivery, as written, and runs on the claim (the login), where
+`{player}` resolves to the member's name - it never runs at once with a raw `{player}`.
 
 ```yaml
 # a quest reward, read with Effects.parseList(caller, node, zone)

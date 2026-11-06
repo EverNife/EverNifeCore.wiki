@@ -400,6 +400,10 @@ To remove a command at runtime:
 FinalCMDManager.unregisterCommand("template");
 ```
 
+Taking a command (or alias) off the map logs it on the notifying plugin's log: as debug when the command is
+the plugin's own - every stop unregisters each command and alias, so a "WARN = 0" check over a whole log stays
+clean - and as a warning when it belongs to another plugin or to the server (`unregisterCommand("me")`).
+
 > ⚠️ **Gotcha** - the command class must have a public no-arg constructor when you register it by
 > `.class`. If it doesn't, registration logs the failure at SEVERE on your plugin's log, with the
 > cause, and the command is skipped - the boot never stops for it.

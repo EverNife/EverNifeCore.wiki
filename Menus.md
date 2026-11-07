@@ -71,7 +71,7 @@ own `offer(id, slot, ...)` buttons.
 
 | Piece | What it is |
 |---|---|
-| `Offer.buy(goods, price)` / `Offer.sell(goods, price)` | the trade, with `gate(...)` (conditions and fixed costs), `limit(counterId, policy, scope)`, `defaultQuantity`, `confirm()`, `readOnly()` (a catalog line: quotes, never trades), `to(destination)`, `whenNoSpace(NoSpacePolicy.REFUSE)` |
+| `Offer.buy(goods, price)` / `Offer.sell(goods, price)` | the trade, with `gate(...)` (conditions and fixed costs), `limit(counterId, policy, scope)`, `defaultQuantity`, `confirm()`, `readOnly()` (a catalog line: quotes, never trades), `to(destination)`, `whenNoSpace(NoSpacePolicy.REFUSE)`, `icon(ItemSpec)` / `icon(viewer -> ItemSpec)` (see [The offer's icon](#the-offers-icon)) |
 | `Price` | lines of currencies - `Price.of(currency, amount)`, `.and(...)`, `Price.of(currency, Variable<BigDecimal>)` read at every quote (a `DynamicValue` is one) - and, on a BUY, of items (`andItem(matcher, count)`). A SELL offer refuses an item line: a sale pays the player and only a currency can be paid |
 | `Goods` | the other side: `Goods.ofItem(item[, matcher])` (`ItemGoods`, one unit = `item.getAmount()` items, matched by an `ItemMatcher` on what the player hands over) or `Goods.ofEffects([description,] effects)` (`EffectGoods`, run once per unit, never sold). A plugin decorates or writes its own |
 | `Quantity` | `ONE`, `STACK` (the goods' stack), `ALL_THAT_FITS` (BUY: the smallest of the room, what each price line's balance affords and the uses left; SELL: the units held - `ALL_HELD`), `ASK` (the player types a number), `of(n)` |
@@ -84,6 +84,22 @@ uses none.
 Goods that do not fit become a [pending delivery](Deliveries) by default (`NoSpacePolicy.DELIVER_LATER`): a full
 inventory never loses what was paid for. A shop that would rather refuse says `whenNoSpace(NoSpacePolicy.REFUSE)`,
 and the trade answers `NO_SPACE` without charging.
+
+### The offer's icon
+
+An offer is drawn as its goods' item unless it says otherwise. `icon(ItemSpec)` draws a fixed item instead, and
+`icon(viewer -> ItemSpec)` asks for each viewer at every redraw - a party slot drawn as the Pokemon in it:
+
+```java
+menu.offer("slot1", 10, Offer.buy(Goods.ofEffects("Shiny (slot 1)", effects), price)
+        .icon(viewer -> spriteOf(viewer, 0))   // null falls back to icon(ItemSpec), then to the goods' item
+        .build());
+```
+
+The icon draws on the `offer(id, slot, ...)` button, in the paged `offers(...)` list and as the confirmation's display
+item; an `Icon` passed to `offer(id, slots, icon, ...)` still wins. On Bukkit, `ChestItems.specOf(itemStack)` turns an
+`ItemStack` into the `ItemSpec`. An effect offer has no item of its own, so `build()` asks for one of the two icons.
+`Offer.getIcon()` / `getIcon(viewer)` read back what is drawn.
 
 ## `Transactions` - the fixed order
 
@@ -128,7 +144,8 @@ Each offer button is one `ClickRule` per gesture of the menu's `ClickMap` - the 
 `ClickMap.market()` (the default): left buys one, shift-left a stack, right sells one, shift-right everything held,
 middle asks how many to buy. A gesture bound to SELL does nothing on a button without a SELL offer; a `readOnly()`
 offer gets no rule at all. A `confirm()` offer resolves the quantity first and opens `ScreenKey.CONFIRM` on top naming
-it and its total ("Sell 30x Diamond for 300.00 coins?"); a yes trades exactly that quantity. With `ASK` the number is
+it and its total ("Sell 30x Diamond for 300.00 coins?", the core locale messages `CONFIRM_BUY`/`CONFIRM_SELL` in the
+trading context's language); a yes trades exactly that quantity. With `ASK` the number is
 asked before the confirmation; where nothing fits there is no question, only the trade's refusal. Whatever override
 answers `ScreenKey.CONFIRM` asks it, so a shop can restyle its confirmation with `Screens.override(plugin, ScreenKey.CONFIRM, ScreenScope.ownedBy(plugin), ...)`.
 After the trade the player reads the menu's `successText` (`{result}`) or `denyText` (`{missing}`). The button's own

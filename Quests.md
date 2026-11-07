@@ -199,6 +199,7 @@ the same over every engine by full id as `%evernifecore_quest_[<plugin>:<quest>]
 Default screens: `ScreenKey.QUEST_JOURNAL` (`QuestJournalScreen`, filter by status, a click tracks) and
 `ScreenKey.QUEST_OFFER` (`QuestOfferScreen`: accept starts, the accept button lists what the gate still misses);
 restyle them in `guis/QuestJournalLayout.yml` / `guis/QuestOfferLayout.yml` or override the key ([Screens](Screens)).
+Both draw a quest with its `meta.icon` (the layout's text and amount kept); a quest without one gets the layout's item.
 
 ## Presenter and waypoints
 

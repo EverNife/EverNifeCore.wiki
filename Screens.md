@@ -225,6 +225,9 @@ Text resolves in one fixed order, whatever order the screen was declared in: the
 open's `{0}`..`{n}`, the icon's scopes (`icon.addScope(replacer, object)`), the screen's replacers, its `subject`,
 then PlaceholderAPI when the layout asks for it.
 
+`icon.itemFor(viewer -> ItemSpec)` swaps the item itself per viewer, asked at every render (a null answer draws the
+icon's own); the text order above still applies over it. A named state on screen draws the state's item.
+
 `/ecore screen reload` re-reads the files, `/ecore screen diff` shows what the files change against the code,
 `/ecore screen which <key> [plugin]` names the override layer that answers a key (permission
 `evernifecore.command.screen`).
@@ -309,7 +312,7 @@ The core ships four keys, each a working example with its layout seeded under `g
 |---|---|---|
 | `ScreenKey.CONFIRM` | `ConfirmScreen<L extends ConfirmLayout>` | `ConfirmRequest.of(question[, gate, effects...])`, `.display(item)`, `.dangerous()` (shift-click to confirm), `.owner(plugin)`; `{cost}` in the lore. `Screens.confirm(player, request)` answers `CompletableFuture<Boolean>`, cancelled when the player walks away |
 | `ScreenKey.DELIVERIES` | `DeliveriesScreen` | none: the viewer's pending [deliveries](Deliveries), claimed one by one or all at once; the list fills a moment after the window opens |
-| `ScreenKey.RANKING` | `RankingScreen` | `RankingRequest.of(rankedList).title(...)` over a [`RankedList`](Ranking): the viewer's row marked, a bar to the next position |
+| `ScreenKey.RANKING` | `RankingScreen` | `RankingRequest.of(rankedList).title(...)` over a [`RankedList`](Ranking), `.icon(entry -> ItemSpec)` to draw each entry as its own item (a player's head) under the layout's `ENTRY` text: the viewer's row marked, a bar to the next position |
 | `ScreenKey.DIALOGUE` | `DialogueScreen` | the `DialogueSession` as payload, opened by the session itself: one node of a [dialogue](Dialogues), a `Choice` per option |
 
 `ConfirmScreen.of(request)` answers a `ConfirmScreen<ConfirmLayout>`. A plugin with a confirmation of its own extends

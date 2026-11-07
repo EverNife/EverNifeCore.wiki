@@ -100,13 +100,33 @@ core calls into. Its surface, grouped:
   - `getSelectionItems()` -> `ISelectionItems` (the selection tool item; `NONE` gives none);
   - `getTerrainAccess()` -> `ITerrainAccess` (blocks and entities by position for the terrain journal and
     snapshots; `UNSUPPORTED`);
-  - `getPlayerState()` -> `player.state.IPlayerStateAccess` - what the session flags read and change on a
-    player: clock, weather, flight, game mode (`ECGameMode`), effects, health (`damage(player, amount, ignoreArmor)`),
-    food and commands. Each is a `Capability` (`TIME`, `WEATHER`, `FLIGHT`, `GAME_MODE`, `EFFECTS`, `HEALTH`, `FOOD`,
-    `COMMAND`) the platform declares through `supports(capability)`; a call outside them throws, and
-    `UNSUPPORTED` supports nothing. Bukkit has all eight (game modes as the version has them,
-    `supportsGameMode(mode)`); Hytale has no `WEATHER` and no `FOOD`, and a flag that needs one says so at boot
-    (`Flag.getNeededCapabilities()`). Tests: `Platforms...playerState()` / `TestPlayerState`.
+  - `getPlayerState()` -> `player.state.IPlayerStateAccess` - what the session flags, the logic engine and a plugin
+    read and change on a player: clock, weather, flight, game mode (`ECGameMode`), effects, health
+    (`damage(player, amount, ignoreArmor)`), food, commands, experience, statistics and the whole inventory. Each is a
+    `Capability` (`TIME`, `WEATHER`, `FLIGHT`, `GAME_MODE`, `EFFECTS`, `HEALTH`, `FOOD`, `COMMAND`, `EXPERIENCE`,
+    `STATISTICS`, `INVENTORY`) the platform declares through `supports(capability)`; a call outside them throws, and
+    `UNSUPPORTED` supports nothing. Bukkit has all eleven (game modes as the version has them,
+    `supportsGameMode(mode)`); Hytale has no `WEATHER`, `FOOD`, `EXPERIENCE` or `STATISTICS`, and a flag that needs
+    one says so at boot (`Flag.getNeededCapabilities()`). Tests: `Platforms...playerState()` / `TestPlayerState`.
+
+    `INVENTORY` is `getInventory(player)` / `setInventory(player, text)`: everything the player carries - armor,
+    storage, hotbar, off-hand and every extra inventory - as the JSON of the platform's `FCPlayerInventory`, the empty
+    string being an empty inventory. Held through `HeldPlayerState.INVENTORY`, it is how a plugin sets a player's own
+    inventory aside for a duel kit or an arena:
+
+    ```java
+    HeldPlayerState held = HeldPlayerState.of(player.getUniqueId());
+    held.hold(HeldPlayerState.INVENTORY, holder, "", p -> access.setInventory(p, ""), true, player); //persistent
+    access.setInventory(player, "");   //or a kit another getInventory gave
+    ...
+    held.release(HeldPlayerState.INVENTORY, holder, player); //the own inventory is back
+    ```
+
+    The last holder to let go gives the own inventory back; a quit gives it back on the quit, and a `persistent` hold
+    survives a server stop in `PlayerStateBackup` until the next join (`restoreLeftovers`). A give-back the platform
+    refuses stays in the backup and is tried again on the next join. A death while held drops what the player carries
+    then: a holder that leaves the own inventory in place clears those drops, or they come back twice. The core does
+    not teleport anyone back; that stays the plugin's part.
 
 ### The two lazy hooks
 

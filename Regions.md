@@ -49,6 +49,7 @@ A `Region` belongs to one plugin (its owner) and one world, and has a shape.
 | Expiry | `get/setExpiresAt(Instant)` | the sweeper removes the region when it passes, with `RegionRemovedEvent.Cause.EXPIRED` |
 | Persistence | `getPersistence()` (`storage.Persistence`, shared with groups and quests) | `PERSISTENT` (stored) or `TRANSIENT` (indexed and evented, never stored; gone when the owner disables or the world unloads) |
 | Players inside | `getPlayersInside()`, `contains(...)` | |
+| Items on the ground | `clearItems()` -> `CompletableFuture<Integer>` | removes the items lying inside the shape (not the box) on the world's thread and completes with how many; Bukkit and Hytale, exceptional on a platform whose `getTerrainAccess()` is `ITerrainAccess.UNSUPPORTED` |
 
 A `RegionOptions` (immutable: `defaults()` plus `withPriority`, `withParent`, `withPersistence`,
 `withExpiresAt`, `withTags`, `withMetadata`, `withPolicy`) sets them at creation. A cuboid keeps the real Y of
@@ -116,7 +117,7 @@ regions.load(policy)
 
 ## Flags
 
-A flag is a subclass of `Flag<T>` (`br.com.finalcraft.evernifecore.flag`; the 61 core flags and `CoreFlags` in
+A flag is a subclass of `Flag<T>` (`br.com.finalcraft.evernifecore.flag`; the 62 core flags and `CoreFlags` in
 `flag.core`) registered in `FlagRegistry.get()` - never a listener of its own. What a flag decides on - the action
 contexts, `Actor`, `EventSource`, `EventSourceUsage` - lives in `br.com.finalcraft.evernifecore.action`, and what the
 session flags change on a player (`HeldPlayerState`, `IPlayerStateAccess`) in `player.state`. Its key
@@ -237,7 +238,7 @@ stored values go back to raw and nothing is deleted.
 
 ## The flag catalog
 
-The core registers 61 flags (`CoreFlags.all()`, owner `evernifecore`, each a public static field of
+The core registers 62 flags (`CoreFlags.all()`, owner `evernifecore`, each a public static field of
 `CoreFlags`). "deny" = a `DenyFlag`: Tristate, default FALSE, equal layers prefer TRUE, TRUE denies what it
 applies to. **Scope** says whether a holder that follows the player may carry the flag (`ACTOR`) or only a place
 (`PLACE`). **Joins as** is the strategy that joins the layers, then the others the settings may pick with `resolve:`.
@@ -272,7 +273,8 @@ flag has no effect there and the core logs one WARN line for it at boot.
 | `deny-spawn-monster` | refines `deny-spawn` | PLACE | `prefer-among-equals` (or `first-defined`) |  | SPAWN | monsters | a hostile NPC |
 | `deny-spawn-animal` | refines `deny-spawn` | PLACE | `prefer-among-equals` (or `first-defined`) |  | SPAWN | animals | a non-hostile NPC |
 | `deny-item-pickup` | deny, `TypeFilterSettings` | ACTOR | `prefer-among-equals` (or `first-defined`) |  | ITEM_PICKUP | picking items up (any living entity from 1.12, only players before) | only the interactive pickup has an event |
-| `deny-item-drop` | deny, `TypeFilterSettings` | ACTOR | `prefer-among-equals` (or `first-defined`) |  | ITEM_DROP | a player dropping items | same |
+| `deny-item-drop` | deny, `TypeFilterSettings` | ACTOR | `prefer-among-equals` (or `first-defined`) |  | ITEM_DROP | a player dropping items | the item is lost, not returned (the drop event fires after the stack left the inventory) |
+| `destroy-dropped-items` | tristate, `TypeFilterSettings` | PLACE | `prefer-among-equals` (or `first-defined`) |  | ITEM_DROP | a player may drop, and the dropped item vanishes (removed a tick after the drop); never denies - `deny-item-drop` wins and the item stays with the dropper | same: the `DropItemEvent.Drop` is cancelled after the stack left the inventory, so nothing spawns |
 | `deny-vehicle` | deny | PLACE | `prefer-among-equals` (or `first-defined`) |  | VEHICLE | placing, breaking or entering a vehicle | boot warning |
 | `deny-vehicle-place` | refines `deny-vehicle` | PLACE | `prefer-among-equals` (or `first-defined`) |  | VEHICLE | placing one (before 1.13: the use of the minecart or boat item) | boot warning |
 | `deny-vehicle-break` | refines `deny-vehicle` | PLACE | `prefer-among-equals` (or `first-defined`) |  | VEHICLE | breaking one | boot warning |
@@ -357,7 +359,7 @@ The core's settings types:
 | Type | Used by | Fields |
 |---|---|---|
 | `DenySettings` | every `DenyFlag` | `actors` (empty = all) and `exceptActors`: a word (`player`, `fake-player`, `animal`, `monster`, `npc`, `other`, `entity`, `block`, `environment`) or a key/glob (`minecraft:creeper`, `pixelmon:*`) |
-| `TypeFilterSettings` | `deny-interact` and its refinements, `deny-spawn` and its refinements, `deny-item-pickup`, `deny-item-drop` | `only` / `except`: block, item or creature keys and globs |
+| `TypeFilterSettings` | `deny-interact` and its refinements, `deny-spawn` and its refinements, `deny-item-pickup`, `deny-item-drop`, `destroy-dropped-items` | `only` / `except`: block, item or creature keys and globs |
 | `MoveDenySettings` | `deny-exit`, `deny-teleport-in`, `deny-teleport-out` | `revert` (`last-valid` default, `trail:<n>`, `allow-after:<n>`, `fixed:x,y,z[,world]`, `spawn`, `worldspawn`), `stuckAfter` (12), `stuckWindow` (1 s), `stuckFallback` |
 | `EntryDenySettings` | `deny-entry`, `deny-entry-with-message` | the above plus `expelFoundInside` (false): a player found inside without crossing - logged in there, or the region appeared or changed around them - is sent out, respecting members and bypass |
 | `PlayerStateSettings` | the player-state flags and `potion-effects` | `restore`: `PERSISTENT` (default) or `MEMORY` (see [Sessions](#sessions-entering-staying-leaving)) |

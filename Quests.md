@@ -200,6 +200,9 @@ Default screens: `ScreenKey.QUEST_JOURNAL` (`QuestJournalScreen`, filter by stat
 `ScreenKey.QUEST_OFFER` (`QuestOfferScreen`: accept starts, the accept button lists what the gate still misses);
 restyle them in `guis/QuestJournalLayout.yml` / `guis/QuestOfferLayout.yml` or override the key ([Screens](Screens)).
 Both draw a quest with its `meta.icon` (the layout's text and amount kept); a quest without one gets the layout's item.
+The journal's `{status}` and `{filter}` are core locale messages in the viewer's language
+(`QuestJournalScreen.STATUS.<STATUS>`, one per `QuestStatus`, and `QuestJournalScreen.FILTER.ALL`); the offer's
+`{missing}` is plain text, greyed by the `ACCEPT` lore of the layout.
 
 ## Presenter and waypoints
 

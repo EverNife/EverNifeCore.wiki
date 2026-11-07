@@ -230,13 +230,15 @@ public final MenuCommandNode menus = new MenuCommandNode(plugin, "myplugin.menu"
 ```
 
 `open <menu> [args...]` (a bare name is this plugin's), `openfor <player> <menu> [args...]` (needs
-`myplugin.menu.others`), `list`. There is no `reload` and no `/ecore menu`.
+`myplugin.menu.others`), `list`. There is no `reload` and no `/ecore menu`. What the verbs answer is the locale
+messages of `MenuCommandNode` (en_US, pt_BR), registered under the plugin that mounts the node, so its lang file
+rewrites them. A player an open gate refuses reads the core locale message `MenuRegistry.OPEN_REFUSED` (`${why}`).
 
 ## Testing
 
 `Menus.in(screenWorld, logicWorld)` (in `common-tests`) gives the shop two currencies (`<shop>:coins`, `<shop>:gold`),
 logged-in players with a balance, offer shortcuts, `clickOffer`, `answerPrompt`, `confirm` and the event recorder;
-`CountedGoods` (`refuseGives(why)` for goods that cannot be handed over) and `RecordingGoods` are goods doubles. It loads the core's trade texts, which only the real boot
+`CountedGoods` (`refuseGives(why)` for goods that cannot be handed over) and `RecordingGoods` are goods doubles. It loads the core's trade texts and the open refusal, which only the real boot
 loads otherwise. Open the screen world with `ScreenWorld.open(dir,
 Menus::inventorySlots)` for item goods.
 

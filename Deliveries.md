@@ -29,6 +29,13 @@ Raw effect nodes owed to one player, parsed again when claimed:
 | `getCreatedAt()` / `getExpiresAt()` / `isExpiredAt(now)` | when it was kept; when it stops waiting (null: until claimed or purged) |
 | `getPolicy()` | `KEEP_SELF_CONTAINED` (default) hands out the core's effects and keeps a missing plugin's ones raw; `REQUIRES_ORIGIN` waits whole until every plugin it names is loaded |
 | `getEffects()` / `isSelfContained()` | the nodes; whether every one is a core type |
+| `getIcon()` | the `DeliveryIcon` the deliveries screen draws it with; null (none given, or kept before icons) draws the layout's chest |
+
+A `DeliveryIcon` is either a theme - `DeliveryIcon.of(Theme.QUEST | MONEY | ITEM | COMMAND | AUCTION | REWARD)`, so a
+plugin names the kind of delivery without naming a material - or an item of the plugin's own, `DeliveryIcon.of(itemSpec)`
+(id, amount and data value kept; the layout writes the text). Each theme's item is the `THEME_<NAME>` icon of
+`guis/DeliveriesLayout.yml`: placed nowhere (`Slot: "[]"`), only lent to the entries, a Minecraft item with a `hytale:`
+candidate in code, swapped by the server in the file. Any icon is drawn under the `ENTRY` text.
 
 A node is never lost - not one whose plugin is not loaded, nor one whose effect failed on the claim and stays in the delivery:
 the first stays raw, and a claim tells the player what it is waiting for; the second (audited `EFFECT_FAILED`: a currency
@@ -41,8 +48,8 @@ is one effect: a list whose one child failed comes back whole.
 
 | Call | What it does |
 |---|---|
-| `enqueue(recipient, origin, policy, ttl, effects)` | keeps `effects` for a player, online or not |
-| `keepFor(ctx, policy, ttl, node)` | what an effect does with what it could not hand over: inside a claim it stays in the claimed delivery, anywhere else it becomes a new one from the context's caller |
+| `enqueue(recipient, origin, policy, ttl, icon, effects)` | keeps `effects` for a player, online or not, drawn with `icon` (null: the layout's chest) |
+| `keepFor(ctx, policy, ttl, icon, node)` | what an effect does with what it could not hand over: inside a claim it stays in the claimed delivery, anywhere else it becomes a new one from the context's caller, drawn with `icon`; the core's own leftovers pass null |
 | `enqueueSelfContained(ctx, recipient, effects)` | keeps only the core's nodes and audits each other one as `DELIVERY_DISCARDED` - the path of a delayed effect whose player left |
 | `listOf(recipient)` | every pending delivery, oldest first |
 | `claim(player, id)` / `claimAll(player)` | hands out what fits now; what still does not fit, and what failed, stays pending in the same delivery; answers a `ClaimResult` (`getDelivered`, `getKept`, `getExpired`) |

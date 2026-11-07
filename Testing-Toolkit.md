@@ -358,7 +358,8 @@ storage and forgets the plugin and its types. A test that holds player state wit
 ### Screens: `ScreenWorld`
 
 `ScreenWorld` opens [screens](Screens) with no server: a strict platform with only what a screen asks for, a
-`RecordingRenderer` registered for the `test` owner, and a tick clock (`TickScheduler`) the test advances.
+`RecordingRenderer` registered for the `test` owner, and a tick clock (`TickScheduler`) the test advances. It loads the
+core locale messages its core screens draw (`RankingScreen`, `QuestJournalScreen`), which only the real boot loads.
 
 ```java
 try (ScreenWorld world = ScreenWorld.open(tempDir)) {          // optional RendererCapability... for the recorder
@@ -595,6 +596,7 @@ runs the same three against the platform a real server registered, inside the se
 | `Logs.captureThrowing(Runnable)` | the same, letting the exception through |
 | `Locales.perPlayerLocale(baseDir)` | a world where each reader has their own language; `reader(name, lang)` builds one |
 | `Locales.message(plugin, key, langAndText...)` | a `LocaleMessage` built inline |
+| `Locales.retext(plugin, key, lang, text)` | gives a registered message another text in one language, as an admin's lang file edit would, until the returned `Retext` closes (try-with-resources) |
 | `Economies.inMemory().balance(uuid, amount).build()` | a working `money` bridge; `Economies.absent()` is none at all; `Economies.currency(id[, kinds])` a currency of its own ([Economy](#economy)) |
 | `EventBuses.mirroring()` / `mirroring(handler)` | an [event bus](Events) that mirrors into its audiences without being the global one; the second form gives it an `ECEventExceptionHandler` of its own |
 | `EventBuses.installExceptionHandler(bus, handler)` | swaps the handler of any bus - the global one included - and hands back the previous one to restore |

@@ -310,9 +310,9 @@ The core ships four keys, each a working example with its layout seeded under `g
 
 | Key | Screen | Request |
 |---|---|---|
-| `ScreenKey.CONFIRM` | `ConfirmScreen<L extends ConfirmLayout>` | `ConfirmRequest.of(question[, gate, effects...])`, `.display(item)`, `.dangerous()` (shift-click to confirm), `.owner(plugin)`; `{cost}` in the lore. `Screens.confirm(player, request)` answers `CompletableFuture<Boolean>`, cancelled when the player walks away |
-| `ScreenKey.DELIVERIES` | `DeliveriesScreen` | none: the viewer's pending [deliveries](Deliveries), claimed one by one or all at once; the list fills a moment after the window opens |
-| `ScreenKey.RANKING` | `RankingScreen` | `RankingRequest.of(rankedList).title(...)` over a [`RankedList`](Ranking), `.icon(entry -> ItemSpec)` to draw each entry as its own item (a player's head) under the layout's `ENTRY` text: the viewer's row marked, a bar to the next position |
+| `ScreenKey.CONFIRM` | `ConfirmScreen<L extends ConfirmLayout>` | `ConfirmRequest.of(question[, gate, effects...])`, `.display(item)` (drawn where `ConfirmLayout.DISPLAY` sits, slot 13 by default; a name or lore written on `DISPLAY` replaces the item's), `.dangerous()` (shift-click to confirm), `.owner(plugin)`; `{cost}` in the lore. `Screens.confirm(player, request)` answers `CompletableFuture<Boolean>`, cancelled when the player walks away |
+| `ScreenKey.DELIVERIES` | `DeliveriesScreen` | none: the viewer's pending [deliveries](Deliveries), claimed one by one or all at once, each drawn with its `DeliveryIcon` (a theme's item from the layout's `THEME_<NAME>`, or the plugin's own item); the list fills a moment after the window opens |
+| `ScreenKey.RANKING` | `RankingScreen` | `RankingRequest.of(rankedList).title(...)` over a [`RankedList`](Ranking), `.icon(entry -> ItemSpec)` to draw each entry as its own item (a player's head) under the layout's `ENTRY` text: the viewer's row marked by `{marker}` (the core locale message `RankingScreen.SELF_MARKER`, in the viewer's language), a bar to the next position |
 | `ScreenKey.DIALOGUE` | `DialogueScreen` | the `DialogueSession` as payload, opened by the session itself: one node of a [dialogue](Dialogues), a `Choice` per option |
 
 `ConfirmScreen.of(request)` answers a `ConfirmScreen<ConfirmLayout>`. A plugin with a confirmation of its own extends

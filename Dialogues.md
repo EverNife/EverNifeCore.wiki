@@ -178,7 +178,8 @@ That one check per redraw decides all three, so a redraw posts one `GateCheckEve
 of its own reads green when the option can be picked and grey when not.
 
 The admin restyles it in `guis/DialogueLayout.yml` (`SPEAKER`, `OPTION` - its slots are where options go, in order -,
-`BACKGROUND`). A plugin replaces it for its own dialogues, reading the session from the request:
+`BACKGROUND`). `SPEAKER` carries the format: its name and lore read `{speaker}` (`...` when the dialogue names none) and
+`{text}` (a lore line citing it repeats once per line of the node's text); the default is `§e{speaker}` over `{text}`. A plugin replaces it for its own dialogues, reading the session from the request:
 
 ```java
 Screens.override(plugin, ScreenKey.DIALOGUE, ScreenScope.ownedBy(plugin), ctx -> {

@@ -211,7 +211,7 @@ something listens, and pass `ECEventConformance` - see [Events](Events).
 ## Reading it live: `/ecore dialogue <player>`
 
 Permission `evernifecore.command.dialogue`. Prints the dialogue a player is in, the node, since when, who started it
-(the caller) and the NPC. It never starts or ends one.
+(the caller) and the NPC, in the texts of `CoreDialogueCommands` in the core's language file. It never starts or ends one.
 
 ---
 

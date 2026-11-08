@@ -63,7 +63,7 @@ The viewer is always an `FPlayer`: `ClickContext.getViewer()` and `CloseContext.
 | `PagedList<T>` | `list(source)` | one entry per slot of a region, paginated by the region's size; entries are `<id>#<n>`, arrows `<id>#previous`/`<id>#next` |
 | `InputField` | `input(l -> l.FIELD)` or `input(slots, icon)`, then `.onInput(spec, (view, value) -> ...)` | a value typed by the viewer: every renderer asks through `PromptRegistry` and gives the screen back |
 | `ProgressBar` | `progress(l -> l.FIELD, State<Double>)`, `progress(slots, icon, State<Double>)` | a ratio 0..1; the patch carries it, and the icon text reads `{progress}` as a whole percentage |
-| `Choice` | `choice(l -> l.FIELD, text, gate, effects)`, `choice(slots, icon, text, gate, effects)` | a dialogue option: each redraw checks its `Gate` once - a pass draws its costs as the last lore line, a failure draws it disabled with every reason, one per line (or not at all after `hiddenUntilPassed()`); a name with no colour of its own reads green or grey to match. Picking it pays the gate and runs the effects - or, after `pickedBy(click -> ...)`, hands the pick to an engine that pays it ([Dialogues](Dialogues)) |
+| `Choice` | `choice(l -> l.FIELD, text, gate, effects)`, `choice(slots, icon, text, gate, effects)` | a dialogue option: each redraw checks its `Gate` once - a pass draws its costs as the last lore line, a failure draws it disabled with every reason, one per line (or not at all after `hiddenUntilPassed()`); a name with no colour of its own reads green or grey to match (`Choice.ENABLED_NAME_COLOUR`, `DISABLED_NAME_COLOUR` and `COST_LINE` in the core's language file). Picking it pays the gate and runs the effects - or, after `pickedBy(click -> ...)`, hands the pick to an engine that pays it ([Dialogues](Dialogues)) |
 
 Element ids are checked when a view opens: two elements under one id refuse the open and name both.
 
@@ -230,7 +230,8 @@ icon's own); the text order above still applies over it. A named state on screen
 
 `/ecore screen reload` re-reads the files, `/ecore screen diff` shows what the files change against the code,
 `/ecore screen which <key> [plugin]` names the override layer that answers a key (permission
-`evernifecore.command.screen`).
+`evernifecore.command.screen`). What they say is `CoreScreenCommands`' messages in the core's language file; a prompt's
+refusal without a reason is `PromptRegistry.REFUSED_WITHOUT_REASON` there too.
 
 `DefaultIcons` carries the shared ones (`previousPage()`, `nextPage()`, `confirm()`, `deny()`,
 `wool(Color)`, `pane(Color)`), with mod items first and vanilla as the last candidate.

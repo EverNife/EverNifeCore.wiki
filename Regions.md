@@ -535,8 +535,9 @@ watch.stop();
 - **What a platform raises**: `ActionSupport.declare(platform, post, pre, nativeCommandSource)` declares the core
   sources the platform fires and where a `.Pre` exists. From that, `FlagRegistry.isSupported(flag)` answers: a flag is
   unsupported when no source it needs is raised, when one of its `Flag.getRequiredSources()` is not (a flag where a hole at
-  any stage defeats the whole, as `owner-only-pickup`), when a capability it needs is missing, or when it refines another
-  only for actors never classified. An unsupported flag logs nothing, leaves the completions and the flag listings of
+  any stage defeats the whole, as `owner-only-pickup`), when a capability it needs is missing, when it refines another
+  only for actors never classified, or when `Flag.isAvailableOnPlatform()` says so (what no source or capability describes:
+  `glow-members` asks for an `IGroupGlowProvider`, `share-xp` for `XP_GAIN`). An unsupported flag logs nothing, leaves the completions and the flag listings of
   `/ecore region`, `RegionCommandNode` and the group verbs, which refuse its name (`findSupported`, `getSupported`,
   `supportedOf`), is asked by nothing and keeps no listener on; a value set by API is kept and does nothing, ready for a
   platform that serves it. A flag missing only some of its sources acts in part, and only that logs a line at boot

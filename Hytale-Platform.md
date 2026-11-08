@@ -175,7 +175,8 @@ leaves the completions and the flag listings of the verbs: one that needs no ser
 which is missing (`owner-only-pickup`: `PlayerItemEntityPickupSystem` calls `Player.giveItem` with no cancellable event
 and `PreventPickup` stops the owner too, read in the 0.7.6 bytecode; the flow waits commented out next to `ItemPickupSystem`), a
 refinement only about actors the platform never classifies (`deny-block-break-fake-players`,
-`deny-block-place-fake-players`) and one that lacks a capability (`weather-lock`, `feed`, `hunger-over-time`). Only a
+`deny-block-place-fake-players`), one that lacks a capability (`weather-lock`, `feed`, `hunger-over-time`) and the group
+flags with nothing to act through (`glow-members`: no glow provider, `share-xp`: no XP source). Only a
 flag with some sources served logs a line, that it **acts in part** - `track-changes` (no EXPLOSION: an explosion is still journaled block by block) and
 `force-fly` (no FLIGHT_TOGGLE: entering puts the player flying, landing is not cancelled), once each.
 

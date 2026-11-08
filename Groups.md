@@ -128,8 +128,9 @@ set when the group was created), so a kind that defaults `deny-friendly-fire: TR
 written on any group. `max-members` caps a region's group too; the other four mean nothing on a
 region or on a region's group, and the load warns once.
 
-Platforms: Hytale has no XP source (`share-xp` logs once) and no glow provider (`glow-members` logs once, `/ecore
-group` says `unsupported on this platform`); `deny-friendly-fire`, `max-members` and `share-money` work everywhere.
+Platforms: Hytale has no XP source and no glow provider (nor has Bukkit before 1.9), so `share-xp` and `glow-members` are
+not supported there (`FlagRegistry.isSupported`): they log nothing, leave the group listings and the verbs refuse their
+names; `deny-friendly-fire`, `max-members` and `share-money` work everywhere.
 
 **The victim speaks for the victim.** `invincible`, `deny-damage-from-mobs` and `damage-multiplier` resolve the groups
 and following holders of the player hit (`Flag.getSubject(context)`): a party's `invincible` shields its member from

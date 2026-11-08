@@ -93,7 +93,8 @@ private final DeliveriesCommandNode deliveries = new DeliveriesCommandNode();
 ```
 
 `/<cmd> deliveries list` shows the player's deliveries with origin, reason and age; `claim <id>|all` hands out what
-fits now (an id may be shortened to its first characters).
+fits now (an id may be shortened to its first characters). Everything both commands say is a message of the core's
+language file (`DeliveriesCommandNode.*`, `CoreDeliveriesCommands.*`).
 
 The admin side is the core's: `/ecore deliveries list <plugin>` (how many each player has from that plugin) and
 `/ecore deliveries purge <plugin>`, permission `evernifecore.command.deliveries`.

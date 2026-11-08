@@ -174,7 +174,9 @@ It needs `pluginsLoaded(...)` too, even an empty one. A strict double asked eith
 them throws, naming both answers: `pluginsLoaded("X")` when X runs, `pluginsLoaded()` with no names when no plugin does.
 
 Off a server nothing loads the core's own `@FCLocale` classes, so a static `LocaleMessage` of a core class nobody
-loaded is `null` in a test: load it first (`FCLocaleManager.loadLocale(pluginData, true, TheClass.class)`). `FCTimeFrame`
+loaded is `null` in a test: load it first (`FCLocaleManager.loadLocale(pluginData, true, TheClass.class)`). `ScreenWorld` and
+`BukkitScreenWorld` load what every screen draws (`Choice`, `PromptRegistry`); a command's texts are the test's to load, as
+`/ecore screen`'s `CoreScreenCommands`. `FCTimeFrame`
 is the exception - without its locale it formats in English (`1 minute and 30 seconds`). Without an NMS bridge (every
 unit test) `FCItemFactory.from("minecraft:<id>")` resolves a vanilla id with no snbt through the Bukkit `Material` of the
 same name, and refuses any other id with a message that names the Bukkit material to write instead.

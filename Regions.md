@@ -117,7 +117,7 @@ regions.load(policy)
 
 ## Flags
 
-A flag is a subclass of `Flag<T>` (`br.com.finalcraft.evernifecore.flag`; the 62 core flags and `CoreFlags` in
+A flag is a subclass of `Flag<T>` (`br.com.finalcraft.evernifecore.flag`; the 63 core flags and `CoreFlags` in
 `flag.core`) registered in `FlagRegistry.get()` - never a listener of its own. What a flag decides on - the action
 contexts, `Actor`, `EventSource`, `EventSourceUsage` - lives in `br.com.finalcraft.evernifecore.action`, and what the
 session flags change on a player (`HeldPlayerState`, `IPlayerStateAccess`) in `player.state`. Its key
@@ -238,13 +238,14 @@ stored values go back to raw and nothing is deleted.
 
 ## The flag catalog
 
-The core registers 62 flags (`CoreFlags.all()`, owner `evernifecore`, each a public static field of
+The core registers 63 flags (`CoreFlags.all()`, owner `evernifecore`, each a public static field of
 `CoreFlags`). "deny" = a `DenyFlag`: Tristate, default FALSE, equal layers prefer TRUE, TRUE denies what it
 applies to. **Scope** says whether a holder that follows the player may carry the flag (`ACTOR`) or only a place
 (`PLACE`). **Joins as** is the strategy that joins the layers, then the others the settings may pick with `resolve:`.
 **Collides with** names the flags it shares a channel with; the rule is under the tables. A value "with no default" does nothing where no region sets it. Every flag is lifted by the
-bypass permissions except `deny-pvp` and `deny-friendly-fire`. The Hytale column says where Hytale differs; "boot warning" means the
-flag has no effect there and the core logs one WARN line for it at boot.
+bypass permissions except `deny-pvp` and `deny-friendly-fire`. The Hytale column says where Hytale differs; "unsupported" means
+`FlagRegistry.isSupported` answers false there: the flag has no effect and stays silent and out of sight
+(see [What a platform raises](#event-sources-and-the-on-demand-listeners)).
 
 ### Protection
 
@@ -258,14 +259,14 @@ flag has no effect there and the core logs one WARN line for it at boot.
 | `deny-block-break` | deny, trigger 1 s | PLACE | `prefer-among-equals` (or `first-defined`) |  | BREAK | breaking, a mob changing a block, burning, pistons, the blocks of an explosion | every hit of a break is asked; a block the world breaks by itself (`EnvironmentBreakBlockEvent`: fire, a harvest nobody did) is not cancellable and cannot be denied - it is only journaled and posted |
 | `deny-block-break-mobs` | refines `deny-block-break` | PLACE | `prefer-among-equals` (or `first-defined`) |  | BREAK | the same, for animals and monsters as the actor (an enderman, a creeper's blast) | an explosion is the environment's, never a mob's |
 | `deny-block-break-environment` | refines `deny-block-break` | PLACE | `prefer-among-equals` (or `first-defined`) |  | BREAK | fire burning, a block or entity-less explosion | every explosion |
-| `deny-block-break-fake-players` | refines `deny-block-break` | PLACE | `prefer-among-equals` (or `first-defined`) |  | BREAK | fake players (`FCBukkitUtil.isFakePlayer`) | never matches; the boot log says it "never matches on this platform: it refines evernifecore:deny-block-break for [fake-player], and this server has none" |
+| `deny-block-break-fake-players` | refines `deny-block-break` | PLACE | `prefer-among-equals` (or `first-defined`) |  | BREAK | fake players (`FCBukkitUtil.isFakePlayer`) | unsupported: Hytale has no fake players |
 | `deny-block-place` | deny | PLACE | `prefer-among-equals` (or `first-defined`) |  | PLACE | placing, a mob placing, lighting fire (not its spread), pistons | the block is the item in hand |
 | `deny-block-place-environment` | refines `deny-block-place` | PLACE | `prefer-among-equals` (or `first-defined`) |  | PLACE | fire lit by lava or lightning | not verified |
-| `deny-block-place-fake-players` | refines `deny-block-place` | PLACE | `prefer-among-equals` (or `first-defined`) |  | PLACE | fake players | never matches; the boot log says it "never matches on this platform: it refines evernifecore:deny-block-place for [fake-player], and this server has none" |
-| `deny-fire-spread` | deny | PLACE | `prefer-among-equals` (or `first-defined`) |  | FIRE_SPREAD | fire spreading (`BlockIgniteEvent` SPREAD, `BlockSpreadEvent` of fire) | boot warning |
-| `deny-fluid-flow` | deny | PLACE | `prefer-among-equals` (or `first-defined`) |  | FLUID | a fluid flowing in from outside the region | boot warning |
-| `deny-explosion` | deny | PLACE | `prefer-among-equals` (or `first-defined`) |  | EXPLOSION | cancels the whole explosion | boot warning: the blocks are still kept one by one by `deny-block-break` |
-| `deny-explosion-mobs` | refines `deny-explosion` | PLACE | `prefer-among-equals` (or `first-defined`) |  | EXPLOSION | explosions of animals and monsters (a creeper) | boot warning |
+| `deny-block-place-fake-players` | refines `deny-block-place` | PLACE | `prefer-among-equals` (or `first-defined`) |  | PLACE | fake players | unsupported: Hytale has no fake players |
+| `deny-fire-spread` | deny | PLACE | `prefer-among-equals` (or `first-defined`) |  | FIRE_SPREAD | fire spreading (`BlockIgniteEvent` SPREAD, `BlockSpreadEvent` of fire) | unsupported |
+| `deny-fluid-flow` | deny | PLACE | `prefer-among-equals` (or `first-defined`) |  | FLUID | a fluid flowing in from outside the region | unsupported |
+| `deny-explosion` | deny | PLACE | `prefer-among-equals` (or `first-defined`) |  | EXPLOSION | cancels the whole explosion | unsupported: the blocks are still kept one by one by `deny-block-break` |
+| `deny-explosion-mobs` | refines `deny-explosion` | PLACE | `prefer-among-equals` (or `first-defined`) |  | EXPLOSION | explosions of animals and monsters (a creeper) | unsupported |
 | `deny-interact` | deny, `TypeFilterSettings` | PLACE | `prefer-among-equals` (or `first-defined`) |  | INTERACT | using a block or an entity | use events and the Secondary/Ability1-4 interaction chains |
 | `deny-interact-blocks` | refines `deny-interact` | PLACE | `prefer-among-equals` (or `first-defined`) |  | INTERACT | using a block | in an interaction chain the block key is `hytale:Unknown` |
 | `deny-interact-entities` | refines `deny-interact` | PLACE | `prefer-among-equals` (or `first-defined`) |  | INTERACT | using an entity | same |
@@ -275,10 +276,11 @@ flag has no effect there and the core logs one WARN line for it at boot.
 | `deny-item-pickup` | deny, `TypeFilterSettings` | ACTOR | `prefer-among-equals` (or `first-defined`) |  | ITEM_PICKUP | picking items up (any living entity from 1.12, only players before) | only the interactive pickup has an event |
 | `deny-item-drop` | deny, `TypeFilterSettings` | ACTOR | `prefer-among-equals` (or `first-defined`) |  | ITEM_DROP | a player dropping items | same: denied on `DropItemEvent.PlayerRequest`, while the stack is still in its slot (the request names no quantity: the context carries the whole stack) |
 | `destroy-dropped-items` | tristate, `TypeFilterSettings` | PLACE | `prefer-among-equals` (or `first-defined`) |  | ITEM_DROP | a player may drop, and the dropped item vanishes (removed a tick after the drop); never denies - `deny-item-drop` wins and the item stays with the dropper | same: the `PlayerRequest` goes through, and the `DropItemEvent.Drop` that follows once the stack left the slot is cancelled after its `Post`, so nothing spawns |
-| `deny-vehicle` | deny | PLACE | `prefer-among-equals` (or `first-defined`) |  | VEHICLE | placing, breaking or entering a vehicle | boot warning |
-| `deny-vehicle-place` | refines `deny-vehicle` | PLACE | `prefer-among-equals` (or `first-defined`) |  | VEHICLE | placing one (before 1.13: the use of the minecart or boat item) | boot warning |
-| `deny-vehicle-break` | refines `deny-vehicle` | PLACE | `prefer-among-equals` (or `first-defined`) |  | VEHICLE | breaking one | boot warning |
-| `deny-vehicle-enter` | refines `deny-vehicle` | PLACE | `prefer-among-equals` (or `first-defined`) |  | VEHICLE | entering one | boot warning |
+| `owner-only-pickup` | tristate, `TypeFilterSettings` | PLACE | `prefer-among-equals` (or `first-defined`) |  | ITEM_DROP, ITEM_PICKUP, ITEM_HOPPER_PICKUP | an item dropped in the region can be picked up there only by whoever dropped it, and no hopper pulls it; it rules where the item lies now. The owner is kept in memory: a restart or a chunk unload frees the item. Piles of different owners do not merge from 1.8 on (1.7.10 has no event for it) | unsupported: a walked-over pickup goes straight to `Player.giveItem` with no event to deny it on |
+| `deny-vehicle` | deny | PLACE | `prefer-among-equals` (or `first-defined`) |  | VEHICLE | placing, breaking or entering a vehicle | unsupported |
+| `deny-vehicle-place` | refines `deny-vehicle` | PLACE | `prefer-among-equals` (or `first-defined`) |  | VEHICLE | placing one (before 1.13: the use of the minecart or boat item) | unsupported |
+| `deny-vehicle-break` | refines `deny-vehicle` | PLACE | `prefer-among-equals` (or `first-defined`) |  | VEHICLE | breaking one | unsupported |
+| `deny-vehicle-enter` | refines `deny-vehicle` | PLACE | `prefer-among-equals` (or `first-defined`) |  | VEHICLE | entering one | unsupported |
 | `deny-entry` | deny, `EntryDenySettings`, trigger 250 ms | PLACE | `prefer-among-equals` (or `first-defined`) |  | MOVE | entering the region: the step is reverted, a teleport cancelled, a vehicle sent back | a tick per player reverts with a `Teleport` |
 | `deny-exit` | deny, `MoveDenySettings`, trigger 250 ms | PLACE | `prefer-among-equals` (or `first-defined`) |  | MOVE | leaving it | same |
 | `deny-teleport-in` | deny, `MoveDenySettings` | PLACE | `prefer-among-equals` (or `first-defined`) |  | MOVE | teleporting in | the teleport happens and the player is sent back |
@@ -298,7 +300,7 @@ flag has no effect there and the core logs one WARN line for it at boot.
 | `spawn-point` | location, no default (data) | PLACE | `first-defined` |  | RESPAWN | who dies inside respawns there, ahead of the bed | sends the player to its point once no teleport is left on him (the server's own respawn teleport gone, up to two seconds); a `RespawnEvent` with no death behind it, at once |
 | `track-changes` | Tristate (data), `TrackChangesSettings` | PLACE | `prefer-among-equals` (or `first-defined`) |  | BREAK, PLACE, EXPLOSION | keeps the terrain journal of the region (see [Terrain](#terrain)) | the boot log says it "acts in part on this platform: it needs [evernifecore:explosion], which this server never raises; the rest applies"; journals breaks, hits, places, explosion blocks and the blocks the world breaks by itself; no entities |
 | `time-lock` | `time=DAY\|NOON\|NIGHT\|MIDNIGHT relative=<bool>`, no default, `TimeLockSettings` | ACTOR | `first-defined` | `effects-while-inside` | MOVE | the player's clock, ramped (`smoothTransition`, `transition`) | a client time override |
-| `weather-lock` | `clear`, `rain` or a weather id of the server | ACTOR | `first-defined` | `effects-while-inside` | MOVE | the player's weather | boot warning (no capability) |
+| `weather-lock` | `clear`, `rain` or a weather id of the server | ACTOR | `first-defined` | `effects-while-inside` | MOVE | the player's weather | unsupported (no capability) |
 | `game-mode` | `SURVIVAL`, `CREATIVE`, `ADVENTURE`, `SPECTATOR` | ACTOR | `first-defined` | `effects-while-inside` | MOVE | the game mode while inside (no SPECTATOR before 1.8) | only ADVENTURE and CREATIVE act |
 | `allow-fly` | Tristate, default UNDEFINED, equal layers prefer FALSE | ACTOR | `prefer-among-equals` (or `first-defined`) | `effects-while-inside`, `force-fly` | MOVE | TRUE lets the player fly; FALSE grounds everyone but a spectator | same |
 | `force-fly` | Tristate, default UNDEFINED, equal layers prefer TRUE | ACTOR | `prefer-among-equals` (or `first-defined`) | `allow-fly`, `effects-while-inside` | MOVE, FLIGHT_TOGGLE | puts the player flying and cancels the landing | the boot log says it "acts in part on this platform: it needs [evernifecore:flight-toggle], which this server never raises; the rest applies": entering still puts the player flying, landing is not cancelled |
@@ -306,9 +308,9 @@ flag has no effect there and the core logs one WARN line for it at boot.
 | `command-on-enter` | `;`-separated lines, `player:` / `console:` each, no default | PLACE | `concat` (or `first-defined`) |  | MOVE | runs the commands on entering, placeholders resolved |  |
 | `command-on-exit` | same | PLACE | `concat` (or `first-defined`) |  | MOVE | on leaving |  |
 | `heal` | `N every T` list (`2 every 1s, 5 every 10s`), no default | ACTOR | `sum-by-interval` (or `first-defined`) | `damage-over-time` | MOVE, TICK | heals up to full |  |
-| `feed` | `N every T` list (`2 every 1s, 5 every 10s`), no default | ACTOR | `sum-by-interval` (or `first-defined`) | `hunger-over-time` | MOVE, TICK | feeds up to full | boot warning (no capability) |
+| `feed` | `N every T` list (`2 every 1s, 5 every 10s`), no default | ACTOR | `sum-by-interval` (or `first-defined`) | `hunger-over-time` | MOVE, TICK | feeds up to full | unsupported (no capability) |
 | `damage-over-time` | `N every T` list, no default, `DamageOverTimeSettings` | ACTOR | `sum-by-interval` (or `first-defined`) | `heal`, `invincible` | MOVE, TICK | damage through armor; `ignoreArmor: true` lowers the health straight | same (`DamageSystems.executeDamage`) |
-| `hunger-over-time` | `N every T` list (`2 every 1s, 5 every 10s`), no default | ACTOR | `sum-by-interval` (or `first-defined`) | `feed` | MOVE, TICK | takes food | boot warning (no capability) |
+| `hunger-over-time` | `N every T` list (`2 every 1s, 5 every 10s`), no default | ACTOR | `sum-by-interval` (or `first-defined`) | `feed` | MOVE, TICK | takes food | unsupported (no capability) |
 | `effects-on-enter` | list of logic effects (`[{type: message, text: hi}]`), no default | PLACE | `concat` (or `first-defined`) |  | MOVE | applies the effects on entering; an effect whose plugin is absent stays as written, skipped and shown `(pending: <type>)` in `info` | the effects Hytale supports |
 | `effects-on-exit` | same | PLACE | `concat` (or `first-defined`) |  | MOVE | on leaving | same |
 | `effects-while-inside` | holdable effects only (`gamemode`, `fly`, `potion-effect`, `player-time`, `player-weather`) | ACTOR | `concat` (or `first-defined`) | `allow-fly`, `force-fly`, `game-mode`, `potion-effects`, `time-lock`, `weather-lock` | MOVE | holds them while the value applies and gives them back on leaving or quitting; any other effect is refused when read, naming `effects-on-enter` | the slots Hytale supports |
@@ -359,7 +361,7 @@ The core's settings types:
 | Type | Used by | Fields |
 |---|---|---|
 | `DenySettings` | every `DenyFlag` | `actors` (empty = all) and `exceptActors`: a word (`player`, `fake-player`, `animal`, `monster`, `npc`, `other`, `entity`, `block`, `environment`) or a key/glob (`minecraft:creeper`, `pixelmon:*`) |
-| `TypeFilterSettings` | `deny-interact` and its refinements, `deny-spawn` and its refinements, `deny-item-pickup`, `deny-item-drop`, `destroy-dropped-items` | `only` / `except`: block, item or creature keys and globs |
+| `TypeFilterSettings` | `deny-interact` and its refinements, `deny-spawn` and its refinements, `deny-item-pickup`, `deny-item-drop`, `destroy-dropped-items`, `owner-only-pickup` | `only` / `except`: block, item or creature keys and globs |
 | `MoveDenySettings` | `deny-exit`, `deny-teleport-in`, `deny-teleport-out` | `revert` (`last-valid` default, `trail:<n>`, `allow-after:<n>`, `fixed:x,y,z[,world]`, `spawn`, `worldspawn`), `stuckAfter` (12), `stuckWindow` (1 s), `stuckFallback` |
 | `EntryDenySettings` | `deny-entry`, `deny-entry-with-message` | the above plus `expelFoundInside` (false): a player found inside without crossing - logged in there, or the region appeared or changed around them - is sent out, respecting members and bypass |
 | `PlayerStateSettings` | the player-state flags and `potion-effects` | `restore`: `PERSISTENT` (default) or `MEMORY` (see [Sessions](#sessions-entering-staying-leaving)) |
@@ -501,10 +503,10 @@ none. Never stored: set it on every enable, after `load()`.
 
 ## Event sources and the on-demand listeners
 
-A flag says which events it needs (`EventSource`, 28 of them): `MOVE`, `BREAK`, `PLACE`, `INTERACT`, `DAMAGE`,
-`SPAWN`, `EXPLOSION`, `FLUID`, `RESPAWN`, `ITEM_PICKUP`, `ITEM_DROP`, `VEHICLE`, `FIRE_SPREAD`, `FLIGHT_TOGGLE`, `KILL`,
-`CRAFT`, `SMELT`, `FISH`, `CONSUME`, `XP_GAIN`, `ENCHANT`, `TAME`, `BREED`, `SHEAR`, `COMMAND`, `EXPLORE`, `TICK` and
-`NONE`. Every one but `MOVE`, `TICK` and `NONE` is also a public `<Source>ActionEvent` on the bus
+A flag says which events it needs (`EventSource`, 30 of them): `MOVE`, `BREAK`, `PLACE`, `INTERACT`, `DAMAGE`,
+`SPAWN`, `EXPLOSION`, `FLUID`, `RESPAWN`, `ITEM_PICKUP`, `ITEM_HOPPER_PICKUP`, `ITEM_DROP`, `VEHICLE`, `FIRE_SPREAD`, `FLIGHT_TOGGLE`, `KILL`,
+`CRAFT`, `SMELT`, `FISH`, `CONSUME`, `XP_GAIN`, `ENCHANT`, `TAME`, `BREED`, `SHEAR`, `COMMAND`, `EXPLORE`, `INTERACT_NPC`, `TICK` and
+`NONE`. Every one but `MOVE`, `ITEM_HOPPER_PICKUP`, `TICK` and `NONE` is also a public `<Source>ActionEvent` on the bus
 ([Events](Events#action-events)): a subscriber of it needs the source exactly as a flag does. A platform listener for a source exists **only while some region holds a flag that needs it**: no region
 with `deny-fluid-flow`, no `BlockFromToEvent` listener - the hottest event of the server. That is why the cheap
 and the expensive halves are separate sources (`ITEM_PICKUP` / `ITEM_DROP`, `FIRE_SPREAD` / `PLACE`).
@@ -531,11 +533,17 @@ watch.stop();
 - **TICK**: one task a second (`RegionTicker`), scheduled only while some region holds a `TickingFlag`, that ticks
   only the players standing in such a region, on their world's thread.
 - **What a platform raises**: `ActionSupport.declare(platform, post, pre, nativeCommandSource)` declares the core
-  sources the platform fires and where a `.Pre` exists; a flag that needs another one is logged at boot as having no
-  effect there. Hytale raises `MOVE`, `BREAK`, `PLACE`, `INTERACT`, `DAMAGE`, `SPAWN`, `ITEM_PICKUP`, `ITEM_DROP`,
+  sources the platform fires and where a `.Pre` exists. From that, `FlagRegistry.isSupported(flag)` answers: a flag is
+  unsupported when no source it needs is raised, when one of its `Flag.getRequiredSources()` is not (a flag where a hole at
+  any stage defeats the whole, as `owner-only-pickup`), when a capability it needs is missing, or when it refines another
+  only for actors never classified. An unsupported flag logs nothing, leaves the completions and the flag listings of
+  `/ecore region`, `RegionCommandNode` and the group verbs, which refuse its name (`findSupported`, `getSupported`,
+  `supportedOf`), is asked by nothing and keeps no listener on; a value set by API is kept and does nothing, ready for a
+  platform that serves it. A flag missing only some of its sources acts in part, and only that logs a line at boot
+  (`describePartialEffect`). Hytale raises `MOVE`, `BREAK`, `PLACE`, `INTERACT`, `DAMAGE`, `SPAWN`, `ITEM_PICKUP`, `ITEM_DROP`,
   `KILL`, `CRAFT`, `RESPAWN`, `EXPLORE`, `COMMAND` (its `FinalCMD` commands) and `TICK`; Bukkit raises every source
   (`BREED` from 1.12). `setMissingCapabilities(...)`
-  does the same for what the platform cannot change on a player (`Flag.getNeededCapabilities()`). A plugin's
+  declares what the platform cannot change on a player (`Flag.getNeededCapabilities()`). A plugin's
   own source is never judged by it.
 - `Regions.disabled-worlds` (core config): nothing is asked of the regions in those worlds.
 
@@ -717,7 +725,7 @@ flags to apply there. The core puts its region ECS Systems on the server ONCE, f
 server takes a System), and each one starts with `EventSourceUsage.get().isNeeded(source)`. Hytale has no
 explosion event: an explosion is a `DamageBlockEvent` per block with no actor, decided as a BREAK by
 `environment:explosion`, so `deny-explosion` has no effect. Movement is a tick per player that asks only on a block
-or world change and reverts with a `Teleport`. Flags without effect on Hytale say so at boot - the catalog's
+or world change and reverts with a `Teleport`. Flags without effect on Hytale are unsupported, silent and unlisted - the catalog's
 Hytale column. A plugin's own source on Hytale is a System of the plugin, put on the server in its own
 `setup()`. Details and the gaps of the public API: [[Hytale Platform|Hytale-Platform]] and
 [[Gotchas and Pitfalls|Gotchas-and-Pitfalls]].

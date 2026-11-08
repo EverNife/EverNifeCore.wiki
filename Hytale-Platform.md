@@ -167,15 +167,17 @@ carries no `Teleport` nor `PendingTeleport`, and only then gets its own; past 60
 with a warning, and a player who leaves ends the wait. A `RespawnEvent` with no death behind it (a plugin firing it
 at a live player) has no respawn of the server's to wait for: the teleport goes at once.
 
-### What the boot log says about flags
+### The flags that cannot act here
 
 `HyActionSystems.register` declares the sources it serves and the actor kinds it never builds (`fake-player`) with
-`ActionSupport.declare`. A flag that needs no served source logs that it **has no effect**; one with only some
-served **acts in part** - `track-changes` (no EXPLOSION: an explosion is still journaled block by block) and
-`force-fly` (no FLIGHT_TOGGLE: entering puts the player flying, landing is not cancelled); a refinement only about
-actors the platform never classifies **never matches** - `deny-block-break-fake-players` and
-`deny-block-place-fake-players`. Each flag logs its line once: the player-state capabilities declared after the
-sources only add the lines they change (`weather-lock`, `feed`, `hunger-over-time`).
+`ActionSupport.declare`, and `FlagRegistry.isSupported` derives the rest. An unsupported flag says nothing at boot and
+leaves the completions and the flag listings of the verbs: one that needs no served source, one a required source of
+which is missing (`owner-only-pickup`: `PlayerItemEntityPickupSystem` calls `Player.giveItem` with no cancellable event
+and `PreventPickup` stops the owner too, read in the 0.7.6 bytecode; the flow waits commented out next to `ItemPickupSystem`), a
+refinement only about actors the platform never classifies (`deny-block-break-fake-players`,
+`deny-block-place-fake-players`) and one that lacks a capability (`weather-lock`, `feed`, `hunger-over-time`). Only a
+flag with some sources served logs a line, that it **acts in part** - `track-changes` (no EXPLOSION: an explosion is still journaled block by block) and
+`force-fly` (no FLIGHT_TOGGLE: entering puts the player flying, landing is not cancelled), once each.
 
 ### Explosions come block by block
 
@@ -296,7 +298,7 @@ waypoint path is drawn with `Lore_Note_Glow`. See [[Notifications|Notifications]
 The Hytale server API is pinned in the version catalog:
 
 ```toml
-hytale-server = "0.7.5"
+hytale-server = "0.7.6"
 ```
 
 The pin keeps an unannounced API change from breaking the module while nothing in this repository

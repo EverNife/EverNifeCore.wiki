@@ -114,9 +114,14 @@ player's state through `HeldPlayerState.of(uuid)`, held by a `StateHolder`: the 
 context under `HoldableEffect.HOLDER_ATTRIBUTE` (a quest stage, a flag), or the caller without one. The first holder
 of a slot saves what the player had, the last one to let it go writes it back, and a quit gives back whatever is
 still held. While others still hold the slot, the latest holder letting go makes the holder now latest write its own
-value again (`HeldPlayerState.hold(slot, holder, value, rewrite, persistent, online)` takes that `rewrite`): a
+value again (`HeldPlayerState.hold(slot, holder, value, rewrite, options, online)` takes that `rewrite`): a
 `scope: held` gamemode released inside a `game-mode` region gives back the region's mode. A region flag is a `StateHolder` too (by its key), so a flag and an effect holding the same slot share
 the rule. `scope: held` on an effect that cannot be held fails the parse and names the alternatives.
+
+A plugin that calls `hold` itself says in `HoldOptions` whether the slot survives a server stop and what this holder does
+when the player quits: `HoldOptions.memory()` or `.persistent()`, then `.onQuit(QuitPolicy.giveBack())` (the default),
+`QuitPolicy.keepFor(duration)` (needs `persistent`) or `QuitPolicy.delegate()`. See
+[Platform Abstraction](Platform-Abstraction) for what each one does.
 
 ### Threads
 
@@ -241,11 +246,37 @@ effects:
   - { type: teleport, world: world, x: 100, y: 65, z: -20, chance: 0.5, if: { type: permission, node: shop.vip.teleport } }
 ```
 
+## `command` for an offline player
+
+A `command` whose context has a player owner and no player (a reward's offline member, a `delay:` that ended with the player
+gone) follows its own `offline` key, and that beats the `pending` destination of `Absence.deliver()`:
+
+```yaml
+effects:
+  - type: command                 # offline: run is the default: now, from the console
+    command: "eco give {player-uuid} 100"
+  - type: command
+    command: "give {player} minecraft:diamond 1"
+    offline: on-login             # waits as a delivery; {player} is the name of that login
+  - type: command
+    command: "tp {player} 0 64 0"
+    offline: skip                 # nothing runs, nothing waits, EFFECT_SKIPPED is audited
+```
+
+- These write `type: command` in full: the short form `- command: "..."` takes one key and answers "names no type".
+- `run` resolves `{player}` to the last name the server saw; with none known, a command that names `{player}` fails audited
+  (`EFFECT_FAILED`) and never runs the literal. `{player-uuid}` needs no name. **A `run` for an offline player resolves only
+  `{player}`, `{player-uuid}` and what does not read the player: a variable like `{health}` stays written as it is.**
+- **`give` and `tp` for an offline player vanish on the server with no error**, so a command that needs the player in the
+  world writes `on-login` or `skip`.
+- `as: player` without `offline` is `on-login`; `offline: run` with `as: player` is refused on load.
+- A context with no player and no player owner runs as always; the mode has no say.
+
 ## Audit trail and events
 
 Every step writes an `AuditEntry` (`kind`, `caller`, `owner`, instant, text, optional amount and cause) to the
 context's `AuditTrail`: `CONDITION_FAILED`, `CONDITION_THREW`, `COST_TAKEN`, `COST_REFUNDED`, `REFUND_FAILED`,
-`EFFECT_APPLIED`, `EFFECT_FAILED`, `DEFERRED_DROPPED`, `GATE_DENIED`, `GATE_PAID`, `HELD`, `RELEASED`. The trail is
+`EFFECT_APPLIED`, `EFFECT_FAILED`, `EFFECT_SKIPPED`, `DEFERRED_DROPPED`, `GATE_DENIED`, `GATE_PAID`, `HELD`, `RELEASED`. The trail is
 in memory, one per run; an [`AuditLog`](Audit-Log) is the persisted record a plugin keeps of what it moved.
 
 On the bus, each only when something listens: `GateCheckEvent`, `GatePrePayEvent` (cancellable), `CostTakeEvent`,

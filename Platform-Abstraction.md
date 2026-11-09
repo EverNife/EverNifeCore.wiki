@@ -116,15 +116,29 @@ core calls into. Its surface, grouped:
 
     ```java
     HeldPlayerState held = HeldPlayerState.of(player.getUniqueId());
-    held.hold(HeldPlayerState.INVENTORY, holder, "", p -> access.setInventory(p, ""), true, player); //persistent
+    held.hold(HeldPlayerState.INVENTORY, holder, "", p -> access.setInventory(p, ""), HoldOptions.persistent(), player);
     access.setInventory(player, "");   //or a kit another getInventory gave
     ...
     held.release(HeldPlayerState.INVENTORY, holder, player); //the own inventory is back
     ```
 
-    The last holder to let go gives the own inventory back; a quit gives it back on the quit, and a `persistent` hold
-    survives a server stop in `PlayerStateBackup` until the next join (`restoreLeftovers`). A give-back the platform
-    refuses stays in the backup and is tried again on the next join. A death while held drops what the player carries
+    The last holder to let go gives the own inventory back, and a `persistent` hold survives a server stop in
+    `PlayerStateBackup` until the next join: every login gives back what the backup kept (`restoreLeftovers`), with or without
+    a region around, and never writes over a slot a region holds. A give-back the platform refuses stays in the backup and is
+    tried again on the next join.
+
+    What happens on a quit is each holder's `HoldOptions.onQuit`:
+
+    | `QuitPolicy` | On the quit |
+    |---|---|
+    | `giveBack()` (default) | gives back if nobody keeps the slot |
+    | `keepFor(duration)` | the slot stays on the player, saved with them. Back in time, it is still held. Past the window `HeldStateQuitEvent.Expired` is posted once and the next join gives the own back. Needs `HoldOptions.persistent()`: `memory()` is refused |
+    | `delegate()` | posts `HeldStateQuitEvent.Delegated` with the slot, `getBefore()`, `getCurrent()` and a writable `getPlayer()`, for `giveBack()` or `keepFor(duration)`. No answer, or a subscriber that throws, gives back |
+
+    With two holders the slot stays while one keeps it. `HeldPlayerState.releaseAway(uuid, slot, holder)` is for the arena that
+    ends during the window: the next join gives back, and no `Expired` comes.
+
+    A death while held drops what the player carries
     then: a holder that leaves the own inventory in place clears those drops, or they come back twice. The core does
     not teleport anyone back; that stays the plugin's part.
 

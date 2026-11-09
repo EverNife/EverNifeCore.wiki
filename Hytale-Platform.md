@@ -123,7 +123,7 @@ listener; here it is a boolean read per event.
 | `InteractionChainStartEvent` (`Secondary`, `Ability1-4`) | `EntityEventSystem` | INTERACT | the user - hammer, bucket, hoe, light, portals; the target is the block or entity the client aimed at, read from the chain data (the context's target meta is filled only after the event) |
 | `Damage` | `DamageEventSystem` in `DamageModule.get().getFilterDamageGroup()` | DAMAGE | the attacker (a projectile, with its shooter as root); else `environment:<cause>` |
 | `DropItemEvent.PlayerRequest` | `EntityEventSystem` (`ItemDropRequestSystem`) | ITEM_DROP (decided, `.Pre`) | the player; the key and amount are the stack in the slot it names, which is still there - a denial keeps the item |
-| `DropItemEvent.Drop` | `EntityEventSystem` (`ItemDropSystem`) | ITEM_DROP (`.Post`, never denied) | the dropper; the stack has left the slot, so this event is never cancelled for a denial - only for `destroy-dropped-items` |
+| `DropItemEvent.Drop` | `EntityEventSystem` (`ItemDropSystem`) | ITEM_DROP (`.Post`, never denied) | the dropper; the stack has left the slot, so this event is never cancelled for a denial. `destroy-dropped-items` cancels only the `Drop` that came from a `PlayerRequest`; any other `Drop` lands and still posts its `.Post` |
 | `InteractivelyPickupItemEvent` | `EntityEventSystem` | ITEM_PICKUP | the one picking up - only the pickup asked for; walking over an item raises nothing |
 | an `NPCEntity` added with `AddReason.SPAWN` | `RefSystem.onEntityAdded` | SPAWN | `environment:spawn`, the creature as victim |
 | `CraftRecipeEvent.Pre` / `.Post` | `EntityEventSystem` (`CraftSystem`, `CraftedSystem`) | CRAFT | the crafter; the amount is the primary output times the crafts |

@@ -5,9 +5,10 @@ becomes a **pending delivery** instead of being lost. The core keeps them (packa
 `br.com.finalcraft.evernifecore.logic.delivery`), in each player's `deliveries` section: it is the one piece of
 engine state the core keeps for plugins.
 
-Most plugins never call it: the stock `give-item` effect already does it. So does `command` for an offline member of a
-reward paid with `Absence.deliver()`: the line waits as a delivery, as written, and runs on the claim (the login), where
-`{player}` resolves to the member's name - it never runs at once with a raw `{player}`.
+Most plugins never call it: the stock `give-item` effect already does it. So does a `command` with `offline: on-login` (or
+`as: player`): the line waits as a delivery, as written, and runs on the claim (the login), where `{player}` resolves to the
+name of that login. By default a `command` for an offline player runs now instead, whatever `Absence.deliver()` says: see
+[Logic](Logic#command-for-an-offline-player).
 
 ```yaml
 # a quest reward, read with Effects.parseList(caller, node, zone)
@@ -53,8 +54,8 @@ is one effect: a list whose one child failed comes back whole.
 | `enqueueSelfContained(ctx, recipient, effects)` | keeps only the core's nodes and audits each other one as `DELIVERY_DISCARDED` - the path of a delayed effect whose player left |
 | `listOf(recipient)` | every pending delivery, oldest first |
 | `claim(player, id)` / `claimAll(player)` | hands out what fits now; what still does not fit, and what failed, stays pending in the same delivery; answers a `ClaimResult` (`getDelivered`, `getKept`, `getExpired`) |
-| `listFrom(plugin)` | every player's deliveries from one plugin |
-| `purge(plugin, by)` | removes every pending delivery from one plugin, logs how many on the core's log |
+| `listFrom(plugin)` | every player's deliveries from one plugin; fails when the stored ones cannot be read |
+| `purge(plugin, by)` | removes every pending delivery from one plugin, logs how many on the core's log; fails with nothing removed when the stored ones cannot be read |
 | `sweepExpired()` | drops the expired ones of every loaded player |
 
 `Deliveries.start()` (the core calls it at enable) claims on every login, sweeps the expired ones once a minute and on

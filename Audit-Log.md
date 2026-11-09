@@ -8,8 +8,8 @@ storage, with retention and a query a command can page.
 AuditLog log = AuditLog.of(getPluginData(), storage);                         // 30 days kept
 AuditLog forever = AuditLog.of(getPluginData(), storage, AuditRetention.forever());
 
-log.query(new AuditQuery().between(alex, bia).since(Instant.now().minus(Duration.ofDays(7))))
-   .thenAccept(entries -> entries.forEach(entry -> sender.sendMessage(AuditCommandNode.line(entry))));
+//the node's own page, drawn with the core's language file (AuditCommandNode.LINE); or read the entries yourself with log.query
+AuditCommandNode.sendPage(sender, log, new AuditQuery().between(alex, bia).since(Instant.now().minus(Duration.ofDays(7))), 1);
 ```
 
 The in-memory `AuditTrail` of one run is a different thing (see [Logic](Logic#audit-trail-and-events)); the log is

@@ -598,6 +598,8 @@ runs the same three against the platform a real server registered, inside the se
 | `Logs.captureThrowing(Runnable)` | the same, letting the exception through |
 | `Locales.perPlayerLocale(baseDir)` | a world where each reader has their own language; `reader(name, lang)` builds one |
 | `Locales.message(plugin, key, langAndText...)` | a `LocaleMessage` built inline |
+| `@TempDirNobodyCleans` | a `@TempDir` JUnit does not delete, for a test that drives an asynchronous writer (on Windows a file still being written cannot be removed, and the default cleanup fails a test that passed); the folder comes from `TestTempFolders` |
+| `TestTempFolders.createFolder(prefix)` / `getSharedFolder(name)` | a new folder, or the one folder of that name, in this JVM's root `<java.io.tmpdir>/evernifecore-tests/jvm-*`. The JVM deletes its root on exit, and the next one deletes roots older than 1 hour, for what a writer still held. `ECoreTestWorld` keeps its core and inventory owner in shared folders, so worlds of one JVM reuse them. A plugin's build sets nothing for this; only a `Files.createTempDirectory` of its own stays outside |
 | `Locales.retext(plugin, key, lang, text)` | gives a registered message another text in one language, as an admin's lang file edit would, until the returned `Retext` closes (try-with-resources) |
 | `Economies.inMemory().balance(uuid, amount).build()` | a working `money` bridge; `Economies.absent()` is none at all; `Economies.currency(id[, kinds])` a currency of its own ([Economy](#economy)) |
 | `EventBuses.mirroring()` / `mirroring(handler)` | an [event bus](Events) that mirrors into its audiences without being the global one; the second form gives it an `ECEventExceptionHandler` of its own |

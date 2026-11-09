@@ -209,12 +209,17 @@ framework's command-line client, one call per step. For each Minecraft flavor (`
    (`mc_start` with `wait=false`, then `mc_hmc_start` on the still-starting server, which connects once the
    server is healthy) - then reads the boot's `plugins` and `linkage_errors` from `mc_status`, ops the
    player, arms `/ecc click` and has it click a block;
-3. `ecc run all`, then `ecc write all`;
+3. `ecc run all`; then the player really throws, with `Q` and `Ctrl+Q`, inside the scenarios of `RealDropCases`
+   (`/ecc drop arm|sample|finish`, since `HumanEntity#dropItem(boolean)` only exists from 1.16); then `ecc write all`,
+   whose `regions` half reads those verdicts and fails if the player never threw. The throws come after the run half
+   because they leave the drop listener up through its idle time;
 4. opens each of the 18 screens of the driver's `SCREENS` (the suite's 19 minus `shop`) and records both
    sides: what the server says is open (`screen/<screen>.server.json`) and what the client drew (`screen/<screen>.client.json`);
 5. restarts the server, reconnects the player, waits until the server sees it online, `ecc read all`;
 6. collects the markers through the framework's event reader into `events.ndjson`, copies the plugin's
-   NDJSON reports, and stops everything.
+   NDJSON reports, and stops everything. A `Removing existent` WARN past the stop marker of a server log fails the flavor:
+   it is a plugin's own command outliving its stop. Those before the marker are commands taken from others at boot, and
+   are only noted (`biomeinfo` from WorldEdit, `list` from the server).
 
 On `crucible-1.7.10` the driver also drops the WorldEdit-GTNH mod into `mods/` (the only WorldEdit there that keeps
 tile entities), so the boot warning for a 1.7.10 server with the WorldEdit plugin and no mod never shows in the matrix:
@@ -224,7 +229,9 @@ The Hytale flavor `hytale-0.7.1` is run only when named (`--flavors hytale-0.7.1
 
 1. boots the server with the core, `ECoreConformance` and the framework's Hytale harness routed into
    `mods/`; the flavor fails unless `EverNife:ECoreConformance` enabled;
-2. joins the framework's synthetic player (`player_join`) - there is no headless Hytale client;
+2. joins the framework's synthetic player (`player_join`) - there is no headless Hytale client - and has it really
+   leave and come back twice (`player_leave`, `player_join`): holding its inventory (`/ecc hold-quit`), then with a delivery
+   waiting (`/ecc login-claim`). The suites read both later;
 3. `ecc run all --player <bot>` and waits for the eight `suite_end` markers;
 4. reads what only the player's side shows - the `deny-entry` message, the count of break denials, the
    outline's particle packets, the screen's `CustomPage` packets (an open and at least one update) - off the

@@ -5,7 +5,7 @@ in the `hytale` module and provides the same `common` core to a Hytale server th
 `IPlatform` implementation.
 
 > **Maturity.** The Hytale port is **under active development**. It mirrors the Bukkit bootstrap, and
-> its region protection is proven on a real 0.7.1 server by `ECoreConformance` (flavor `hytale-0.7.1`,
+> its region protection is proven on a real 0.7.6 server by `ECoreConformance` (flavor `hytale-0.7.6`,
 > see [[In-Server Conformance|In-Server-Conformance]]); other subsystems have not had the real-server
 > validation the Bukkit platform has. The Bukkit platform is the mature, validated target.
 
@@ -275,7 +275,7 @@ click or dismissal hops back. So `open` promises the window before the server sh
 between closes the view as `DISCONNECTED`. `Screens.closeAll()` / `closeOwnedBy(owner)` from the shutdown thread hop
 to that thread too, so each `onClose` runs where its screen lives; the call waits up to 5 s.
 
-The `screen` suite of the `hytale-0.7.1` conformance flavor proves this on a live server through the page manager
+The `screen` suite of the `hytale-0.7.6` conformance flavor proves this on a live server through the page manager
 (see [[In-Server Conformance|In-Server-Conformance]]). The synthetic player there swallows the pages: that a
 client draws them is checked with a real client and `/ecc screen sample <player>`.
 
@@ -323,5 +323,5 @@ optional dependencies on the PlaceholderAPI and VaultUnlocked Hytale plugins.
 - [[Java Versions and Toolchains|Java-Versions-and-Toolchains]] - why Hytale is plain Java 25.
 - [[Building from Source|Building-from-Source]] - `:hytale:shadowJar` and the Hytale repositories.
 - [[Storage Backends]] - the `storage.yml` backend picker (and the MySQL caveat above).
-- [[In-Server Conformance|In-Server-Conformance]] - the `hytale-0.7.1` flavor that proves the regions on a real server.
+- [[In-Server Conformance|In-Server-Conformance]] - the `hytale-0.7.6` flavor that proves the regions on a real server, and a persistent hold over its restart.
 - [[Gotchas and Pitfalls|Gotchas-and-Pitfalls]] - what the public Hytale API leaves the regions unable to stop.

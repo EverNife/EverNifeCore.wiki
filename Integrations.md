@@ -89,9 +89,9 @@ neither of which takes part in protection.
   breaks, hits and places (blocks, and with `nbt` their block entity - a chest's items - but no entities). Fire, fluids and pistons are not recorded.
   `restoreJournal(region, blocksPerTick)` puts it back in reverse order, a budget per tick on the world thread; what a
   stop leaves undone stays in the journal. `TrackChangesSettings` choose `persistence` (`MEMORY`, the default, or
-  `DISK`: `<owner data>/regions/terrain/<region>/journal.json`) and the content (`blocks`, `nbt`, `entities`, all on).
+  `DISK`: `<owner data>/region-terrain/<region>/journal.json`) and the content (`blocks`, `nbt`, `entities`, all on).
 - **Snapshots.** `snapshot(region[, TerrainContent])` saves the region's bounding box as
-  `<owner data>/regions/terrain/<region>/<stamp>.<ext>`, keeping the `getSnapshotRetention()` newest (3 unless set).
+  `<owner data>/region-terrain/<region>/<stamp>.<ext>`, keeping the `getSnapshotRetention()` newest (3 unless set).
   On Bukkit it is a WorldEdit `.schem` (`.schematic` on WorldEdit 6) plus a `.entities` file beside it, with the tile
   entities' data left out when `nbt` is off (on 1.7.10 that data is kept only with WorldEdit Forge, above); without WorldEdit it fails, naming WorldEdit and the journal (listing
   still works). On Hytale it is a `.prefab.json` written by the server's `PrefabStore` with the box's prefab-copyable

@@ -225,19 +225,28 @@ On `crucible-1.7.10` the driver also drops the WorldEdit-GTNH mod into `mods/` (
 tile entities), so the boot warning for a 1.7.10 server with the WorldEdit plugin and no mod never shows in the matrix:
 that warning is pinned by the unit test `WorldEditForgeTest` (`WorldEditForge.bootWarning`), not by a server.
 
-The Hytale flavor `hytale-0.7.1` is run only when named (`--flavors hytale-0.7.1`) and goes another way:
+The Hytale flavor `hytale-0.7.6` is run only when named (`--flavors hytale-0.7.6`) and goes another way:
 
 1. boots the server with the core, `ECoreConformance` and the framework's Hytale harness routed into
    `mods/`; the flavor fails unless `EverNife:ECoreConformance` enabled;
 2. joins the framework's synthetic player (`player_join`) - there is no headless Hytale client - and has it really
    leave and come back twice (`player_leave`, `player_join`): holding its inventory (`/ecc hold-quit`), then with a delivery
    waiting (`/ecc login-claim`). The suites read both later;
-3. `ecc run all --player <bot>` and waits for the eight `suite_end` markers;
+3. `ecc run all --player <bot>` and waits for the nine `suite_end` markers;
 4. reads what only the player's side shows - the `deny-entry` message, the count of break denials, the
    outline's particle packets, the screen's `CustomPage` packets (an open and at least one update) - off the
    framework's view of the player;
-5. copies the `[ECoreConformance] <suite>/<case>` lines of the server log into the flavor's
-   `summary.md` and the NDJSON reports, and stops the server. There is no restart.
+5. `ecc write all`, where only `platform` has a half: `held-inventory-write` holds the `INVENTORY` with
+   `HoldOptions.persistent().onQuit(QuitPolicy.keepFor(1h))` over a stack with metadata and a piece of armor, and leaves on
+   disk this JVM's start, the inventory during the hold and the items held;
+6. `mc_restart`, whose `shutdown_reason` lands in `summary.md`. The synthetic player does not survive it, so he joins again
+   (`player_join`) before `ecc read all`: `held-inventory-read` fails unless the JVM start moved, the inventory was empty during
+   the hold, and the items came back on that join;
+7. copies the `[ECoreConformance] <suite>/<case>` lines of the server logs into the flavor's
+   `summary.md` and the NDJSON reports, and stops the server.
+
+The synthetic player goes through `Universe.addPlayer`, so no `PlayerSetupConnectEvent` loads his login sections: each join
+logs the core's `connected WITHOUT his login's PlayerData` WARN and takes its retry path.
 
 The harness answers each teleport for the synthetic player, as a client would; the suite only reads whether
 one is still pending (`HyWorld.isTeleportPending`) - see [[Gotchas and Pitfalls|Gotchas-and-Pitfalls]].
@@ -292,11 +301,11 @@ python -I conformance/scripts/conformance-matrix.py                       # all 
 python -I conformance/scripts/conformance-matrix.py --flavors paper-1.21.1 --keep
 
 ./gradlew :hytale:shadowJar :conformance:hytale:shadowJar
-python -I conformance/scripts/conformance-matrix.py --flavors hytale-0.7.1
+python -I conformance/scripts/conformance-matrix.py --flavors hytale-0.7.6
 
 # everything at once (the default parallelism is the number of flavors asked)
 python -I conformance/scripts/conformance-matrix.py \
-    --flavors crucible-1.7.10,mohist-1.12.2,mohist-1.16.5,arclight-1.21.1,paper-1.21.1,hytale-0.7.1
+    --flavors crucible-1.7.10,mohist-1.12.2,mohist-1.16.5,arclight-1.21.1,paper-1.21.1,hytale-0.7.6
 ```
 
 Output in `build/conformance/`: one folder per flavor (`events.ndjson`, `reports/`, `screen/`,

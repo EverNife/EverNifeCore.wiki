@@ -198,8 +198,9 @@ gate the region node uses (`VerbPermissionBase`). Every message is `@FCLocale` E
 
 ## Rewards
 
-`br.com.finalcraft.evernifecore.logic.reward` pays a group - or any `ProgressOwner` - by one `RewardRule`, without a
-quest. A quest, a duel, a colony and a party all pay through the same `Rewards.pay(rule, context)`. The core does not
+`br.com.finalcraft.evernifecore.logic.reward` pays a group - or any `ProgressOwner` - by a `RewardTable` of
+`RewardRule` steps, without a quest. A quest, a duel, a colony and a party all pay through the same
+`RewardTable.pay(context)` ([Rewards](Rewards)). The core does not
 know who contributed or whose action closed it: the caller measures both and hands them in through `RewardContext`. A
 payment described as participants of a declared occasion (a raid stage, an arena wave) is a scene: see
 [Rewards](Rewards).
@@ -222,7 +223,7 @@ split never pays more than the whole; the currency then rounds what it gives. An
 
 Every payment (applied or delivered) posts a `RewardPaidEvent` (`getMember()`, `getShare()`, `isDelivered()`) and writes
 an `AuditKind.REWARD_PAID` line in the caller plugin's `AuditLog` when it has one open. `pay` completes, once every
-effect applied or was kept, with the share each paid member got - delivered included, forfeited left out. It refuses
+effect applied or was kept, with a `RewardReceipt`: per step, each member's share, amount and status. It refuses
 `role:` on an owner that is not a group with a message naming `ProgressOwner.group(id)`. Any thread.
 
 ```java
@@ -237,7 +238,8 @@ RewardRule rule = RewardRule.builder()
         .absent(Absence.deliver())
         .effects(Effects.parseList(plugin, rewardNode, Window.getServerZone()))
         .build();
-Rewards.pay(rule, ctx).thenAccept(paid -> paid.forEach((uuid, share) -> log(uuid, share)));
+RewardTable.of(Collections.singletonList(rule)).pay(ctx)
+        .thenAccept(receipt -> receipt.getStep(0).getLines().forEach(line -> log(line.getMember(), line.getShare())));
 ```
 
 The same rule as a quest writes it, read by `RewardRule.parse(plugin, node)` (a bare name is `{type: <name>}`; a piece

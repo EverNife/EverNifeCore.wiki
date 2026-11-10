@@ -157,9 +157,12 @@ through `quest-status` answer LOCKED where the loop closes, and the chain is log
 for a refusal, or null to keep the core's.
 
 `rewards:` is a list of `logic.reward` `RewardRule`s (`eligibility`, `distribution`, `absent: deliver | forfeit`,
-`moment: on-complete | on-window-end | on-owner-gone`), paid by `Rewards.pay` with the contributions and the last actor
-the engine measured - see [Groups - Rewards](Groups#rewards). The quest adds one piece of its own:
-`completed-objective` (only who counted on that objective).
+`moment: on-complete | on-window-end | on-owner-gone`), read into a `RewardTable` (`Reward.getTable()`) and paid by it,
+step after step, with the contributions and the last actor the engine measured - see [Groups - Rewards](Groups#rewards)
+and [Rewards](Rewards). The file is the same as before the table. The quest adds one piece of its own:
+`completed-objective` (only who counted on that objective). A quest has no scene and no occasion, so `mark` is refused
+in its rewards; `once: true`, `name`, `any-of` and `not`, `offline:` and `{amount}`/`{share}` serve it. A step asking
+for `role:` on a quest whose owner is not a group stops the whole reward before anything is paid, with a warning.
 
 ## Pools
 

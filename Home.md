@@ -46,6 +46,7 @@ This wiki is the **developer guide**.
 | Talk to a player in a tree of gated options (NPC, region)     | [Dialogues](Dialogues)                                             |
 | Charge, pay and read balances on any economy plugin           | [Economy](Economy)                                                 |
 | Multiply a gain for a while (VIP, events, bought x2)          | [Boosters](Boosters)                                               |
+| Pay a raid stage, a wave or a race place by a reward table    | [Rewards](Rewards)                                                 |
 | Keep what did not fit for the player to claim later           | [Deliveries](Deliveries)                                           |
 | Record who paid what to whom                                  | [Audit Log](Audit-Log)                                             |
 | Prices that move with use, goals filled together              | [Dynamic Values](Dynamic-Values)                                   |

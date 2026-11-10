@@ -209,15 +209,15 @@ A rule is five pieces plus its effects:
 
 | Piece | Stock (`evernifecore:<name>` in `Rewards.registry()`, "reward-piece") | Default |
 |---|---|---|
-| eligibility (all must accept) | `any-member`, `online`, `present` (in the owner's region/world; online for a group or a player), `role: leader\|<role>` (group owners only), `last-actor`, `contribution-at-least: N`, `contribution-share: 60%` (of total / contributors), `top: K`, `condition: <Condition>` | `any-member` |
+| eligibility (all must accept) | `any-member`, `online`, `present` (in the owner's region/world; online for a group or a player), `role: leader\|<role>` (group owners only), `last-actor`, `contribution-at-least: N`, `contribution-share: 60%` (of total / contributors), `top: K`, `condition: <Condition>`, `any-of` / `not` (nesting others under `of:`), `mark` (scene participants only, see [Rewards](Rewards)) | `any-member` |
 | distribution | `each` (the whole reward to everyone), `split-equal`, `proportional` (to the contribution), `top-takes-all`, `tiers: [50%, 30%, 20%]` | `each` |
 | absent (an eligible member offline at pay time) | `deliver` (a pending delivery, claimed on the next login), `forfeit`, `redistribute` (among the online eligible, by the same distribution) | `deliver` |
 | moment | `on-complete`, `on-window-end`, `on-owner-gone` - a `pay` whose `RewardContext` trigger the moment does not take pays nothing and posts nothing | `on-complete` |
 | leaver / joiner | `leaver: keeps\|forfeits` (does a contributor who left stay a candidate), `joiner: from-now\|inherits-zero` | `keeps`, `from-now` |
 
 The candidates are the owner's members (offline included for a group) plus every contributor while the leaver keeps.
-Each eligible member gets the rule's effects multiplied by its share (`Effect.withShare`: `money`, `exp-points`,
-`give-item` divide; an effect without an amount goes whole). A split share is cut at 10 places, never rounded up, so a
+Each eligible member gets the rule's effects multiplied by its share (`Effect.withShare`: only `money` and `add` divide -
+`add` on `exp-points` included; `give-item`, `set` and every effect without an amount go whole). A split share is cut at 10 places, never rounded up, so a
 split never pays more than the whole; the currency then rounds what it gives. An offline member's share runs with the
 `evernifecore:pending` destination, so an amount or an item becomes one pending delivery from the caller.
 
@@ -264,7 +264,8 @@ The five modes the owner listed, each a named case of `RewardsTest`:
 | split equally, offline included | `any-member` | `split-equal` | `deliver` |
 
 A plugin adds a piece by registering a `TypeDescriptor<RewardPiece>` on `Rewards.registry()` (its role comes from the
-interface it implements: `Eligibility`, `Distribution`, `Absence`, `Moment`, `RewardMembership`); a piece that reads
+interface it implements: `Eligibility`, `Distribution`, `Absence`, `Moment`, `RewardMembership`; `TypeDescriptor.Builder.category("<role>")` files it under that role in a
+[rewards export](Rewards#the-export-format-format-1)); a piece that reads
 another engine's state reads it through `RewardContext.getAttribute(key)`, which its caller filled. A test opens a
 `GroupWorld` and a `LogicWorld` together (one clock, one online list; `deliveries()` and `auditLog()` from the
 `LogicWorld`, which registers the pieces with its stock).

@@ -151,7 +151,7 @@ no `RewardPaidEvent` and writes no audit line.
 
 Every effect of a member's payment reads `{amount}` - what the step's effects with an amount give that member, after
 the distribution (`Effect.getAmount`, answered by `money`; summed when there are several) - and `{share}`, its part of
-the step, 0-1:
+the step, 0-1. `add` divides by the share too but has no amount, so `{amount}` does not count it:
 
 ```yaml
 - distribution: proportional

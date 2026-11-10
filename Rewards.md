@@ -3,7 +3,7 @@
 `br.com.finalcraft.evernifecore.logic.reward` pays a `RewardTable` - an ordered list of steps, each a `RewardRule` -
 through `RewardTable.pay(context)`. A step itself (eligibility, distribution, absent, moment, leaver/joiner, effects) is
 described in [Groups](Groups#rewards); this page covers how a plugin describes **who takes part** in a payment and
-**what its texts read** (the scene and the occasion), the table and its receipt, and tables keyed by phase.
+**what its texts read** (the scene and the occasion), the table and its receipt, tables keyed by phase, and the command node a plugin mounts to export and simulate them.
 
 ## Occasion
 
@@ -187,4 +187,133 @@ that is no phase is refused listing the forms, worded with the occasion's `phase
 ```java
 PhasedRewardTable waves = PhasedRewardTable.parse(plugin, waveCleared, config.get("rewards"));
 waves.getTable(wave).pay(RewardContext.builder(Caller.of(plugin, "wave"), ProgressOwner.global()).scene(scene).build());
+```
+
+## The command node: `export` and `simulate`
+
+The core has no reward command. A plugin mounts `RewardCommandNode` (`logic.reward.command`) under its own command,
+in the mold of `RegionCommandNode`, and hands it its occasions and where each one's rewards are read from:
+
+```java
+@FinalCMD(aliases = "raid")
+public class RaidCommand {
+    @FinalCMD.Node(subcmd = "rewards", permission = "raid.rewards")
+    private final RewardCommandNode rewards = new RewardCommandNode(ecPluginData, "raid.rewards")
+            .occasion(STAGE_WON, () -> config.getNode("Rewards.stage-won"));
+}
+```
+
+The supplier answers the occasion's map of phase keys (what `PhasedRewardTable.parse` reads) and is asked again on
+every verb, so an edited and reloaded file is what shows. An occasion of another plugin, or one added twice, is
+refused. The mount's permission is the door; the `permissionBase` (optional) adds `<base>.export` and
+`<base>.simulate`. The node sees nothing but what the plugin gave it: there is no server-wide list of occasions.
+
+- **`/raid rewards export`** writes `<raid data folder>/export/rewards.json` and answers with its absolute path.
+- **`/raid rewards simulate <occasion> <phase>`** reads the occasion's rewards, takes the table of `<phase>` and prints
+  the receipt of its `preview` on the occasion's sample scene (`RewardOccasion.Builder.sample`): one line per step
+  (index from 0, `name`, how many members; `once, from the console`; or `does not pay at this moment`) and one per
+  member (name, share, `{amount}`, `online`/`delivered`/`lost`/`redistributed`). Nothing is applied - no effect, no
+  delivery, no event, no audit line. `<occasion>` completes with the node's occasions; an unknown one is answered with
+  the list; rewards that do not read are answered with the load error.
+
+### The export format (`format` 1)
+
+The export is the input of the reward editor; this section is its contract. It is the plugin's config **already read
+into JSON**: YAML anchors and aliases come resolved, so the editor writes back YAML without them.
+
+| Field | What it holds |
+|---|---|
+| `format` | `1`, the version of this shape (`RewardCommandNode.FORMAT`). A field that changes meaning or goes away bumps it. |
+| `plugin` | The name of the plugin that mounted the node. |
+| `platform` | `IPlatform.getPlatformProviderId()` of the server that wrote it. |
+| `types` | The types a reward can write, by kind: `effect`, `condition`, `variable`, and the reward pieces by role - `eligibility`, `distribution`, `absence`, `moment`, `membership`. A piece whose plugin did not declare its role (`TypeDescriptor.Builder.category`) lands under `reward-piece`. Every registered type is listed, whoever registered it; registration order. |
+| `effect-modifiers` | The keys every effect takes besides its own params (`delay`, `chance`, `if`, `repeat`, `every`, `as`, `target`, `scope`, `to`, `offline`), each shaped as a param. |
+| `always-accepted` | The `{variables}` every reward text reads (`RewardOccasion.ALWAYS_ACCEPTED`). |
+| `occasions` | The node's occasions, in the order they were added. |
+
+A **type** (`TypeReference.toJson`): `key` (`owner:name`), `name` (the bare name a definition writes), `category` (its
+role, or null), `registered-by` (plugin name), `aliases`, `description`, `platforms` (empty = every platform), `sources`
+(event sources), `capabilities` (player capabilities), `unsupported` (why THIS server cannot run it, or null) and
+`params`.
+
+A **param**: `name`, `kind` (`STRING`, `NUMBER`, `BOOLEAN`, `DURATION`, `TEXT`, `ID`, `LIST`, `NODE`, `NODE_LIST`,
+`WINDOW`, `OWNER`), `required`, `default` (null for none; a number as a number, a duration in seconds as `"600s"`),
+`one-of` (the accepted values; empty = any), `nested` (for `NODE`/`NODE_LIST`, the kind its children are read by:
+`condition`, `reward-piece`, ...; else null) and `description`.
+
+An **occasion**: `id`, `phase` (what its keys count), `marks`, `variables`, `sample` (`participants`: `uuid`, `name`,
+`contribution`, `marks`; `variables`: name to text) and `rewards` (the supplier's JSON, as is; null when it answers
+none).
+
+An excerpt of a real export, written by `RewardCommandNodeTest` for a raid mounted over `raid-stage-5.yml`
+(lists cut with `...`):
+
+```json
+{
+  "format" : 1,
+  "plugin" : "FakeRaid",
+  "platform" : "test",
+  "types" : {
+    "effect" : [ ... ],
+    "condition" : [ ... ],
+    "variable" : [ ... ],
+    "eligibility" : [ {
+      "key" : "evernifecore:mark",
+      "name" : "mark",
+      "category" : "eligibility",
+      "registered-by" : "EverNifeCore",
+      "aliases" : [ ],
+      "description" : "The participants of the scene carrying a mark; only on a rule read under an occasion that declares it.",
+      "platforms" : [ ],
+      "sources" : [ ],
+      "capabilities" : [ ],
+      "unsupported" : null,
+      "params" : [ {
+        "name" : "mark",
+        "kind" : "ID",
+        "required" : true,
+        "default" : null,
+        "one-of" : [ ],
+        "nested" : null,
+        "description" : "A mark the occasion declares, e.g. alive."
+      } ]
+    }, ... ],
+    "distribution" : [ ... ],
+    "absence" : [ ... ],
+    "moment" : [ ... ],
+    "membership" : [ ... ]
+  },
+  "effect-modifiers" : [ ..., {
+    "name" : "offline",
+    "kind" : "STRING",
+    "required" : false,
+    "default" : "run",
+    "one-of" : [ "run", "skip", "on-login" ],
+    "nested" : null,
+    "description" : "With the player offline: apply now, skip it, or wait for the next login; a command run as: player waits by default."
+  } ],
+  "always-accepted" : [ "player", "player-uuid", "owner", "caller", "amount", "share" ],
+  "occasions" : [ {
+    "id" : "stage-won",
+    "phase" : "stage",
+    "marks" : [ "alive", "dead" ],
+    "variables" : [ "stage", "faction", "boss" ],
+    "sample" : {
+      "participants" : [ {
+        "uuid" : "8b6d73e0-3d96-49c6-a7c4-dbc24286c74d",
+        "name" : "Ana",
+        "contribution" : 900,
+        "marks" : [ "alive" ]
+      }, ... ],
+      "variables" : { "stage" : "5", "faction" : "Dragons", "boss" : "MewTwo" }
+    },
+    "rewards" : {
+      "5" : [ {
+        "name" : "congrats",
+        "effects" : [ { "type" : "message", "text" : "Congrats! Stage {stage} beaten! {boss} is down." } ]
+      }, ... ],
+      "default" : [ ... ]
+    }
+  } ]
+}
 ```

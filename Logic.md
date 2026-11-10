@@ -328,7 +328,9 @@ see [Logging & Debug Modules](Logging-and-Debug-Modules)) writes the same lines 
 core's folder - one file per kind (`condition`, `cost`, `effect`, `owner`, `variable`), or only the one named - with
 a table per registered type: who registered it, aliases, description, parameters with kind, required and default,
 platforms, sources, capabilities and whether this platform runs it. The page describes the server it ran on,
-third-party types included.
+third-party types included. A type that plays one part of its kind (`TypeDescriptor.Builder.category`, e.g. a
+reward piece's role) shows it as `Category`. The same facts as data are `TypeReference.toJson(registry, descriptor)`,
+which a plugin's [rewards export](Rewards#the-command-node-export-and-simulate) writes.
 
 ## Testing
 

@@ -106,6 +106,7 @@ Every effect takes the **modifiers**, read by the engine and never by the type:
 | `target: self\|group\|region-players\|world-players\|online-players` | whom it applies to; each target gets its own derived context, its owner's provider lists them. `online-players` is every online player (the members of `ProgressOwner.global()`), whatever the owner of the context |
 | `scope: permanent\|held` | `held` holds the change for the context's `StateHolder` and gives it back when it lets go - only for a holdable type |
 | `to: <destination>` | where what the effect gives goes: `inventory`, `pending` or a plugin's destination - only for a type that hands something over (`give-item`, `money`); see [Deliveries](Deliveries#destinations) |
+| `offline: run\|skip\|on-login` | what it does for a player owner with no player online - any effect; see [Offline players](#offline-players) |
 
 ### `scope: held`
 
@@ -246,14 +247,36 @@ effects:
   - { type: teleport, world: world, x: 100, y: 65, z: -20, chance: 0.5, if: { type: permission, node: shop.vip.teleport } }
 ```
 
-## `command` for an offline player
+## Offline players
 
-A `command` whose context has a player owner and no player (a reward's offline member, a `delay:` that ended with the player
-gone) follows its own `offline` key, and that beats the `pending` destination of `Absence.deliver()`:
+`offline: run | skip | on-login` is a modifier of **every effect** (`EffectModifiers.getOffline()`), not a parameter of
+one type. It decides when the context has a player owner and no player (a reward's offline member, a `delay:` that ended
+with the player gone), with `target: self`, and it beats the `pending` destination of `Absence.deliver()`:
+
+- `skip`: nothing applies, nothing waits, `EFFECT_SKIPPED` is audited.
+- `on-login`: the effect's node waits as a delivery, applied on the next login's claim with the variables the context
+  had written (a reward scene's `{stage}` and `{player}`). A share of an amount split among members cannot wait (its
+  node says the whole amount) and is dropped audited `DEFERRED_DROPPED`.
+- `run`, or nothing written: the effect applies as it would - a `message` without a player fails audited, a `money` goes
+  to the pending destination, a delayed effect whose player left waits or drops as the deferred-effect sink says.
 
 ```yaml
 effects:
-  - type: command                 # offline: run is the default: now, from the console
+  - type: message
+    text: "Stage {stage} cleared"
+    offline: on-login             # reaches the player on the next login
+  - type: message
+    text: "Thanks for joining!"
+    offline: skip                 # an offline player gets nothing, and the skip is audited
+```
+
+### `command` for an offline player
+
+A `command` decides without `offline` too: as the console it runs now, as `as: player` it waits for the login.
+
+```yaml
+effects:
+  - type: command                 # no offline: now, from the console
     command: "eco give {player-uuid} 100"
   - type: command
     command: "give {player} minecraft:diamond 1"

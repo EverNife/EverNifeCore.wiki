@@ -5,10 +5,11 @@ becomes a **pending delivery** instead of being lost. The core keeps them (packa
 `br.com.finalcraft.evernifecore.logic.delivery`), in each player's `deliveries` section: it is the one piece of
 engine state the core keeps for plugins.
 
-Most plugins never call it: the stock `give-item` effect already does it. So does a `command` with `offline: on-login` (or
-`as: player`): the line waits as a delivery, as written, and runs on the claim (the login), where `{player}` resolves to the
-name of that login. By default a `command` for an offline player runs now instead, whatever `Absence.deliver()` says: see
-[Logic](Logic#command-for-an-offline-player).
+Most plugins never call it: the stock `give-item` effect already does it. So does any effect with `offline: on-login` (and a
+`command` with `as: player`): the line waits as a delivery, as written, with the variables its context had written
+(`Delivery.getVariables()`), and runs on the claim (the login), where an unwritten `{player}` resolves to the name of that
+login. By default a `command` for an offline player runs now instead, whatever `Absence.deliver()` says: see
+[Logic](Logic#offline-players).
 
 ```yaml
 # a quest reward, read with Effects.parseList(caller, node, zone)

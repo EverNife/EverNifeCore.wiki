@@ -62,5 +62,54 @@ It carries the member (online) or its uuid as owner with the pending destination
 participant's `{player}`. So `condition: { type: compare, variable: stage, op: '>=', amount: 5 }` reads the scene's
 stage: `compare` reads a variable written in the context before a registered one, as a resolved text does.
 
-A pending delivery (an offline member's share kept for the next login) stores the effects, not the context: a text
-in it resolves with the context of the claim.
+A pending delivery (an offline member's share kept for the next login) stores the effects and the variables the
+context had written (`Delivery.getVariables()`): on the claim, `{stage}` and `{player}` resolve as the scene had them -
+the participant's name, not the login's - and anything else reads the claiming player.
+
+## Choosing participants: `mark`, `any-of`, `not`
+
+```yaml
+eligibility: { type: mark, mark: alive }                 # the participants carrying the mark
+eligibility:
+  type: any-of                                           # whoever one of the list accepts
+  of: [ { type: mark, mark: mvp }, { type: top, count: 3 } ]
+eligibility: { type: not, of: { type: mark, mark: alive } }   # whoever the inner one does not accept
+```
+
+- **`mark`** reads the scene's participants: nobody without a scene. Read under an occasion, a mark it does not declare
+  is refused with the declared ones listed; read with no occasion (`RewardRule.parse(plugin, node)`, a quest) any
+  `mark` is refused - also one nested in `any-of`/`not`.
+- **`any-of`** and **`not`** nest any eligibility (`of:` is a list for `any-of`, one node for `not`) and serve any rule,
+  a quest's included. In code: `Eligibility.mark("alive")`, `Eligibility.anyOf(...)`, `Eligibility.not(...)`.
+
+## `once: true`
+
+```yaml
+- name: stage-announcement
+  once: true
+  effects:
+    - { type: command, command: "broadcast Stage {stage} cleared" }
+```
+
+The effects apply **one time**, on the main thread, from the console: no player, the reward's attributes and the
+scene's variables - even when the scene has no participant. `Rewards.pay` completes with an empty map, posts no
+`RewardPaidEvent` and writes one `REWARD_PAID` audit line. With `eligibility`, `distribution`, `absent`, `leaver` or
+`joiner` the rule is refused on load, the message naming the key, why it does not apply and the way out. A `target`
+(`online-players`) is the way to reach players from a `once` rule.
+
+## `name`
+
+`name: bonus-alive` is optional; `RewardRule.getName()` returns it and the `REWARD_PAID` audit line of every payment of
+the rule starts with `reward 'bonus-alive'`.
+
+## `target` inside a rule
+
+An effect with a `target` other than `self` in a rule that is not `once` logs a warning on the caller's log, naming the
+rule (`step 'everyone-online'`) and the target: the eligibility picks N members and the effect reaches its targets once
+per member - N times. Write `once: true`, or drop the `target`.
+
+## `offline:` on any effect
+
+Every effect takes `offline: run | skip | on-login` (see [Logic](Logic#offline-players)): for an offline member,
+`skip` applies nothing and audits `EFFECT_SKIPPED`, `on-login` keeps the effect as a delivery claimed on the next login
+(with the scene's variables, above). A `message` to an offline participant writes `offline: on-login` to reach them.

@@ -181,6 +181,48 @@ VirtualChestStorage.of(player.getUniqueId()).thenAccept(chest ->
 > that door the moment it becomes somebody's. The registered codec already goes through it; you only
 > write it when you decode a `StoredInventory` yourself.
 
+## Blocking on a core future: the warning
+
+A `join()` or `get()` on a future the core handed out, made on a server thread while that future is still pending,
+logs one WARN line when the wait ends:
+
+```text
+[WARNING] A join() on an EverNifeCore future blocked the server thread for 230 ms at
+  com.example.shop.ShopCommand.onBuy(ShopCommand.java:42). The server cannot tick while it waits: take the value with
+  thenAccept(...) and come back with ECScheduler.onMainThread(...) instead of calling join() there.
+```
+
+- **Reading it.** `at ...` is the frame that called `join()`/`get()` (the first one outside the watch and
+  `java.util.concurrent`) - your code, or the core method that waited. The milliseconds are how long the tick stood
+  still. A server thread is `ECScheduler.isServerThread()`: Bukkit's server thread; on Hytale the core's main thread
+  or any world's thread.
+- **When it stays quiet.** A future that is already complete (a cached section) costs one check and logs nothing; a
+  wait on any other thread (an async task, a virtual thread) logs nothing.
+- **Spam.** One line per calling frame per 60 s. The waits in between are counted, and the next line after the window
+  says `(and N more time(s) from there since the last warning, the longest X ms)`.
+- **What is watched.** The futures of `PlayerController` and `PlayerData` (sections, account sections, lookups,
+  logins, saves), `ECScheduler.supplyAsyncFuture` / `runAsyncFuture`, and what a plugin derives from them
+  (`thenApply`, `thenCompose`, ...; on a Java 8 server only the common derivations, the `...Async` and
+  `...Either`/`...Both` forms are not). Another subsystem's future is not watched yet; core code that hands one out
+  wraps it with `BlockingJoinWarning.watch(future)` or creates it with `BlockingJoinWarning.newFuture()`. The type
+  stays `CompletableFuture`.
+
+**Leaving it** - do not wait on the server thread; continue when the value arrives and hop back:
+
+```java
+// before: stalls the tick until storage answers
+JobsSection jobs = PlayerController.getPDSection(uuid, JobsSection.class).join();
+player.sendMessage("Level " + jobs.getLevel());
+
+// after: the tick goes on; the message is sent on the main thread once the section is there
+PlayerController.getPDSection(uuid, JobsSection.class)
+        .thenAccept(jobs -> ECScheduler.onMainThread(() -> player.sendMessage("Level " + jobs.getLevel())));
+```
+
+A `join()` that is right where it is (an async task, a shutdown that must wait) runs off the server thread and never
+warns. In tests, `Platforms.mainThreadInline()` makes the thread that built the `ECoreTestWorld` the server thread, so a
+test's own `join()` on a pending core future logs the line too.
+
 ## Async configuration saves
 
 There is no dedicated periodic save thread on this branch. Configuration files persist through

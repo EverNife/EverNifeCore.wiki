@@ -37,6 +37,7 @@
 - [NPCs](Npcs)
 - [Logic](Logic)
 - [Quests](Quests)
+- [Rewards](Rewards)
 - [Provenance](Provenance)
 - [Scheduler & Threading](Scheduler-and-Threading)
 - [Items & NBT](Items-and-NBT)

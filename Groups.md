@@ -200,7 +200,9 @@ gate the region node uses (`VerbPermissionBase`). Every message is `@FCLocale` E
 
 `br.com.finalcraft.evernifecore.logic.reward` pays a group - or any `ProgressOwner` - by one `RewardRule`, without a
 quest. A quest, a duel, a colony and a party all pay through the same `Rewards.pay(rule, context)`. The core does not
-know who contributed or whose action closed it: the caller measures both and hands them in through `RewardContext`.
+know who contributed or whose action closed it: the caller measures both and hands them in through `RewardContext`. A
+payment described as participants of a declared occasion (a raid stage, an arena wave) is a scene: see
+[Rewards](Rewards).
 
 A rule is five pieces plus its effects:
 

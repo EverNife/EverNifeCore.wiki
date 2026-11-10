@@ -221,6 +221,12 @@ refused. The mount's permission is the door; the `permissionBase` (optional) add
 The export is the input of the reward editor; this section is its contract. It is the plugin's config **already read
 into JSON**: YAML anchors and aliases come resolved, so the editor writes back YAML without them.
 
+The reward editor is a local static page, kept outside this repository: it opens the export from disk, repeats the
+load's refusals in the browser, simulates a phase on the occasion's sample (the receipt `preview` gives) and writes the
+occasion's YAML back. `RewardEditorRoundTripTest` proves the core reads what it writes: the fixtures under
+`common/src/test/resources/rewards/editor/` are an export of the test raid and the YAML the editor wrote from it, as
+read and after one edit.
+
 | Field | What it holds |
 |---|---|
 | `format` | `1`, the version of this shape (`RewardCommandNode.FORMAT`). A field that changes meaning or goes away bumps it. |

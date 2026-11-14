@@ -106,8 +106,27 @@ counted), `getJoin()`, `explain()` (`duels:win x2.5 (sum-bonus cap 3)` and one l
 ## Who applies a booster
 
 The core multiplies nothing on its own: the stock `money` effect and cost pay what they say, and a shop sale is boosted
-only by the domains its offer names (`Offer.Builder.boostedBy(domain...)`, see [Menus](Menus)). The plugin that pays a
-gain resolves its domain there.
+only by the domains its offer names (`Offer.Builder.boostedBy(domain...)`, see [Menus](Menus)). A reward is boosted only
+by the domains its payment names (`RewardContext.Builder.boostedBy(domain...)`, see
+[Rewards](Rewards#boosted-payments-boostedby)): the multiplier is frozen on the receipt and `money` pays `{amount}`. The
+plugin that pays any other gain resolves its domain there.
+
+The mold of a duel plugin, end to end:
+
+```java
+// onEnable
+BoosterManager boosters = BoosterManager.of(getPluginData(), storage);
+WIN = BoosterDomain.of(getPluginData(), "win").join(BoosterJoin.sumBonus().cap(new BigDecimal(3)))
+        .permission("duels.booster.win", 2).register();
+
+// a duel won
+RewardContext ctx = RewardContext.builder(Caller.of(getPluginData(), "duel"), ProgressOwner.global())
+        .scene(scene).boostedBy(WIN).build();
+rewards.getTable(round).pay(ctx);
+```
+
+Ana with `duels.booster.win.2` and a granted `+50%`: multiplier 2.5 (sum-bonus, cap 3), `{base-amount}` 500,
+`{amount}` 1250 - in her wallet, her message, the receipt and, were she offline, the pending delivery.
 
 ## `BoosterManager`
 

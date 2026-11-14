@@ -63,7 +63,7 @@ With a scene:
 A step builds one `ExecutionContext` per paid member, and the `condition` eligibility tests that same context.
 It carries the member (online) or its uuid as owner with the pending destination (offline), every attribute of the
 `RewardContext` (`ctx.getAttribute("arena", Arena.class)`) and, under a scene, the scene's variables and the
-participant's `{player}`, plus `{amount}` and `{share}` (below). So `condition: { type: compare, variable: stage, op: '>=', amount: 5 }` reads the scene's
+participant's `{player}`, plus `{amount}`, `{base-amount}` and `{share}` (below). So `condition: { type: compare, variable: stage, op: '>=', amount: 5 }` reads the scene's
 stage: `compare` reads a variable written in the context before a registered one, as a resolved text does.
 
 A pending delivery (an offline member's share kept for the next login) stores the effects and the variables the
@@ -147,11 +147,12 @@ The `RewardReceipt` has one `Step` per step (`getIndex()`, `getName()`, `isOnce(
 receipt `pay` would answer - who is online is read when it is called - and applies no effect, keeps no delivery, posts
 no `RewardPaidEvent` and writes no audit line.
 
-## `{amount}` and `{share}`
+## `{amount}`, `{base-amount}` and `{share}`
 
-Every effect of a member's payment reads `{amount}` - what the step's effects with an amount give that member, after
-the distribution (`Effect.getAmount`, answered by `money`; summed when there are several) - and `{share}`, its part of
-the step, 0-1. `add` divides by the share too but has no amount, so `{amount}` does not count it:
+Every effect of a member's payment reads `{base-amount}` - what the step's effects with an amount give that member,
+after the distribution (`Effect.getAmount`, answered by `money`; summed when there are several) -, `{amount}` - that
+times the member's booster multiplier, what the wallet gets - and `{share}`, its part of the step, 0-1. Without
+boosters the two amounts are the same number. `add` divides by the share too but has no amount, so neither counts it:
 
 ```yaml
 - distribution: proportional
@@ -161,6 +162,44 @@ the step, 0-1. `add` divides by the share too but has no amount, so `{amount}` d
 ```
 
 A delivery keeps them with the other variables, so the login reads the same numbers.
+
+### Boosted payments: `boostedBy`
+
+A reward multiplies only when the plugin that pays it says, in code, which of its [booster domains](Boosters) count -
+nothing in the reward's YAML names a booster:
+
+```java
+// at start: the domain, its join and the factors its permission may grant
+WIN = BoosterDomain.of(plugin, "win").join(BoosterJoin.sumBonus().cap(new BigDecimal(3)))
+        .permission("duels.booster.win", 2).register();
+
+// at the win
+RewardContext ctx = RewardContext.builder(Caller.of(plugin, "duel"), ProgressOwner.global())
+        .scene(scene).boostedBy(WIN).build();
+table.getTable(round).pay(ctx);
+```
+
+```yaml
+- effects:
+    - { type: money, amount: 500, currency: "duels:coins" }
+    - { type: message, text: "+{amount} (base {base-amount})" }
+```
+
+Ana holds `duels.booster.win.2` and a granted `+50%`: the join sums the bonuses, `1 + 1 + 0.5 = 2.5` (under the cap of
+3). Her line of the receipt reads `getBaseAmount()` 500, `getMultiplier()` 2.5, `getAmount()` 1250; her wallet gets
+1250 and her chat `+1250 (base 500)`.
+
+- The multiplier is resolved **once per member and step**, when the receipt is settled (`domain.resolve` of the
+  member's context - online, every source; offline, the boosters a `BoosterManager` granted), and frozen on the line.
+  Several domains multiply together (`boostedBy(A, B)`: 2 x 1.5 = 3), as a shop sale's do.
+- The `money` effect pays exactly `{amount}`: the payment hands it the frozen multiplier
+  (`Rewards.MULTIPLIER_ATTRIBUTE`) and it resolves no booster. A plugin's own effect with an amount may read that
+  attribute to multiply the same way.
+- An offline member's pending delivery keeps the final number: the login pays 1250 even if the booster ended in
+  between.
+- `preview` and `pay` settle the same receipt, multipliers included.
+- Without `boostedBy` nothing multiplies, and a `money` outside a reward (a region's effect, a screen's choice, a logic
+  command) never does.
 
 ## Tables by phase
 
@@ -199,7 +238,7 @@ in the mold of `RegionCommandNode`, and hands it its occasions and where each on
 public class RaidCommand {
     @FinalCMD.Node(subcmd = "rewards", permission = "raid.rewards")
     private final RewardCommandNode rewards = new RewardCommandNode(ecPluginData, "raid.rewards")
-            .occasion(STAGE_WON, () -> config.getNode("Rewards.stage-won"));
+            .occasion(STAGE_WON, () -> config.getNode("Rewards.stage-won"), STAGE); // STAGE: the domain its payment is boostedBy
 }
 ```
 
@@ -212,7 +251,10 @@ refused. The mount's permission is the door; the `permissionBase` (optional) add
 - **`/raid rewards simulate <occasion> <phase>`** reads the occasion's rewards, takes the table of `<phase>` and prints
   the receipt of its `preview` on the occasion's sample scene (`RewardOccasion.Builder.sample`): one line per step
   (index from 0, `name`, how many members; `once, from the console`; or `does not pay at this moment`) and one per
-  member (name, share, `{amount}`, `online`/`delivered`/`lost`/`redistributed`). Nothing is applied - no effect, no
+  member (name, share, `{base-amount} × multiplier = {amount}` - `amount 500 × 2.5 = 1250`, `× 1` when no booster
+  counts -, `online`/`delivered`/`lost`/`redistributed`). The multiplier is the one the payment would freeze, from the
+  domains the node was given with the occasion: an online participant's boosters, and for one offline only what a
+  `BoosterManager` granted them (a made-up sample uuid gets 1). Nothing is applied - no effect, no
   delivery, no event, no audit line. `<occasion>` completes with the node's occasions; an unknown one is answered with
   the list; rewards that do not read are answered with the load error.
 
@@ -235,6 +277,7 @@ read and after one edit.
 | `types` | The types a reward can write, by kind: `effect`, `condition`, `variable`, and the reward pieces by role - `eligibility`, `distribution`, `absence`, `moment`, `membership`. A piece whose plugin did not declare its role (`TypeDescriptor.Builder.category`) lands under `reward-piece`. Every registered type is listed, whoever registered it; registration order. |
 | `effect-modifiers` | The keys every effect takes besides its own params (`delay`, `chance`, `if`, `repeat`, `every`, `as`, `target`, `scope`, `to`, `offline`), each shaped as a param. |
 | `always-accepted` | The `{variables}` every reward text reads (`RewardOccasion.ALWAYS_ACCEPTED`). |
+| `domains` | The plugin's registered [booster domains](Boosters) (`Boosters.getDomains`): `id` (`<plugin>:<name>`), `join` (`sum-bonus`, `max` or `product`, then `cap N` when capped), `permission-prefix` (null when no permission boosts it) and `permission-factors` (the factors `<prefix>.<factor>` may grant, ascending). |
 | `occasions` | The node's occasions, in the order they were added. |
 
 A **type** (`TypeReference.toJson`): `key` (`owner:name`), `name` (the bare name a definition writes), `category` (its
@@ -248,8 +291,8 @@ A **param**: `name`, `kind` (`STRING`, `NUMBER`, `BOOLEAN`, `DURATION`, `TEXT`, 
 `condition`, `reward-piece`, ...; else null) and `description`.
 
 An **occasion**: `id`, `phase` (what its keys count), `marks`, `variables`, `sample` (`participants`: `uuid`, `name`,
-`contribution`, `marks`; `variables`: name to text) and `rewards` (the supplier's JSON, as is; null when it answers
-none).
+`contribution`, `marks`; `variables`: name to text), `boosted-by` (the ids of the domains the node was given for it -
+what its payment is `boostedBy`) and `rewards` (the supplier's JSON, as is; null when it answers none).
 
 An excerpt of a real export, written by `RewardCommandNodeTest` for a raid mounted over `raid-stage-5.yml`
 (lists cut with `...`):
@@ -298,7 +341,8 @@ An excerpt of a real export, written by `RewardCommandNodeTest` for a raid mount
     "nested" : null,
     "description" : "With the player offline: apply now, skip it, or wait for the next login; a command run as: player waits by default."
   } ],
-  "always-accepted" : [ "player", "player-uuid", "owner", "caller", "amount", "share" ],
+  "always-accepted" : [ "player", "player-uuid", "owner", "caller", "amount", "base-amount", "share" ],
+  "domains" : [ ],
   "occasions" : [ {
     "id" : "stage-won",
     "phase" : "stage",
@@ -313,6 +357,7 @@ An excerpt of a real export, written by `RewardCommandNodeTest` for a raid mount
       }, ... ],
       "variables" : { "stage" : "5", "faction" : "Dragons", "boss" : "MewTwo" }
     },
+    "boosted-by" : [ ],
     "rewards" : {
       "5" : [ {
         "name" : "congrats",

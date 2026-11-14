@@ -47,7 +47,8 @@ ExecutionContext next = ctx.derive().player(other).build();  // everything else 
   PlaceholderAPI when there is a player. A `{key}` nobody answers stays written, never blank.
 - `ctx.getLocale()` is the player's locale, or the calling plugin's language without one.
 - A context carries no multiplier: a plugin boosts its own gain with its [booster domain](Boosters)
-  (`domain.resolve(ctx)`).
+  (`domain.resolve(ctx)`). The one exception is a member's payment of a reward paid `boostedBy` a domain: it carries
+  the receipt's frozen multiplier under `Rewards.MULTIPLIER_ATTRIBUTE`, and `money` pays `{amount}` with it.
 - `ctx.getAudit()` is the [`AuditTrail`](#audit-trail-and-events) of the run; a derived context writes to the same one.
 - The context never changes thread: conditions and costs run on the caller's thread, effects go through
   `Effects.apply` (see [threads](#threads)).
@@ -218,7 +219,7 @@ Conditions.registry().register(getPluginData(), TypeDescriptor.<Condition>of("fi
 |---|---|
 | condition | `all`, `any`, `none`, `at-least`, `optional`, `compare` (`variable`, `op`, `amount`), `permission` (`node`) |
 | cost | `repeat` (`counter`, `limit`, `cooldown`, `window`, `reach`, `persistent`), `money` (`amount` - a number or a `{variable}` -, `currency`, default `money`, its `{variables}` resolved when it runs: `"finalpoints:{points-currency}"`), `item` (`item` id - a bare name matches any namespace -, `amount`, `data` - see [Items and NBT](Items-and-NBT#the-data-value-of-an-itemspec-and-an-itemmatcher), `-1` any; taken from the inventory all or nothing); a `money` cost whose currency is not registered fails its test with what to do, and its `take` answers false |
-| effect | `money` (`amount`, `currency` - `{variables}` resolved when it runs; one not registered then is audited `EFFECT_FAILED`, logged once per id, and a claim keeps it pending -; never boosted - see [Boosters](Boosters)), `give-item` (`item`, `amount`, `data`, `expires`; what does not fit becomes a [delivery](Deliveries)), `message` (`text`), `command` (`command`, takes `as`), `set`/`add` (`variable`, `amount`), `teleport` (`world`, `x`, `y`, `z`), `open-screen` (`screen`, `args`), `start-dialogue` (`dialogue`, `node`) / `end-dialogue` - see [Dialogues](Dialogues); holdable: `gamemode` (`value`), `fly` (`value`), `potion-effect` (`effect`, `level`, `duration`), `player-time` (`value`, `relative`), `player-weather` (`value`) |
+| effect | `money` (`amount`, `currency` - `{variables}` resolved when it runs; one not registered then is audited `EFFECT_FAILED`, logged once per id, and a claim keeps it pending -; boosted only inside a reward paid `boostedBy` a domain, by the receipt's frozen multiplier - see [Rewards](Rewards#boosted-payments-boostedby)), `give-item` (`item`, `amount`, `data`, `expires`; what does not fit becomes a [delivery](Deliveries)), `message` (`text`), `command` (`command`, takes `as`), `set`/`add` (`variable`, `amount`), `teleport` (`world`, `x`, `y`, `z`), `open-screen` (`screen`, `args`), `start-dialogue` (`dialogue`, `node`) / `end-dialogue` - see [Dialogues](Dialogues); holdable: `gamemode` (`value`), `fly` (`value`), `potion-effect` (`effect`, `level`, `duration`), `player-time` (`value`, `relative`), `player-weather` (`value`) |
 | variable | `exp-level`, `exp-points`, `health`, `food`, `gamemode` (mutable), `permission` (`node`), `placeholder` (`text`), `playtime`, `stat` (`name`), `custom` (`id`) |
 | owner | `player`, `global`, `region`, `world` |
 

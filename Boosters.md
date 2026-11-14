@@ -17,7 +17,7 @@ money" is not a thing the core knows; a third plugin that wants it integrates ea
 public static BoosterDomain WIN;
 
 WIN = BoosterDomain.of(getPluginData(), "win")
-        .join(BoosterJoin.sumBonus().cap(new BigDecimal("3")), BoosterJoin.max()) // declared join + what config.yml may switch to
+        .join(BoosterJoin.sumBonus().cap(new BigDecimal("3")))                   // how its boosters join
         .permission("duels.booster.win", 1.5, 2, 3)                              // duels.booster.win.2 doubles it
         .register();
 
@@ -38,10 +38,10 @@ int planks = boost.applyToCount(4, CountRounding.CHANCE); // items, kills
 | `BoosterDomain` call | What it does |
 |---|---|
 | `BoosterDomain.of(plugin, name)` | the builder; `name` is `[a-z0-9_-]{1,64}` once lowercased |
-| `.join(default, accepted...)` | how its boosters join (default `sumBonus()`), and the strategies `config.yml` may switch it to |
+| `.join(BoosterJoin)` | how its boosters join (default `sumBonus()`) |
 | `.permission(prefix, factors...)` | `<prefix>.<factor>` boosts it, for exactly the factors listed; a prefix with no factor is refused by `register()` |
 | `.register()` | makes it count until its plugin shuts down; the same id twice is refused, naming who registered it |
-| `getId()`, `getName()`, `getOwner()`, `getJoin()`, `getPermissionPrefix()`, `getPermissionFactors()` | what was declared (`getJoin()` is the one in use) |
+| `getId()`, `getName()`, `getOwner()`, `getJoin()`, `getPermissionPrefix()`, `getPermissionFactors()` | what was declared |
 | `resolve(ExecutionContext)` | every active booster of the domain that counts for the context, joined |
 | `resolve(UUID)` | the same for a player: online, as their context; offline, only the boosters a `BoosterManager` granted to them or to everyone (a permission counts online only) |
 
@@ -88,16 +88,9 @@ config: it reads them and passes them to `permission(...)`.
 | `BoosterJoin.product()` | the product |
 | `.cap(max)` | any of the above, never above `max` |
 
-A server overrides a domain's join in the core's `config.yml`, keyed by the domain id and only within what the domain
-accepted (anything else keeps the declared join and warns once). A key of a domain nobody registered is never read:
-
-```yaml
-Boosters:
-  join:
-    duels:win:
-      strategy: max
-      cap: 3
-```
+The core keeps no booster key in its `config.yml`: the join (and the permission factors) are what the plugin declared
+on the domain. A plugin that lets a server tune them reads its own config and passes them - `BoosterJoin.parse("max")`
+reads `sum-bonus`, `max` or `product`, and `.cap(...)` adds the ceiling.
 
 ## `BoosterResult`
 

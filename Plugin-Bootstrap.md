@@ -102,7 +102,7 @@ debug modules belongs here, not in the enable - see
 1. `onECPluginShutdownPre()` - **the default is not a no-op**: it takes back everything the core keeps
    for the plugin - its managers (regions, groups and quests written while its storage is still open;
    boosters, audit log, cooldowns, variables, values, contributions, rankings, dialogues, screens closed),
-   its registrations (flags, currencies, destinations, types, multipliers, prompts, menus, notify
+   its registrations (flags, currencies, destinations, types, booster sources and domains, prompts, menus, notify
    channels, npcs, waypoints...) and every entry point it opened - listeners registered through
    `ECListener.register`, commands registered through `FinalCMDManager`, argument parsers registered
    through `ArgParserManager` (its own and the global ones it owns), and subscriptions taken in this

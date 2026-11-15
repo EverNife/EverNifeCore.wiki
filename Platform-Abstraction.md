@@ -62,6 +62,11 @@ core calls into. Its surface, grouped:
   `makePlayerExecuteCommand`.
 - **Listeners** - `registerECListener`, `unregisterECListener`.
 - **Placeholders** - `isPAPIPresent`, `parse(FPlayer, String)`, `createPlaceholderIntegration(...)`.
+- **Offline permissions** - `getOfflinePermissions()` returns `api.common.player.IOfflinePermissions`
+  (`isSupported`, `isLoaded(uuid)`, `load(uuid)` off the calling thread, `holds(uuid, node)` from memory, never
+  blocking): LuckPerms' users on Bukkit when it is enabled, the permissions module on Hytale (always loaded),
+  `IOfflinePermissions.NONE` where nothing reads them. The booster permission source reads it (see
+  [[Boosters|Boosters#offline-players]]).
 - **HUD** - `getHud()` returns the `notify.IHudAccess` port, beside `getPlayerState()`: action bar, title,
   boss bar, sidebar, toast, quest tracker, sound and compass, each behind `supports(Capability)`. A capability
   the platform lacks throws `UnsupportedOperationException` when called; `IHudAccess.UNSUPPORTED` answers

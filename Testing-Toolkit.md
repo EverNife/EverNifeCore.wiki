@@ -210,6 +210,7 @@ debug and those modules on in every world, after the core is lent - `./gradlew :
 | `getCaptured(label)` / `registrationOrder()` / `getUnregisteredLabels()` | command registration and unregistration |
 | `getConsoleCommands()` | every command handed to `makeConsoleExecuteCommand`, in order |
 | `getSenderCommands()` | every command handed to `makePlayerExecuteCommand`, as `DispatchedCommand(sender, command)` |
+| `getTestOfflinePermissions()` / `useTestOfflinePermissions()` | the `TestOfflinePermissions` of `Platforms.offlinePermissions()` (`grant(uuid, nodes...)`, `preload(uuid)`; `load` completes on another thread 50 ms later); `use...` puts it behind `getOfflinePermissions()` on a platform already built, such as a command harness's |
 | `getTestHud()` | the `TestHud` behind `getHud()`: `getActionBarCalls()`, `getTitleCalls()`, `getBossBarCalls()` (+ `getBossBar(player, id)`, the last state), `getSidebarCalls()`, `getToastCalls()`, `getTrackerCalls()`, `getSoundCalls()`, `getCompassCalls()`, each a `List<HudCall>` (`player`, `action`, `text`, `extras`) |
 | `getInfoMessages()` / `getLoggedMessages()` | what was logged through an adapter this platform created |
 | `getShutdownReasons()` | what asked the server to stop |
@@ -226,7 +227,9 @@ Both `makeConsoleExecuteCommand` and `makePlayerExecuteCommand` answer `true` un
 > `Platforms.hud()` gives `getHud()` a `TestHud` with every capability; `hudWithout(Capability...)` is the same
 > without the ones named - that is how a test becomes "1.7.10" or "Hytale" for a notify chain; `hudAccess(IHudAccess)`
 > installs any double (`null` kept, as the violation a conformance test needs). `Platforms.lenient()` calls `hud()`;
-> the strict double without it refuses `getHud()` naming `Platforms.strict().hud()`.
+> the strict double without it refuses `getHud()` naming `Platforms.strict().hud()`. `Platforms.lenient()` answers
+> `getOfflinePermissions()` with `IOfflinePermissions.NONE`; `offlinePermissions()` installs the `TestOfflinePermissions`
+> store, `offlinePermissions(IOfflinePermissions)` any double (`null` kept for the conformance check).
 
 > A broadcast is observable only with `neutralChatAdapter()` (`commandCapture()` and `ScreenWorld` already use it):
 > `Platforms.lenient()` alone has no chat adapter, the way a platform without one looks.

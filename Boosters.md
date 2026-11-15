@@ -43,7 +43,7 @@ int planks = boost.applyToCount(4, CountRounding.CHANCE); // items, kills
 | `.register()` | makes it count until its plugin shuts down; the same id twice is refused, naming who registered it |
 | `getId()`, `getName()`, `getOwner()`, `getJoin()`, `getPermissionPrefix()`, `getPermissionFactors()` | what was declared |
 | `resolve(ExecutionContext)` | every active booster of the domain that counts for the context, joined |
-| `resolve(UUID)` | the same for a player: online, as their context; offline, only the boosters a `BoosterManager` granted to them or to everyone (a permission counts online only) |
+| `resolve(UUID)` | the same for a player: online, as their context; offline, the boosters a `BoosterManager` granted to them or to everyone, and their permission booster when the platform holds their permissions in memory (see [Offline players](#offline-players)); never blocks |
 
 `Boosters.findDomain("duels:win")` finds a registered domain, `Boosters.getDomains(plugin)` lists a plugin's. A
 domain leaves with its plugin (`Boosters.unregisterAll`, run by the plugin's shutdown).
@@ -76,8 +76,26 @@ written `{on: duels:win, factor: 1.5, owner: global, lasting: 1h}` (codec regist
 | `RegionBoosterSource` (core) | the region flag `boosters` where the player stands, each entry boosting the domain its `on` names (see [Regions](Regions)) |
 
 A plugin adds its own with `Boosters.addSource(owner, source)` (`getId()`, `boostersFor(ctx, domain)`; it must not
-block) - a rank bonus is a source; it goes away with the owner. Factors a server should tune are the plugin's
+block; `getUnreadReason(ctx, domain)` says what it could not read, for `explain()`) - a rank bonus is a source; it goes away with the owner. Factors a server should tune are the plugin's
 config: it reads them and passes them to `permission(...)`.
+
+## Offline players
+
+A permission booster of a player who is not online is read from `IPlatform.getOfflinePermissions()`
+(`IOfflinePermissions`), only from what the permission store holds in memory - never a blocking load:
+
+| Platform | Offline permissions |
+|---|---|
+| Bukkit with LuckPerms | LuckPerms' users in memory (online, or loaded a moment ago); `load` runs on LuckPerms' threads |
+| Bukkit without LuckPerms | none (`isSupported()` false): an offline player gets no permission booster |
+| Hytale | the permissions module answers by uuid from its grants, online or not: always loaded |
+
+`Boosters.loadPermissions(domains, players)` loads the offline players who are not in memory, off the calling thread,
+and completes when `resolve` can read them (at once when no domain is permission-boosted or nothing is missing). A
+reward payment does it by itself: a step boosted by `boostedBy` loads its offline candidates first, then settles on the
+thread that loaded the last of them. `preview` loads nothing. When a player's permissions were not read,
+`BoosterResult.getUnread()` says why and `explain()` adds a line
+`! not read: evernifecore:permission: the permissions of the offline player <uuid> were not loaded - ...`.
 
 ## How a domain joins its boosters - `BoosterJoin`
 
@@ -95,8 +113,8 @@ reads `sum-bonus`, `max` or `product`, and `.cap(...)` adds the ceiling.
 ## `BoosterResult`
 
 What `resolve` answers: `getDomain()`, `getMultiplier` (`1` when nothing counts), `getParcels()` (the boosters that
-counted), `getJoin()`, `explain()` (`duels:win x2.5 (sum-bonus cap 3)` and one line per parcel - the lines
-`/ecore logic trace` shows), and:
+counted), `getJoin()`, `getUnread()` (what a source could not read), `explain()` (`duels:win x2.5 (sum-bonus cap 3)`,
+one line per parcel - the lines `/ecore logic trace` shows - and one `! not read:` line per unread source), and:
 
 | Call | Result |
 |---|---|
@@ -143,9 +161,37 @@ One per plugin; any thread.
 
 A booster past its end stops counting at once; a sweep drops it from the storage once a minute.
 
+## `BoosterCommandNode` - the verbs a plugin mounts
+
+The core mounts no booster command; a plugin hangs the node on its own tree, and it sees only that plugin's domains
+and `BoosterManager` (`BoosterManager.of(plugin)`):
+
+```java
+@FinalCMD(aliases = {"duels"})
+public class DuelsCommand {
+    @FinalCMD.Node(subcmd = {"boosters"}, permission = "duels.boosters")
+    private final BoosterCommandNode boosters = new BoosterCommandNode(ecPluginData, "duels.boosters");
+}
+```
+
+| Verb | What it does |
+|---|---|
+| `give <player> <domain> <boost> <duration>` | grants through the manager (audited as `BOOSTER_GRANTED`, origin `boosters give by <sender>`): `2`/`x2` is a factor, `+0.5`/`+50%` a bonus; `<duration>` as `1h`, `2h30m`, `1d` |
+| `list [player]` | the active boosters of the manager, of everyone or of one player, with their ids |
+| `revoke <id>` | takes one away by the id `list` shows |
+| `explain <player> <domain>` | the multiplier, each parcel and what was not read; an offline player's permissions are loaded first |
+
+`<player>` is an online name, a name the server has seen, or a UUID. `<domain>` is `win` or `duels:win`; a domain of
+another plugin is refused with the list of this plugin's. With a `permissionBase`, each verb also needs
+`<base>.<verb>` (`NodeVerbAccess`). `give` grants any factor: only the permission source is limited to the factors
+the domain declared.
+
 ## Testing
 
 `LogicWorld.boosters()` is a `BoosterManager` of the fake plugin, in memory, closed with the world; the core's
 engine and the stock sources are registered for it. Register a domain on `world.getOwner()` in the test; it leaves
-when the world closes. Permissions come from `TestFPlayerSender.grant("duels.booster.win.2")`. See
+when the world closes. Permissions come from `TestFPlayerSender.grant("duels.booster.win.2")`; an offline player's
+from `Platforms.offlinePermissions()` (or `platform.useTestOfflinePermissions()` on a command harness):
+`TestOfflinePermissions.grant(uuid, nodes...)` stores them, `preload(uuid)` puts the player in memory, and `load`
+completes on another thread 50 ms later, like LuckPerms. The lenient platform answers `IOfflinePermissions.NONE`. See
 [Testing Toolkit](Testing-Toolkit).

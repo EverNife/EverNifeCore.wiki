@@ -169,12 +169,12 @@ public void set(FCommandSender sender,
                  })
                  Boolean network) {
 
-    Cooldown cooldown = network ? Cooldown.network(cooldownId) : Cooldown.of(cooldownId);
+    Cooldown cooldown = network ? Cooldown.network(getPluginData(), cooldownId) : Cooldown.of(getPluginData(), cooldownId);
     // ...
 }
 ```
 
-`/eccooldown set myid 5m` sets a local cooldown; `/eccooldown set myid 5m --network` (or `-n`) sets a
+`/eccooldown set MyPlugin#myid 5m` sets a local cooldown; `/eccooldown set MyPlugin#myid 5m --network` (or `-n`) sets a
 network one. `setPlayer` carries the same `--network`/`-n` flag alongside its own `<player>` argument.
 
 ### Typing rules

@@ -8,9 +8,18 @@ over. Where its value lives is a **2x2 matrix** - a counter belongs either to th
 the shared backend).
 
 ```
-                   LOCAL (this server)          NETWORK (shared across the network)
-  SERVER-wide      Cooldown.of(id)              Cooldown.network(id)
-  PLAYER-owned     Cooldown.of(uuid, id)        Cooldown.network(uuid, id)
+                   LOCAL (this server)               NETWORK (shared across the network)
+  SERVER-wide      Cooldown.of(owner, id)            Cooldown.network(owner, id)
+  PLAYER-owned     Cooldown.of(owner, uuid, id)      Cooldown.network(owner, uuid, id)
+```
+
+**Every cooldown has an owner**: the plugin that counts it, passed as its `ECPluginData`. The counter is stored as
+`<Plugin>#<id>` (`Cooldowns.keyOf(owner, id)`), so two plugins that both say `daily` keep two counters. A server-wide
+counter of nobody in particular names the core as its owner:
+
+```java
+Cooldown daily   = Cooldown.of(getPluginData(), "daily");                              // the plugin's own
+Cooldown restart = Cooldown.of(EverNifeCore.getEcPluginData(), "restart-warning");    // the server's, global
 ```
 
 The handle is only a *view* over a `CooldownEntry` (start, duration, uses, window); where that entry lives (a
@@ -18,24 +27,18 @@ config file, a PDSection row, an account row, the shared server-cooldown collect
 picked, kept as a field of the handle. Counters owned by a **region, a world or a group** live in the owning
 plugin's storage instead - see [Counters of other owners](#counters-of-other-owners-cooldowns).
 
-> **Coming from an older 3.0.1 build?** `GenericCooldown`, `PlayerCooldown` and `NetworkCooldown` are gone; every
-> handle is a `Cooldown`. `PlayerCooldown.of` / `PlayerCooldown.network` were replaced by `Cooldown.of(uuid, id)` /
-> `Cooldown.network(uuid, id)`; `new GenericCooldown` with an empty id (a handle that is never stored) is
-> `Cooldown.inMemory(id)`; `Cooldown.initialize()` is `Cooldowns.loadServerFile()` (same `Cooldowns.yml`, same
-> `AllCooldowns.<id>` keys); `getMapOfCooldowns`/`fromConfigMap` moved to `Cooldowns`. `isInCooldown`,
-> `startWith`, `warnPlayer` and the other verbs did not change.
-
 ---
 
 ## The four factories
 
-### Server, local - `Cooldown.of(String)`
+### Server, local - `Cooldown.of(ECPluginData, String)`
 
-Server-wide, this-server-only. Stored in this server's `Cooldowns.yml` under `AllCooldowns.<id>` (only
-while persistent). Synchronous.
+Server-wide, this-server-only. Stored in the owner's own `plugins/<Plugin>/Cooldowns.yml` under
+`AllCooldowns.<Plugin>#<id>` (only while persistent); the file is opened on the owner's first server cooldown and
+let go when the plugin leaves. Synchronous.
 
 ```java
-Cooldown eventGate = Cooldown.of("weekly_event");
+Cooldown eventGate = Cooldown.of(getPluginData(), "weekly_event");
 if (eventGate.isInCooldown()) {
     eventGate.warnPlayer(sender);          // "you need to wait more ..."
 } else {
@@ -44,16 +47,16 @@ if (eventGate.isInCooldown()) {
 }
 ```
 
-### Server, network - `Cooldown.network(String)`
+### Server, network - `Cooldown.network(ECPluginData, String)`
 
 Server-wide and network-wide: a handle over a row in the shared `ec_server_cooldowns` collection on the
 account backend, so every instance reads and writes the same state. Synchronous (the collection is warm).
 
 When the network storage is not bootstrapped - a single server with no shared backend - it **collapses to
-`Cooldown.of(id)`**: one server *is* the whole network, so a local cooldown already has network reach.
+`Cooldown.of(owner, id)`**: one server *is* the whole network, so a local cooldown already has network reach.
 
 ```java
-Cooldown global = Cooldown.network("global_boss");
+Cooldown global = Cooldown.network(getPluginData(), "global_boss");
 global.startWith(300);            // that's it - the handle is born persistent, so this replicates
 ```
 
@@ -61,7 +64,7 @@ global.startWith(300);            // that's it - the handle is born persistent, 
 > row reaches storage the moment the cooldown is actually **started** (never on a bare read). You do **not**
 > need `setPersist(true)` on it; `/eccooldown set ... --network` still calls it, harmlessly.
 
-### Player, local - `Cooldown.of(UUID, String)`
+### Player, local - `Cooldown.of(ECPluginData, UUID, String)`
 
 Owned by one player, this server only: a handle over the player's `PlayerCooldownsLocal`
 [PDSection](PlayerData-and-PDSections) row. **Async**, because the row may have to be read from the
@@ -69,7 +72,7 @@ backend on a cache miss; for an online player the row is hot-loaded at login, so
 hit and safe on the main thread.
 
 ```java
-Cooldown.of(uuid, "kit_daily").thenAccept(cd -> {
+Cooldown.of(getPluginData(), uuid, "kit_daily").thenAccept(cd -> {
     if (!cd.isInCooldown()) {
         cd.startWith(24 * 60 * 60).setPersist(true);
     }
@@ -77,28 +80,28 @@ Cooldown.of(uuid, "kit_daily").thenAccept(cd -> {
 ```
 
 **Not persistent by default** - call `setPersist(true)` to outlive a restart. A non-persistent player
-cooldown is still **one value per player and id**: every handle over it (`getCooldown("x").join()` twice)
+cooldown is still **one value per player, owner and id**: every handle over it (`getCooldown(owner, "x").join()` twice)
 sees the same uses and gap until the process ends.
 
-### Player, network - `Cooldown.network(UUID, String)`
+### Player, network - `Cooldown.network(ECPluginData, UUID, String)`
 
 Owned by the player's account and seen by every instance: a handle over the account-shared
 `PlayerCooldownsNetwork` [account section](Accounts) row. Async, same as above, and **born persistent**.
 
-### From a `PlayerData` - `getCooldown(String)` / `getNetworkCooldown(String)`
+### From a `PlayerData` - `getCooldown(owner, id)` / `getNetworkCooldown(owner, id)`
 
-`IPlayerData#getCooldown(id)` and `#getNetworkCooldown(id)` are the shortcuts for the two player routes, each
-with a `RepeatPolicy` overload:
+`IPlayerData#getCooldown(owner, id)` and `#getNetworkCooldown(owner, id)` are the shortcuts for the two player
+routes, each with a `RepeatPolicy` overload:
 
 ```java
-Cooldown invite = playerData.getCooldown("[InviteClan] - " + target.getName()).join(); // the sender is online: a cache hit
+Cooldown invite = playerData.getCooldown(getPluginData(), "invite:" + target.getName()).join(); // the sender is online: a cache hit
 if (invite.isInCooldown()) {
     invite.warnPlayer(player);
     return;
 }
 invite.startWith(60);
 
-Cooldown chest = playerData.getNetworkCooldown("daily-chest",
+Cooldown chest = playerData.getNetworkCooldown(getPluginData(), "daily-chest",
         RepeatPolicy.limited(3).window(Window.daily(LocalTime.of(4, 0), Window.getServerZone()))).join();
 if (!chest.tryUse()) {
     chest.warnPlayer(player);              // "You already used this 3 of 3 times, until 04:00!"
@@ -112,7 +115,7 @@ For an offline target, bridge the async result back with
 ### Kept in memory only - `Cooldown.inMemory(String)`
 
 A handle that is never stored, never listed by `/eccooldown` and gone with the object: one per command
-(`DynamicCommand.getCooldown()`), a parser's throttle.
+(`DynamicCommand.getCooldown()`), a parser's throttle. It takes no owner - nothing but the object can reach it.
 
 ---
 
@@ -192,8 +195,8 @@ Cooldown door = counters.resolve(ProgressOwner.region(arenaId), "vip-door",
 
 Without `Cooldowns.of(plugin, storage)` only a non-persistent policy resolves for those owners (in memory);
 a persistent one is refused with the text that says to open it. Rows are pruned by retention once a minute.
-A player's and the server's id is `<plugin name>#<counter id>`, so two plugins never share a counter by
-accident.
+A player's and the server's id is `<plugin name>#<counter id>`, the same key the factories store under, so
+`resolve` and `Cooldown.of(owner, ...)` reach one counter.
 
 In a gate, the policy is a cost: `policy.asCost("vip-door")` in Java, or the stock cost
 `{type: repeat, counter: vip-door, limit: 3, window: "daily at 04:00"}` in a definition - the use is given
@@ -205,10 +208,10 @@ back when a later cost does not come out.
 
 | Route | Lives in | Written | Convergence |
 |---|---|---|---|
-| `Cooldown.of(id)` | this server's `Cooldowns.yml` | on mutation (async save) | none (single file) |
-| `Cooldown.network(id)` | `ec_server_cooldowns` on the shared [`network`](Storage-Backends#network) backend | immediately on mutation | last-write-wins merge |
-| `Cooldown.of(uuid, id)` | `PlayerCooldownsLocal` PDSection (loaded at login) | on the flush tick, once dirtied | ADOPT_WINNER (per-player) |
-| `Cooldown.network(uuid, id)` | `PlayerCooldownsNetwork` account section | on the flush tick, once dirtied | last-write-wins merge |
+| `Cooldown.of(owner, id)` | the owner's `plugins/<Plugin>/Cooldowns.yml` | on mutation (async save) | none (single file) |
+| `Cooldown.network(owner, id)` | `ec_server_cooldowns` on the shared [`network`](Storage-Backends#network) backend | immediately on mutation | last-write-wins merge |
+| `Cooldown.of(owner, uuid, id)` | `PlayerCooldownsLocal` PDSection (loaded at login) | on the flush tick, once dirtied | ADOPT_WINNER (per-player) |
+| `Cooldown.network(owner, uuid, id)` | `PlayerCooldownsNetwork` account section | on the flush tick, once dirtied | last-write-wins merge |
 | `Cooldowns.of(plugin, storage)` | `ec_cooldowns` in the plugin's storage, key `<owner>\|<id>` | on mutation | none (one plugin) |
 
 **The server-network collection is the admin's to rename.** `network.server-cooldowns.collection` in
@@ -230,27 +233,43 @@ peer just wrote that very cooldown) misses exactly like a never-seen id, and ans
 be the cross-server bypass the route exists to prevent. So a miss costs a single point read, only for an
 id no row exists for yet or one a peer just wrote.
 
+### Retention
+
+A stored entry is pruned once it can change no answer: its retention window after its nominal end.
+`Settings.Cooldown.RETENTION_DAYS` in the core's `config.yml` is the server's default (30). A plugin declares its own
+in the `cooldowns` section of its `config.yml` (`CooldownSettings`: `retention-days`, `retention-overrides: {<id>: <days>}`)
+and installs it on enable and reload:
+
+```java
+CooldownRetention.configure(getPluginData(), settings.getCooldowns());
+```
+
+It reaches only that plugin's counters: the same id of another plugin keeps that plugin's retention. It is dropped
+when the plugin leaves.
+
 ---
 
 ## Admin command: `/eccooldown`
 
 Aliases `/eccooldown`, `/eccooldowns`. Covers every quadrant of the matrix - `set`/`setplayer` take the
-network reach through a `--network`/`-n` [[flag|Flags]] instead of a separate subcommand:
+network reach through a `--network`/`-n` [[flag|Flags]] instead of a separate subcommand. A cooldown is named by its
+full key `<Plugin>#<id>`; the plugin part completes from the loaded plugins, and one that names none is refused with
+the list:
 
 | Subcommand | Reach |
 |---|---|
-| `viewserver` | show a server (local) cooldown, with its uses and window |
+| `viewserver` | show the server cooldowns (local, every plugin's file, and network), with their uses and window |
 | `viewplayer <player>` | show a player's cooldowns, with their uses and window |
-| `set <id> <duration> [--network\|-n]` | set a server cooldown - **local** by default, **network** with the flag |
-| `setplayer <player> <id> <duration> [--network\|-n]` | set a player cooldown - **local** by default, **network** with the flag |
-| `reset <id>` | clear a server cooldown (uses, window and gap) |
-| `resetplayer <player> <id>` | clear a player cooldown |
-| `reload` | reload the server cooldowns file |
+| `set <Plugin#id> <duration> [--network\|-n]` | set a server cooldown - **local** by default, **network** with the flag |
+| `setplayer <player> <Plugin#id> <duration> [--network\|-n]` | set a player cooldown - **local** by default, **network** with the flag |
+| `reset <Plugin#id>` | clear a server cooldown (uses, window and gap) |
+| `resetplayer <player> <Plugin#id>` | clear a player cooldown |
+| `reload` | read every plugin's `Cooldowns.yml` again |
 
 ```
-/eccooldown set myid 5m              -> server, local
-/eccooldown set myid 5m --network    -> server, network
-/eccooldown setplayer Notch myid 5m -n   -> player, network (short alias)
+/eccooldown set MyPlugin#myid 5m              -> server, local
+/eccooldown set MyPlugin#myid 5m --network    -> server, network
+/eccooldown setplayer Notch MyPlugin#myid 5m -n   -> player, network (short alias)
 ```
 
 ---

@@ -560,7 +560,7 @@ public void set(FCommandSender sender, MultiArgumentos argumentos, HelpLine help
 ## Flags
 
 Beyond positional `@Arg` parameters, a method can declare `@Arg.Flag` parameters for `--name value`
-style options that can appear anywhere on the command line (`/eccooldown set myid 5m --network`):
+style options that can appear anywhere on the command line (`/eccooldown set MyPlugin#myid 5m --network`):
 
 ```java
 @FinalCMD.SubCMD(subcmd = "set")
@@ -568,7 +568,7 @@ public void set(FCommandSender sender,
                  @Arg("<CooldownID>") String cooldownId,
                  @Arg("<duration>") String duration,
                  @Arg.Flag(value = "--network", aliases = "-n", def = "false") Boolean network) {
-    Cooldown cooldown = network ? Cooldown.network(cooldownId) : Cooldown.of(cooldownId);
+    Cooldown cooldown = network ? Cooldown.network(getPluginData(), cooldownId) : Cooldown.of(getPluginData(), cooldownId);
     // ...
 }
 ```

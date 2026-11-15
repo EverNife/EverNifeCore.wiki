@@ -12,7 +12,7 @@ recommended deep dive.
 
 ## Opening a config
 
-`ConfigManager` holds the two core files (`config.yml` and `Cooldowns.yml`). Your own plugin opens its
+`ConfigManager` holds the core's `config.yml`. Your own plugin opens its
 files through `ConfigFactory`. The plugin-scoped overload resolves the file under your plugin's data
 folder and stamps the standard FinalCraft header:
 

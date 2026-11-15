@@ -249,7 +249,7 @@ online here - after the last one quits, and equally for a row that was read for 
 playing on (an offline lookup, an aggregate). One value covers the whole family; what a single section
 can override lives in [`accountsections`](#accountsections).
 
-`server-cooldowns` is the entry for the collection behind `Cooldown.network(id)` (see
+`server-cooldowns` is the entry for the collection behind `Cooldown.network(owner, id)` (see
 [Cooldowns](Cooldowns)). It is generated when absent and takes two keys: `collection`, which is how you
 get out of a name collision with another plugin, and `cache`, where `policy: TTL` bounds how stale
 another server's write may look here on a backend with no change feed. `NOCACHE` is refused - the flush

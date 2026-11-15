@@ -40,6 +40,7 @@ int planks = boost.applyToCount(4, CountRounding.CHANCE); // items, kills
 | `BoosterDomain.of(plugin, name)` | the builder; `name` is `[a-z0-9_-]{1,64}` once lowercased |
 | `.join(BoosterJoin)` | how its boosters join (default `sumBonus()`) |
 | `.permission(prefix, factors...)` | `<prefix>.<factor>` boosts it, for exactly the factors listed; a prefix with no factor is refused by `register()` |
+| `.permission(prefix, BoosterSettings)` | the factors the plugin's `boosters` block lists for this domain (`boosters.domains.<name>.permission-factors`); no entry or an empty list leaves no permission booster |
 | `.register()` | makes it count until its plugin shuts down; the same id twice is refused, naming who registered it |
 | `getId()`, `getName()`, `getOwner()`, `getJoin()`, `getPermissionPrefix()`, `getPermissionFactors()` | what was declared |
 | `resolve(ExecutionContext)` | every active booster of the domain that counts for the context, joined |
@@ -79,7 +80,7 @@ A plugin adds its own with `Boosters.addSource(owner, source)` (`getId()`, `boos
 block; `getUnreadReason(ctx, domain)` says what it could not read, for `explain()`). A source that throws is skipped
 with a warning, except for an `UnsupportedOperationException` (a platform refusing the call, such as an untaught strict
 test double), which reaches the caller of `resolve` - a rank bonus is a source; it goes away with the owner. Factors a server should tune are the plugin's
-config: it reads them and passes them to `permission(...)`.
+config: its `BoosterSettings` section (see [Configuration](Configuration)), passed to `permission(prefix, settings)`.
 
 ## Offline players
 

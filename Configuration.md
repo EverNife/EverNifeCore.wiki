@@ -185,6 +185,42 @@ Provenance:
     player-placed: 30d # a placed block older than this reads as natural
 ```
 
+## Blocks a plugin keeps in its own `config.yml`
+
+The core ships one POJO per context, in `br.com.finalcraft.evernifecore.config.plugin`. A plugin binds it as a field of
+its settings bean, under the block's standard section name, so it lands in the plugin's own `config.yml` - never a
+file per block. Each carries its keys, comments and defaults; times are written as `FCTimeFrame` (`10s`) and read as
+`Duration`.
+
+| Block | Section | Keys (default) |
+|---|---|---|
+| `NotifySettings` | `notify` | `chains.<kind>` (the core's five chains), `durations.<kind>` (3s, 5s, 0s, 3s, 3s) |
+| `WaypointSettings` | `waypoints` | `channels` (`compass`, `particle-path`), `particle-path-length` (16) |
+| `RegionSettings` | `regions` | `disabled-worlds` (empty), `flag-settings-files` (false), `view-time` (10s), `selection.live-preview` (false), `selection.idle-time` (5m) |
+| `ProvenanceSettings` | `provenance` | `retention.player-placed` (30d), `record-from-boot` (false) |
+| `CooldownSettings` | `cooldowns` | `retention-days` (null = the server's), `retention-overrides.<id>` |
+| `BoosterSettings` | `boosters` | `domains.<name>.permission-factors` (seeded by `addDomain(name, factors...)`) |
+
+```java
+public class QuestsSettings {
+    @Key(NotifySettings.SECTION)
+    private NotifySettings notify = new NotifySettings();
+    @Key(RegionSettings.SECTION)
+    private Regions regions = new Regions();
+
+    // one key more: extend the core's block; the binder reads and seeds both levels
+    public static class Regions extends RegionSettings {
+        @Key("foreign-access")
+        @Comment("Whether a player may open containers in a claim that is not theirs.")
+        private boolean foreignAccess = false;
+    }
+}
+```
+
+Only `BoosterSettings` is read by the core so far, through `BoosterDomain.Builder.permission(prefix, BoosterSettings)`
+(see [Boosters](Boosters)). The binder writes no comment inside a map entry, so `boosters.domains.<name>` is explained
+on the `domains` key.
+
 ## See also
 
 - [Scheduler and Threading](Scheduler-and-Threading) - `saveAsync` runs on EveryConfig's back-store; the

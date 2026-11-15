@@ -133,6 +133,23 @@ player's choice is stored in their player data and read from cache when a messag
 them - so it never blocks and never touches storage on the send path. A player who has not chosen,
 and any non-player recipient, falls back to the plugin's language.
 
+### Core texts inside a plugin's feature
+
+A message of EverNifeCore sent inside a plugin's command or screen speaks **that plugin's** language, not the core's:
+the command dispatch (run, tab-complete, help) and a screen's open, redraw and click enter a `LocaleScope` naming the
+plugin that owns them, and `LocaleMessageImp` reads it for the core's own messages only. So a plugin in `EN_US` on a
+server whose core is in `PT_BR` shows a mounted core node, a core parser's refusal and its command's help in English.
+A message of any other plugin never changes language, and a player's own choice (per-player locale) still wins.
+
+The scope belongs to the dispatching thread. A reply sent after a future carries it explicitly:
+
+```java
+future.whenComplete(LocaleScope.carry((value, error) -> MESSAGE.send(sender)));
+```
+
+Code that runs outside any dispatch (a scheduled task) enters it itself:
+`try (LocaleScope ignored = LocaleScope.enter(plugin)) { ... }`.
+
 ---
 
 ## Placeholders

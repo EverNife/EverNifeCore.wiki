@@ -586,15 +586,12 @@ orphans are then safe to delete.
 
 ---
 
-## Disabling a command moved to an opt-in file, and a disabled parent always wins
+## Disabling a command is an opt-in file per plugin, and a disabled parent always wins
 
-The single `commands.yml` that used to gate every command of every plugin is **no longer read**
-(it is not migrated and not deleted either). Its replacement is off by default: set
-`Settings.Commands.REGISTRY_FILES_ENABLED: true` and rewrite the entries under
-`plugins/EverNifeCore/commands/<PluginName>.yml`, nested like the tree. A server that disabled a
-command through the old file gets that command **back** on the first boot after the upgrade.
+The registry files are off by default: set `Settings.Commands.REGISTRY_FILES_ENABLED: true` in the core's
+`config.yml` and each plugin gets `plugins/<PluginName>/commands.yml`, nested like the tree.
 
-Inside the new file, a branch with `enabled: false` takes its whole subtree with it, and a child
+Inside the file, a branch with `enabled: false` takes its whole subtree with it, and a child
 that says `enabled: true` underneath it does **not** come back - the parent wins, because a revived
 child would sit at the end of a path nobody can type. The console only reports how many entries
 changed; turn on the `COMMAND_REGISTRY` debug module to see which ones, and why each was ignored.

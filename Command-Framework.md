@@ -445,14 +445,14 @@ Settings:
     REGISTRY_FILES_ENABLED: true
 ```
 
-From the next boot, every plugin that registers a command gets its own file under EverNifeCore's data
-folder, seeded with that plugin's whole tree - leaves included, so the paths are discoverable without
-reading any code:
+From the next boot, every plugin that registers a command gets a `commands.yml` in its **own** folder,
+seeded with that plugin's whole tree - leaves included, so the paths are discoverable without reading any
+code. The switch stays in the core: one key turns the files on for every plugin.
 
 ```
-plugins/EverNifeCore/commands/MyPlugin.yml
-plugins/EverNifeCore/commands/TheDuel.yml
-plugins/EverNifeCore/commands/EverNifeCore.yml
+plugins/MyPlugin/commands.yml
+plugins/TheDuel/commands.yml
+plugins/EverNifeCore/commands.yml
 ```
 
 The file nests exactly like the tree: each node's key is its **primary label**, and its children live
@@ -695,6 +695,11 @@ public void give(FCommandSender sender,
 keyed by the command path - `lp.user.permission.SET` - and a static field by the chain of enclosing
 simple names. Two inner classes both called `PermissionNode`, under different parents, are two different
 commands, and a simple name cannot tell them apart.
+
+**The core's texts speak the command's plugin.** Everything of EverNifeCore sent while a plugin's command runs - a
+mounted core node, a core parser refusing an argument, the help header - comes out in the language of the plugin that
+owns the command (`LocaleScope`, entered by the dispatch); a core node that answers after a future carries it with
+`LocaleScope.carry(...)`. See [[Localization#core-texts-inside-a-plugins-feature]].
 
 Full details, language files, and the `${placeholder}` mechanism are on [[Localization]].
 

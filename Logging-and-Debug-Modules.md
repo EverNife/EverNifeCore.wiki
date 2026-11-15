@@ -262,7 +262,7 @@ EverNifeCore declares its own switches as `ECDebugModule`, and they are the refe
 | `ARG_PARSER` | the command system's `@Arg` context checks |
 | `CONTEXTUAL_ARG_PARSER` | the command system's `@Arg.Contextual` context checks |
 | `SV_WORLD_DATA` | what every `SVWorldDataManager` block store preloads and flushes |
-| `COMMAND_REGISTRY` | every command path removed, and every alias overridden, by a `commands/<PluginName>.yml` file |
+| `COMMAND_REGISTRY` | every command path removed, and every alias overridden, by a plugin's `commands.yml` file |
 | `REGIONS` | what the region sweeper expires and what each `RegionManager` loads, flushes and drops |
 | `LOGIC` | every gate checked, cost taken, refund and effect applied, with the caller - the lines of `/ecore logic trace`, for every player (**off by default**: a gate asks it on every check) |
 | `HYTALE_FPLAYER` | the `HytaleFPlayer` implementation - **Hytale only** |

@@ -32,7 +32,8 @@ Raw effect nodes owed to one player, parsed again when claimed:
 | `getCreatedAt()` / `getExpiresAt()` / `isExpiredAt(now)` | when it was kept; when it stops waiting (null: until claimed or purged) |
 | `getPolicy()` | `KEEP_SELF_CONTAINED` (default) hands out the core's effects and keeps a missing plugin's ones raw; `REQUIRES_ORIGIN` waits whole until every plugin it names is loaded |
 | `getEffects()` / `isSelfContained()` | the nodes; whether every one is a core type |
-| `getIcon()` | the `DeliveryIcon` the deliveries screen draws it with; null (none given, or kept before icons) draws the layout's chest |
+| `getIcon()` | the `DeliveryIcon` it was kept with; null when none was given |
+| `getDrawnIcon()` | what the deliveries screen draws it with: `getIcon()`, else its first effect's - a `give-item`'s own item (up to a stack), `MONEY` for a `money`, `COMMAND` for a `command`; null for any other effect, which draws the layout's chest |
 
 A `DeliveryIcon` is either a theme - `DeliveryIcon.of(Theme.QUEST | MONEY | ITEM | COMMAND | AUCTION | REWARD)`, so a
 plugin names the kind of delivery without naming a material - or an item of the plugin's own, `DeliveryIcon.of(itemSpec)`
@@ -53,6 +54,7 @@ is one effect: a list whose one child failed comes back whole.
 |---|---|
 | `enqueue(recipient, origin, policy, ttl, icon, effects)` | keeps `effects` for a player, online or not, drawn with `icon` (null: the layout's chest) |
 | `keepFor(ctx, policy, ttl, icon, node)` | what an effect does with what it could not hand over: inside a claim it stays in the claimed delivery, anywhere else it becomes a new one from the context's caller, drawn with `icon`; the core's own leftovers pass null |
+| `keepOrAudit(ctx, ttl, node)` | `keepFor` self-contained, no icon, for an effect with nowhere else to put it: a store that refuses it (the players' data not loaded) is logged and audited `DELIVERY_DISCARDED`. The core's `give-item`, `money` (`to: pending` or a `to:` nobody registered), offline `command` with `as: player` and the `pending` destination all keep through it |
 | `enqueueSelfContained(ctx, recipient, effects)` | keeps only the core's nodes and audits each other one as `DELIVERY_DISCARDED` - the path of a delayed effect whose player left |
 | `listOf(recipient)` | every pending delivery, oldest first |
 | `claim(player, id)` / `claimAll(player)` | hands out what fits now; what still does not fit, and what failed, stays pending in the same delivery; answers a `ClaimResult` (`getDelivered`, `getKept`, `getExpired`) |
@@ -120,9 +122,21 @@ A plugin mounts the player side on its own command:
 private final DeliveriesCommandNode deliveries = new DeliveriesCommandNode();
 ```
 
-`/<cmd> deliveries list` shows the player's deliveries with origin, reason and age; `claim <id>|all` (tab completes the ids `list` shows, and `all`) hands out what
-fits now (an id may be shortened to its first characters). Everything both commands say is a message of the core's
-language file (`DeliveriesCommandNode.*`, `CoreDeliveriesCommands.*`).
+`/<cmd> deliveries list` opens the deliveries screen (`ScreenKey.DELIVERIES`, see below); where no screen opens for the
+player (no renderer) it lists them in the chat with origin, reason and age. `claim <id>|all` (tab completes the short ids,
+and `all`) hands out what fits now (an id may be shortened to its first characters). Everything both commands say is a
+message of the core's language file (`DeliveriesCommandNode.*`, `CoreDeliveriesCommands.*`).
+
+### The deliveries screen
+
+`DeliveriesScreen` (the core's default for `ScreenKey.DELIVERIES`, layout `guis/DeliveriesLayout.yml`, 4 rows) lists the
+viewer's pending deliveries, 27 per page with `PREVIOUS`/`NEXT`. Each entry is drawn as `Delivery.getDrawnIcon()` under
+the `ENTRY` text, which reads `{plugin}`, `{reason}`, `{created}`, `{expires}` (`-` for never, `yyyy-MM-dd HH:mm` in the
+server zone) and `{effects}` (how many); a lore line citing `{effect}` repeats once per effect still owed
+(`36x minecraft:stone`, the currency's own format, `/spawn`, any other effect by its type). A click claims that delivery,
+`CLAIM_ALL` claims every one, and `EMPTY` shows when nothing waits. The claim's answer (`DeliveriesScreen.CLAIMED`) goes
+to the chat with the screen open - the screen is never closed to tell the player - and the page redraws from the store:
+what did not fit stays listed with the amount still owed. Hytale draws the same screen through its page renderer.
 
 The admin side is the core's: `/ecore deliveries list <plugin>` (how many each player has from that plugin) and
 `/ecore deliveries purge <plugin>`, permission `evernifecore.command.deliveries`.

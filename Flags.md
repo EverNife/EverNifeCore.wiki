@@ -161,7 +161,7 @@ that collapsed the old 4-command matrix (`set`/`setnetwork`/`setplayer`/`setplay
 ```java
 @FinalCMD.SubCMD(subcmd = "set")
 public void set(FCommandSender sender,
-                 @Arg("<CooldownID>") String cooldownId,
+                 @Arg(value = "<Plugin#CooldownID>", parser = ArgParserCooldownKey.class) String key,
                  @Arg("<duration>") String duration,
                  @Arg.Flag(value = "--network", aliases = "-n", def = "false", locales = {
                          @FCLocale(lang = LocaleType.EN_US, text = "Apply network-wide (follows the account across servers)."),
@@ -169,13 +169,14 @@ public void set(FCommandSender sender,
                  })
                  Boolean network) {
 
-    Cooldown cooldown = network ? Cooldown.network(getPluginData(), cooldownId) : Cooldown.of(getPluginData(), cooldownId);
+    ECPluginData owner = Cooldowns.ownerOf(key);
+    Cooldown cooldown = network ? Cooldown.network(owner, idOf(key)) : Cooldown.of(owner, idOf(key));
     // ...
 }
 ```
 
 `/eccooldown set MyPlugin#myid 5m` sets a local cooldown; `/eccooldown set MyPlugin#myid 5m --network` (or `-n`) sets a
-network one. `setPlayer` carries the same `--network`/`-n` flag alongside its own `<player>` argument.
+network one. `setplayer` carries the same `--network`/`-n` flag alongside its own `<player>` argument.
 
 ### Typing rules
 

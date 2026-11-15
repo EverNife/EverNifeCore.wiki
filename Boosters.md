@@ -76,7 +76,9 @@ written `{on: duels:win, factor: 1.5, owner: global, lasting: 1h}` (codec regist
 | `RegionBoosterSource` (core) | the region flag `boosters` where the player stands, each entry boosting the domain its `on` names (see [Regions](Regions)) |
 
 A plugin adds its own with `Boosters.addSource(owner, source)` (`getId()`, `boostersFor(ctx, domain)`; it must not
-block; `getUnreadReason(ctx, domain)` says what it could not read, for `explain()`) - a rank bonus is a source; it goes away with the owner. Factors a server should tune are the plugin's
+block; `getUnreadReason(ctx, domain)` says what it could not read, for `explain()`). A source that throws is skipped
+with a warning, except for an `UnsupportedOperationException` (a platform refusing the call, such as an untaught strict
+test double), which reaches the caller of `resolve` - a rank bonus is a source; it goes away with the owner. Factors a server should tune are the plugin's
 config: it reads them and passes them to `permission(...)`.
 
 ## Offline players
@@ -92,8 +94,8 @@ A permission booster of a player who is not online is read from `IPlatform.getOf
 
 `Boosters.loadPermissions(domains, players)` loads the offline players who are not in memory, off the calling thread,
 and completes when `resolve` can read them (at once when no domain is permission-boosted or nothing is missing). A
-reward payment does it by itself: a step boosted by `boostedBy` loads its offline candidates first, then settles on the
-thread that loaded the last of them. `preview` loads nothing. When a player's permissions were not read,
+reward payment does it by itself: a step boosted by `boostedBy` loads its offline candidates first and, when one had to
+be loaded, settles back on the main thread (`ECScheduler.onMainThread`); with nothing to load it settles at once. `preview` loads nothing. When a player's permissions were not read,
 `BoosterResult.getUnread()` says why and `explain()` adds a line
 `! not read: evernifecore:permission: the permissions of the offline player <uuid> were not loaded - ...`.
 

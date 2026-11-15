@@ -231,6 +231,11 @@ Both `makeConsoleExecuteCommand` and `makePlayerExecuteCommand` answer `true` un
 > `getOfflinePermissions()` with `IOfflinePermissions.NONE`; `offlinePermissions()` installs the `TestOfflinePermissions`
 > store, `offlinePermissions(IOfflinePermissions)` any double (`null` kept for the conformance check).
 
+> `Platforms.mainThreadQueued()` is `mainThreadInline()` where only the test's thread is the server thread: a main-thread
+> task asked from it runs in place, one asked from any other thread waits until the test calls
+> `TestPlatform.runQueuedMainThreadTasks()` (`getQueuedMainThreadTasks()` counts them) - the hop back a server makes
+> after async work, as a boosted reward does after loading offline permissions.
+
 > A broadcast is observable only with `neutralChatAdapter()` (`commandCapture()` and `ScreenWorld` already use it):
 > `Platforms.lenient()` alone has no chat adapter, the way a platform without one looks.
 

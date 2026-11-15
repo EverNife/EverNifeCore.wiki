@@ -84,6 +84,7 @@ Cases that need a player are `SKIPPED` without `--player`, and a skipped case ne
 | `hud` | `getHud().supports(c)` for each of the 8 capabilities against the version table (NecroTempus for action bar and title on 1.7.10); a title and a boss bar shown and hidden on the bot where supported; the sidebar set and cleared; a toast drawn twice with the same text loads one advancement and the repeat reuses it (the server never unloads an advancement) |
 | `quests` | `QuestsSuite`, over the plugin's in-memory engine: three `BlockBreakEvent`s of the bot complete `ecc-mine` (count 3) with BREAK listened only while it is active; a stack of 5 dropped at the bot's feet counts 5 when picked up; `/ecc quest start|progress|info` round-trip through the mounted `QuestCommandNode`; `%ecc_quest_[ecc-cmd]_progress_[tally]%` through the real PlaceholderAPI (skipped without it) |
 | `rewards` | `RewardsSuite`, with the bot as the one participant (mark `alive`, stage 5) of the occasion `ecc-stage` and the table in the plugin's `rewards/ecc-stage.yml` (no `money`: no matrix server has an economy): `simulate-applies-nothing` runs the `simulate` verb of the `RewardCommandNode` mounted at `/ecc rewards` (the occasion is added on the first run, its sample being the bot) and reads two `online` lines for the bot and the `once` step, with the bot's stone and the probe unchanged; `stage-pays-the-receipt` pays the table by `RewardTable.pay` - receipt `ONLINE` on the message and `give-item` steps, the `once` step run - and reads 3 stone more in the bot's inventory (taken back after) and the `once` command `ecc reward-probe stage-5` reached exactly once |
+| `boosters` | `BoostersSuite`, a booster domain `ecoreconformance:win` with `permission("ecc.booster.win", 2)` and a reward paid by `RewardTable.pay` with `boostedBy` to a player who never joined (offline): `offline-permission-luckperms` writes `ecc.booster.win.2` to that player in LuckPerms' storage and reads the receipt line `DELIVERED`, multiplier 2, amount 500 x 2 = 1000 (skipped without LuckPerms); `offline-permission-unread` (skipped with LuckPerms) reads multiplier 1, amount 500 and the `explain()` line saying this server reads no permission of an offline player. LuckPerms keeps the user it just wrote in memory, so the case reports, not requires, whether the payment had to load them; the load path is pinned by the unit test `OfflineBoostedRewardTest` |
 | `npcs` | no NPC plugin is installed: the providers `citizens`, `fancynpcs`, `znpcsplus` are registered, each available exactly when its plugin is enabled (none here), `provider:id` round-trips lowercased, lookups of an unknown NPC answer empty without throwing, and `interact-npc` is served with its Pre; the boot leaves no linkage error (the reflection names the plugins only as strings) |
 | `groups` | a party of the conformance plugin with the bot: `glow-members` TRUE makes the bot glow (`Player.isGlowing()`, read by reflection) from 1.9 on, and below it `/ecore group` reports `glow-members: unsupported on this platform` (the case fails if the version and the provider disagree); the group's `deny-friendly-fire` resolves TRUE at the bot through the server's lookup, the bot shares the group with a second (offline) member and the DAMAGE source is served - the hit between two real players stays in the unit suite, the matrix runs one bot per server; `max-members` refuses a third member and the bot's `join` of a full party says `is full`; `/ecore group <bot>` (`CoreGroupCommands.show`) lists the party by its id |
 
@@ -206,7 +207,7 @@ framework's command-line client, one call per step. For each Minecraft flavor (`
 `mohist-1.12.2`, `mohist-1.16.5`, `arclight-1.21.1`, `paper-1.21.1`):
 
 1. boots the server with the core jar from this tree, `ECoreConformance` and the harness (plus
-   PlaceholderAPI on `paper-1.21.1`); a routed plugin that does not enable fails the flavor;
+   PlaceholderAPI and LuckPerms on `paper-1.21.1`); a routed plugin that does not enable fails the flavor;
 2. joins a headless player of the matching client version - its client boots beside the server's boot
    (`mc_start` with `wait=false`, then `mc_hmc_start` on the still-starting server, which connects once the
    server is healthy) - then reads the boot's `plugins` and `linkage_errors` from `mc_status`, ops the
@@ -295,7 +296,11 @@ The driver reads two environment variables and refuses to start (exit code 2, be
 The matrix is a maintainer tool that needs the framework's daemon running; the Gradle build and the
 unit tests do not need it. The PlaceholderAPI routed into `paper-1.21.1` (2.11.6 - 2.11.2 dies in its
 static init on 1.21.1) comes from a public repository: `:conformance:minecraft:shadowJar` copies it to
-`conformance/minecraft/build/matrix/PlaceholderAPI.jar`, the driver's default `--papi-jar`.
+`conformance/minecraft/build/matrix/PlaceholderAPI.jar`, the driver's default `--papi-jar`. LuckPerms-Bukkit (5.4.145,
+`matrix-luckperms` in the catalog) comes from Modrinth through an `ivy` repository, copied to
+`conformance/minecraft/build/matrix/LuckPerms.jar` (`--luckperms-jar`) and routed only into `--luckperms-flavors`
+(default `paper-1.21.1`): no public repository carries a LuckPerms for 1.7.10, and the other flavors run the
+`boosters` suite's no-LuckPerms branch.
 
 ```bash
 ./gradlew :minecraft:shadowJar :conformance:minecraft:shadowJar

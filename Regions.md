@@ -85,6 +85,12 @@ without settings run on the built-in ones. The settings say:
 - `view-time` (10s) - how long the `view` verb of this manager's `RegionCommandNode` draws.
 - `selection.live-preview` (false), `selection.idle-time` (5m) - what a node's `SelectionSpec` leaves unset.
 
+The core's own `config.yml` keeps only the server-wide region keys: `Regions.huge-chunks` (4096; a region spanning more
+chunks is checked on every lookup in its world instead of being indexed), `Regions.listener-idle-time` (3m; see "Event
+sources"), `Regions.sweeper-interval` (1s; how often expired regions, timed flag values and timed memberships are swept),
+`Regions.visualizer.enabled` (false), `step` (1), `radius` (48) and `points-per-tick` (300) for the particle outlines, and
+`Regions.generate-global-settings-configuration-files` (false; the settings files of the core's own flags).
+
 ```java
 RegionManager regions = RegionManager.of(pd, storage, settings.getRegions());   //the plugin's regions: section
 regions.setForeignAccess(true);          //never stored: say it on every enable

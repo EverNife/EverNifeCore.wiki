@@ -172,18 +172,25 @@ config file also serializes into a player-data section unchanged - see
 [PlayerData and PDSections](PlayerData-and-PDSections) and
 [Storage Backends](Storage-Backends).
 
-## The core's own settings: `Provenance`
+## The core's own `config.yml`
 
-The core's `config.yml` carries, besides `Settings.*` and `Regions.*` (see [Regions](Regions)), the `Provenance`
-section that [Provenance](Provenance) reads - every key seeded with its default and its comment on the first boot:
+The core's `config.yml` keeps only what belongs to the whole server; what one plugin decides for its own feature is a
+block in that plugin's `config.yml` (next section). Each key is documented once, on its subsystem's page:
 
-```yaml
-Provenance:
-  shared: false        # one tracker in EverNifeCore's storage answers every plugin; applied on the next restart
-  always: false        # record from boot instead of only while a plugin asks for origins
-  retention:
-    player-placed: 30d # a placed block older than this reads as natural
-```
+| Keys | What | Page |
+|---|---|---|
+| `Settings.Time.ZONE_ID_OF_DAY_OF_TODAY`, `SIMPLE_DATE_FORMAT`, `DATE_FORMAT_WITH_HOURS` | the server's zone and date formats | this page (the example above) |
+| `Settings.Locale.PER_PLAYER_LOCALE` | each player reads in their own language | [Localization](Localization) |
+| `Settings.Storage.STOP_SERVER_IF_STORAGE_IS_UNREACHABLE` | stop the boot when the storage never answers | [Storage Backends](Storage-Backends) |
+| `Settings.Commands.HELP_WORDS`, `HELP_PAGE_SIZE`, `REGISTRY_FILES_ENABLED` | help words and pages, the `commands.yml` switch | [Command Framework](Command-Framework) |
+| `Settings.Commands.LIST_ALIAS` | the core's `/list` | [PageViewer](PageViewer) |
+| `Settings.Cooldown.RETENTION_DAYS` | the server's default cooldown retention | [Cooldowns](Cooldowns) |
+| `Settings.Waypoint.refresh-ticks` | the one clock that redraws every waypoint | [Notifications](Notifications) |
+| `Regions.*` | the server-wide region keys | [Regions](Regions#settings) |
+| `Screens.default-icons.<button>` | modpack items of the stock buttons | [Screens](Screens) |
+
+Like every plugin's, it also carries the `DebugMode` block ([Logging and Debug Modules](Logging-and-Debug-Modules)).
+Notifications, waypoints, region settings, provenance retention, cooldown retention and boosters have no key here.
 
 ## Blocks a plugin keeps in its own `config.yml`
 
@@ -220,8 +227,9 @@ public class QuestsSettings {
 The core reads `BoosterSettings` through `BoosterDomain.Builder.permission(prefix, BoosterSettings)` (see
 [Boosters](Boosters)), `NotifySettings` through `NotifyProfile.register(owner, settings)` and `WaypointSettings`
 through `WaypointProfile.register(owner, settings)` (see [[Notifications]]) and `RegionSettings` through
-`RegionManager.of(owner, storage, settings)` / `setSettings` (see [[Regions]]) and `ProvenanceSettings` through
-`ProvenanceTracker.open(owner, settings)` (see [Provenance](Provenance)). The binder writes no comment inside a map entry, so `boosters.domains.<name>` is explained
+`RegionManager.of(owner, storage, settings)` / `setSettings` (see [[Regions]]), `ProvenanceSettings` through
+`ProvenanceTracker.open(owner, settings)` (see [Provenance](Provenance)) and `CooldownSettings` through
+`CooldownRetention.configure(owner, settings)` (see [Cooldowns](Cooldowns)). The binder writes no comment inside a map entry, so `boosters.domains.<name>` is explained
 on the `domains` key.
 
 ## See also

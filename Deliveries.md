@@ -120,7 +120,7 @@ A plugin mounts the player side on its own command:
 private final DeliveriesCommandNode deliveries = new DeliveriesCommandNode();
 ```
 
-`/<cmd> deliveries list` shows the player's deliveries with origin, reason and age; `claim <id>|all` hands out what
+`/<cmd> deliveries list` shows the player's deliveries with origin, reason and age; `claim <id>|all` (tab completes the ids `list` shows, and `all`) hands out what
 fits now (an id may be shortened to its first characters). Everything both commands say is a message of the core's
 language file (`DeliveriesCommandNode.*`, `CoreDeliveriesCommands.*`).
 

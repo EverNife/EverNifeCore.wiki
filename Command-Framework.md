@@ -660,6 +660,31 @@ Commands are the primary place localized messages are used. Two patterns coexist
 
 - **Inline description** - the `locales = { @FCLocale(...) }` on `@FinalCMD`/`@SubCMD` provides the
   localized help description for that command.
+- **Argument description** - the same `locales = { @FCLocale(...) }` on an `@Arg` (or an `@Arg.Flag`)
+  describes that one argument. Hovering the argument on the help line shows the command's description
+  followed by a `✯ [<arg>]` block with this text, in the language the line is rendered in; the line a
+  wrong usage sends back is the same line, so it explains the arguments too.
+
+```java
+@FinalCMD.SubCMD(subcmd = "give", locales = {
+        @FCLocale(lang = LocaleType.EN_US, text = "Grant a player a booster"),
+        @FCLocale(lang = LocaleType.PT_BR, text = "Concede um booster a um jogador")
+})
+public void give(FCommandSender sender,
+                 @Arg(value = "<player>", locales = {
+                         @FCLocale(lang = LocaleType.EN_US, text = "A player the server has seen, online or not"),
+                         @FCLocale(lang = LocaleType.PT_BR, text = "Um jogador que o servidor já viu, online ou não")
+                 }) PlayerData player,
+                 @Arg(value = "<factor>", locales = {
+                         @FCLocale(lang = LocaleType.EN_US, text = "2 or x2 multiplies by 2; +0.5 or +50% adds 50%"),
+                         @FCLocale(lang = LocaleType.PT_BR, text = "2 ou x2 multiplica por 2; +0.5 ou +50% soma 50%")
+                 }) String factor) { ... }
+```
+
+  An argument description lives in the code only - it is not written to the language file, so a server
+  owner cannot retext it there (the command's own description can be). The core's mountable nodes
+  (`BoosterCommandNode`, `DeliveriesCommandNode`, `RewardCommandNode`, `RegionCommandNode`,
+  `AuditCommandNode`) describe every argument this way.
 - **Static message fields** - declare `public static LocaleMessage FOO;` on the command class with
   `@FCLocale` annotations; the framework populates them when the command is registered. Send them with
   `FOO.addPlaceholder("x", value).send(sender)` - the key is declared bare, and the text cites

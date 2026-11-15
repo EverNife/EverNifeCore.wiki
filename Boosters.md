@@ -178,13 +178,15 @@ public class DuelsCommand {
 
 | Verb | What it does |
 |---|---|
-| `give <player> <domain> <boost> <duration>` | grants through the manager (audited as `BOOSTER_GRANTED`, origin `boosters give by <sender>`): `2`/`x2` is a factor, `+0.5`/`+50%` a bonus; `<duration>` as `1h`, `2h30m`, `1d` |
+| `give <player> <domain> <factor> <duration>` | grants through the manager (audited as `BOOSTER_GRANTED`, origin `boosters give by <sender>`): `2`/`x2` multiplies, `+0.5`/`+50%` is a bonus; `<duration>` as `1h`, `2h30m`, `1d` |
 | `list [player]` | the active boosters of the manager, of everyone or of one player, with their ids |
 | `revoke <id>` | takes one away by the id `list` shows |
 | `explain <player> <domain>` | the multiplier, each parcel and what was not read; an offline player's permissions are loaded first |
 
-`<player>` is an online name, a name the server has seen, or a UUID. `<domain>` is `win` or `duels:win`; a domain of
-another plugin is refused with the list of this plugin's. With a `permissionBase`, each verb also needs
+`<player>` is a `PlayerData` argument: any player the server has seen, by name or UUID, and tab completes them offline
+too. `<domain>` is `win` or `duels:win`, and tab offers both spellings of this plugin's domains only; a domain of
+another plugin is refused with the list of this plugin's. Every argument describes itself on the help line (en_US,
+pt_BR). With a `permissionBase`, each verb also needs
 `<base>.<verb>` (`NodeVerbAccess`). `give` grants any factor: only the permission source is limited to the factors
 the domain declared.
 

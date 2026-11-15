@@ -134,7 +134,8 @@ listener; here it is a boolean read per event.
 
 A denial cancels the event - damage is cancelled, never zeroed, which would still knock back and play
 the hit. The `deny-message` comes from the flag, inside `RegionLookup.decide`, not from the System.
-`Regions.disabled-worlds` works as on Bukkit (`HyActionContexts.isDisabled(world)`). Worlds report
+A plugin's `regions.disabled-worlds` works as on Bukkit: a System skips a world only when every open manager disabled
+it (`HyActionContexts.isDisabled(world)`). Worlds report
 themselves to the core: `AddWorldEvent`/`RemoveWorldEvent` call `HyPlatform.fireWorldLoaded` /
 `fireWorldUnloaded`.
 

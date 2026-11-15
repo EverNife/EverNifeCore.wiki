@@ -70,8 +70,23 @@ refusal in the `CreationResult` that names both ways out. When the owner already
 `of(pluginData)` returns that one; `of(pluginData, storage)` over a storage-less manager throws until it is
 `close()`d.
 
+Each manager runs on a `RegionSettings` - the `regions:` section of the plugin's own `config.yml`, bound as a field of its
+settings bean (a subclass adds the plugin's own keys): `RegionManager.of(pluginData, storage, settings)` or
+`of(pluginData, settings)`. Opening again with settings (a reload) or `setSettings(settings)` replaces them; the forms
+without settings run on the built-in ones. The settings say:
+
+- `disabled-worlds` - worlds where THIS plugin's regions decide nothing. Such a region still exists, loads, saves and
+  answers `at`/`in`/`by*`, but gives no layer to any value query (`decide`, `resolve`, `explain`, session flags,
+  `ProtectionAll`) - `RegionLookup.enforced(regions)` is the one cut, inside the lookup's join, and
+  `RegionManager.isActiveIn(world)` the test. Another plugin's region in the same world still decides. A platform
+  listener skips a world only when every open manager disabled it (`RegionManager.isDisabledEverywhere(world)`; false with
+  no manager open, so a holder that follows a player still speaks).
+- `flag-settings-files` - whether this plugin's flags keep `regions/flags/<flag>.yml` (see "Flag settings").
+- `view-time` (10s) - how long the `view` verb of this manager's `RegionCommandNode` draws.
+- `selection.live-preview` (false), `selection.idle-time` (5m) - what a node's `SelectionSpec` leaves unset.
+
 ```java
-RegionManager regions = RegionManager.of(pd, storage);
+RegionManager regions = RegionManager.of(pd, storage, settings.getRegions());   //the plugin's regions: section
 regions.setForeignAccess(true);          //never stored: say it on every enable
 
 RetryPolicy policy = RetryPolicy.attempts(5).every(Duration.ofSeconds(2)).giveUpAfter(Duration.ofSeconds(30));
@@ -129,11 +144,14 @@ arena.setFlag(CoreFlags.DENY_BLOCK_BREAK, Tristate.TRUE);
 arena.setFlag(CoreFlags.GREETING, "§aWelcome to the arena");
 arena.setFlag(CoreFlags.DENY_PVP, Tristate.FALSE, Duration.ofMinutes(5));   //temporary: the permanent value comes back after
 arena.removeTemporaryFlag(CoreFlags.DENY_PVP);                              //ends it early: the permanent value reads again
+arena.removePermanentFlag(CoreFlags.DENY_PVP);                              //the permanent one only: a temporary value keeps reading
 arena.removeFlag(CoreFlags.GREETING);                                       //both layers
 ```
 
 A temporary value is a layer over the permanent one (the store keeps both, no extra cost): `removeTemporaryFlag`
-drops only that layer and answers false when none was live, `removeFlag` drops both. A `Group` has the same pair.
+drops only that layer and answers false when none was live, `removePermanentFlag` drops only the permanent one (the
+temporary value reads until it expires, then nothing does) and answers false when there was none, `removeFlag` drops
+both. A `Group` has the same three.
 
 `getFlag(flag)` is the region's LOCAL value only - no group, no parent, no neighbour. `setFlag` with a flag
 that is not registered throws; a stored value of a flag that is absent stays raw in `getUnknownFlags()` and
@@ -372,11 +390,13 @@ The core's settings types:
 | `TrackChangesSettings` | `track-changes` | `persistence` (`MEMORY` / `DISK`), `blocks`, `nbt`, `entities` (all true) |
 
 **Two levels.** The **server** level is `flag.getSettings()`: the code defaults, or
-`<owner's data folder>/regions/flags/<flag>.yml` (root `Settings:`) while settings files are in use -
-`Regions.generate-global-settings-configuration-files` in EverNifeCore's `config.yml`, `false` by default, or the
-flag's own `getSettingsFilePolicy()` (`FOLLOW_SERVER`, `ALWAYS`, `NEVER`). The files of the core's flags therefore
-live in the core's folder (see [[Gotchas and Pitfalls|Gotchas-and-Pitfalls]]). They load again when the owner
-reloads, and every flag's when EverNifeCore reloads. The **region** level is an override per region:
+`<owner's data folder>/regions/flags/<flag>.yml` (root `Settings:`) while settings files are in use - the flag's
+`getSettingsFilePolicy()`: `FOLLOW_OWNER` (default) follows the owner's switch, `ALWAYS`, `NEVER`. The owner's switch of a
+core flag is `Regions.generate-global-settings-configuration-files` in EverNifeCore's `config.yml`; of a plugin's flag,
+`regions.flag-settings-files` of its `RegionManager` settings (off while the plugin has no manager). Both are `false` by
+default. The files of the core's flags therefore live in the core's folder (see
+[[Gotchas and Pitfalls|Gotchas-and-Pitfalls]]). They load again when the owner reloads and when its manager takes new
+settings (`FlagRegistry.reloadSettingsOf(owner)`). The **region** level is an override per region:
 
 ```java
 EntryDenySettings mine = region.getEffectiveFlagSettings(CoreFlags.DENY_ENTRY);   //the region's, else the server's
@@ -546,7 +566,8 @@ watch.stop();
   (`BREED` from 1.12). `setMissingCapabilities(...)`
   declares what the platform cannot change on a player (`Flag.getNeededCapabilities()`). A plugin's
   own source is never judged by it.
-- `Regions.disabled-worlds` (core config): nothing is asked of the regions in those worlds.
+- `regions.disabled-worlds` (each plugin's `RegionSettings`): that plugin's regions decide nothing in those worlds; a
+  listener skips a world only when every open manager disabled it.
 
 ---
 
@@ -700,8 +721,9 @@ SelectionTool.start(fplayer, SelectionSpec.polygon(), shape -> regions.create("p
 
 The points keep their real Y; for a full column convert in the `onConfirm` (`CuboidShape.ofUnboundedY`). On
 Bukkit, `McWorldEditSelectionBridge.selectionOf(player)` turns a WorldEdit selection into a shape (`null` without
-WorldEdit or with an incomplete selection). Config: `Regions.selection.live-preview`, `Regions.selection.idle-time`,
-`Regions.visualizer.*`.
+WorldEdit or with an incomplete selection). Config: `SelectionSpec.withLivePreview`/`withTimeout`, else (through a
+`RegionCommandNode`) the manager's `selection.live-preview`/`selection.idle-time` (`SelectionSpec.withDefaults`), else
+the built-in `false`/`5m`; the drawing itself needs the core's `Regions.visualizer.*`.
 
 ---
 

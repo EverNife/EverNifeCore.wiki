@@ -219,7 +219,8 @@ public class QuestsSettings {
 
 The core reads `BoosterSettings` through `BoosterDomain.Builder.permission(prefix, BoosterSettings)` (see
 [Boosters](Boosters)), `NotifySettings` through `NotifyProfile.register(owner, settings)` and `WaypointSettings`
-through `WaypointProfile.register(owner, settings)` (see [[Notifications]]). The binder writes no comment inside a map entry, so `boosters.domains.<name>` is explained
+through `WaypointProfile.register(owner, settings)` (see [[Notifications]]) and `RegionSettings` through
+`RegionManager.of(owner, storage, settings)` / `setSettings` (see [[Regions]]). The binder writes no comment inside a map entry, so `boosters.domains.<name>` is explained
 on the `domains` key.
 
 ## See also

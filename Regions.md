@@ -587,7 +587,7 @@ removed or changed around the player.
   values only. A denied step goes back by the `revert` of the settings (`RevertStrategy.lastValid()`, `trail(steps)`,
   `allowAfter(denials)`, `fixed(point)`, `spawn()`, `worldSpawn()`); a player denied `stuckAfter` times inside `stuckWindow` is
   moved further back, and finally to `stuckFallback`. `spawn()` sends to the server spawn a plugin registered
-  (`ISpawnProvider` on the base provider), else the world's.
+  (`EverNifeCore.getProviders().setSpawn(owner, spawn)`, gone when that plugin is released), else the world's.
 - **Session flags** run `onEnter` when a value starts to apply, `onLeave` when it stops and `onRevalidate` when it
   changes or its check comes due (`Revalidation`).
 - **The player's state comes back.** The player-state flags (`time-lock`, `weather-lock`, `allow-fly`,

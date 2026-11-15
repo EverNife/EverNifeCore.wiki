@@ -408,8 +408,8 @@ logging stack and asks the one `IConsoleFilterProvider` registered on `ECConsole
 
 - **The default** is `IConsoleFilterProvider.CORE_COMMANDS`: it hides only the console echo of the two commands the
   core issues for a player, `/ecdcmd` (a clicked dynamic command) and `/ecpage` (a page turn).
-- **A plugin replaces it** with `setProvider(...)` - FinalConsoleFilter does, with its configurable patterns - and
-  puts it back with `removeProvider(itsOwn)` on its disable, which only takes effect while it is still the owner. A
+- **A plugin replaces it** with `setProvider(owner, provider)` - FinalConsoleFilter does, with its configurable
+  patterns - and the default comes back on its own when that plugin is released, while it is still the owner. A
   replacement decides alone; to keep the core's lines hidden too, it consults `CORE_COMMANDS` itself.
 - **The provider runs inside the logging pipeline**, on the thread that logged, once per line: thread-safe, from
   memory, and it must never log. A provider that throws lets the line through.
@@ -418,8 +418,7 @@ logging stack and asks the one `IConsoleFilterProvider` registered on `ECConsole
 
 ```java
 IConsoleFilterProvider mine = line -> IConsoleFilterProvider.CORE_COMMANDS.isHidden(line) || rules.matches(line);
-ECConsoleFilter.global().setProvider(mine);           // onEnable
-ECConsoleFilter.global().removeProvider(mine);        // onDisable
+ECConsoleFilter.global().setProvider(getPluginData(), mine);   // onEnable; leaves with the plugin
 ```
 
 ---

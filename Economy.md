@@ -199,19 +199,20 @@ underlying economy object, for a feature the contract does not cover - what you 
 
 ## `FCEcoUtil` - the one-liner facade
 
-`br.com.finalcraft.evernifecore.util.FCEcoUtil` stays as the shortcut over `Currencies.money()`, with the core as the
-`Caller`: `ecoGive`, `ecoTake`, `ecoSet`, `ecoHasEnough`, `ecoGet` / `ecoGetInBigDecimal`, `ecoFormat`,
-`isEcoAvailable`, each taking an `IPlayerData`, a `UUID` or an `FPlayer`, in `double` and `BigDecimal` forms, and
-answering an `EcoResponse`.
+`br.com.finalcraft.evernifecore.util.FCEcoUtil` stays as the shortcut over `Currencies.money()`: `ecoGive`, `ecoTake`,
+`ecoSet`, `ecoHasEnough`, `ecoGet` / `ecoGetInBigDecimal`, `ecoFormat`, `isEcoAvailable`, each taking an `IPlayerData`,
+a `UUID` or an `FPlayer`, in `double` and `BigDecimal` forms, and answering an `EcoResponse`. Every move (`ecoGive`,
+`ecoTake`, `ecoSet`) takes first the `Caller` of the plugin that makes it - the one an [audit log](Audit-Log) and the
+`BalanceChangeEvent` name; the reads take none.
 
 ```java
-if (!FCEcoUtil.ecoTake(player, 500).warnIfInsufficient(player)) {
+Caller buy = Caller.of(getPluginData(), "shop/buy");
+if (!FCEcoUtil.ecoTake(buy, player, 500).warnIfInsufficient(player)) {
     return;
 }
 ```
 
-Use `Currency` directly for another currency, a group or global wallet, a transfer, or a `Caller` of your own (which
-is what an [audit log](Audit-Log) files the change under).
+Use `Currency` directly for another currency, a group or global wallet, or a transfer.
 
 ## Testing
 

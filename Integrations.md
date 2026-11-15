@@ -174,18 +174,14 @@ target one plugin directly.
 `%player_ontime%` and every other play-time read go through one `IOntimeProvider`
 (`br.com.finalcraft.evernifecore.ontime`), answering `long getOntime(IPlayerData)` in milliseconds. On
 Bukkit the core installs a default at startup that reads the online player's play-time statistic (`0`
-for an offline player). A plugin that tracks play time itself replaces it, and takes it back in its own
-shutdown:
+for an offline player). A plugin that tracks play time itself replaces it, naming itself as the owner:
 
 ```java
-IOntimeProvider provider = playerData -> tracker.millisPlayed(playerData.getUniqueId());
-
-OntimeManager.setOntimeProvider(provider);   // enable
-OntimeManager.removeProvider(provider);      // shutdown -> boolean
+OntimeManager.setOntimeProvider(getPluginData(), playerData -> tracker.millisPlayed(playerData.getUniqueId()));
 ```
 
-`removeProvider` acts only if that provider is still the one answering, so a plugin disabling after a
-successor registered never evicts it (and gets `false`). After a removal the answer is the core's
+The provider leaves on its own when the plugin is released (disable or reload) - there is no shutdown call. A plugin
+that was already replaced by another leaves the successor in place. After it leaves the answer is the core's
 fallback - **zero for everyone** - not the Bukkit statistic default.
 
 ## NPC plugins

@@ -233,8 +233,23 @@ icon's own); the text order above still applies over it. A named state on screen
 `evernifecore.command.screen`). What they say is `CoreScreenCommands`' messages in the core's language file; a prompt's
 refusal without a reason is `PromptRegistry.REFUSED_WITHOUT_REASON` there too.
 
-`DefaultIcons` carries the shared ones (`previousPage()`, `nextPage()`, `confirm()`, `deny()`,
-`wool(Color)`, `pane(Color)`), with mod items first and vanilla as the last candidate.
+`DefaultIcons` carries the shared ones (`previousPage()`, `nextPage()`, `back()`, `confirm()`, `deny()`, `info()`,
+`wrench()`, `wool(Color)`, `pane(Color)`). The core embeds only the vanilla item; the server puts its own in front of it
+in the core's `config.yml`, a list per button, the first item the server knows winning:
+
+```yaml
+Screens:
+  default-icons:
+    previous-page: ["MYMODPACK_BACK", "minecraft:spectral_arrow"]
+    confirm: []          # the vanilla lime wool
+```
+
+The keys are `previous-page`, `next-page`, `back`, `confirm`, `deny`, `info` and `wrench`; a reload of the core applies a
+change to the screens opened after it.
+
+`FCBukkitUtil.giveItemsTo(player, ItemOverflow, items...)` (and `FCHytaleUtil.giveItemsTo`) lets the giver decide what
+happens to what did not fit, in one value: `DROP_AND_WARN` (the default of the form without it), `DROP` (falls without a
+word) or `DISCARD` (destroyed).
 
 ---
 

@@ -59,13 +59,11 @@ it on the main or chat thread - that is the storage read `isIgnoring` exists to 
 private final IIgnoreProvider chatIgnores = (ignorer, ignored) -> cache.isIgnoring(ignorer, ignored);
 
 public void onECPluginEnable() {
-    EverNifeCore.getProviders().getIgnores().setProvider(IgnoreKind.CHAT, chatIgnores);
-}
-
-public void onECPluginShutdown() {
-    EverNifeCore.getProviders().getIgnores().removeProvider(IgnoreKind.CHAT, chatIgnores);
+    EverNifeCore.getProviders().getIgnores().setProvider(getPluginData(), IgnoreKind.CHAT, chatIgnores);
 }
 ```
+
+The kind is the plugin's until it is released: the core takes it back then, with no call from the plugin.
 
 To answer for offline ignorers too, override `isIgnoringAsync` and load there; `isIgnoring` keeps
 answering from memory. Without the override the async answer is the synchronous one.
@@ -86,9 +84,8 @@ private final IIgnoreProvider chatIgnores = new IIgnoreProvider() {
 };
 ```
 
-- **Keep the provider in a field.** `removeProvider` only removes the instance you pass, so a plugin
-  that disables after another took the kind over does not evict it. A fresh lambda at disable time
-  removes nothing.
+- **A replaced plugin leaves its successor.** The core releases only the kinds the leaving plugin still
+  owns, so a plugin that disables after another took the kind over does not evict it.
 - **Thread-safe and in memory.** Chat is checked off the main thread, once per recipient per line.
   Answer from a cache, never from storage.
 - **Policy is yours.** Staff bypass, a permission that cannot be ignored - check it inside the

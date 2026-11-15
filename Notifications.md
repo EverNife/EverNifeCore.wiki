@@ -142,11 +142,12 @@ delivered on and writes every later tick to that one.
 ## Waypoints
 
 ```java
+WaypointProfile.register(getPluginData(), settings.getWaypoints());   // at enable, from the plugin's `waypoints:` block
 WaypointHandle handle = Waypoints.get().show(player,
         Waypoint.of(WaypointId.of(getPluginData(), "lumber-camp"), WaypointTarget.region(camp))
                 .label("§aLumber camp")
                 .duration(Duration.ofMinutes(10))          // optional; none = until hidden
-                .build());                                  // channels: Settings.Waypoint.channels
+                .build());                                  // channels and path length: the owner's WaypointProfile
 handle.hide();                                              // or Waypoints.get().hide(player, id)
 ```
 
@@ -159,11 +160,17 @@ handle.hide();                                              // or Waypoints.get(
 - **Channels**: every supported one the waypoint asks for is used; the unsupported ones are skipped. None
   supported -> `WaypointException` naming the channels and the platform. `Waypoints.validate(plugin, what, channels)`
   is the load-time check.
+- **Profile**: a waypoint that sets no `channels(...)` takes them from the `WaypointProfile` of the plugin its
+  `WaypointId` names, and one without `particlePathLength(n)` takes its length from there too. A plugin hands its
+  `WaypointSettings` block (`waypoints:` in its own `config.yml`) to `WaypointProfile.register(owner, settings)` at
+  enable; registering again on reload replaces it for the next refresh, and it leaves with the plugin. A plugin that
+  registers none, the core included, takes `WaypointProfile.getBuiltin()`: `compass` + `particle-path`, 16 points. A
+  bare channel name nobody registered fails the `register` naming the key; `<plugin>:<name>` resolves at show time.
 
 | Channel | Bukkit | Hytale | Per player | How |
 |---|---|---|---|---|
 | `compass` | yes | no | yes | `setCompassTarget`; hiding points it back at spawn |
-| `particle-path` | yes | yes | yes | up to `particle-path-length` points one block apart from the eyes towards the target, `VisualStyle.PATH` |
+| `particle-path` | yes | yes | yes | up to the waypoint's `getParticlePathLength()` points one block apart from the eyes towards the target, `VisualStyle.PATH` |
 | `hologram` | with DecentHolograms or FancyHolograms enabled | no | yes | the label floating over the target, shown only to that player |
 | `web-map` | with BlueMap, dynmap or squaremap enabled | no | **no** | a marker named by the label in the `Waypoints` set/layer - everyone who opens the map sees it |
 
@@ -171,12 +178,13 @@ handle.hide();                                              // or Waypoints.get(
 channel answers `isSupported()` only while its plugin is enabled.
 
 ```yaml
-Settings:
-  Waypoint:
-    channels: ["compass", "particle-path"]   # hologram and web-map are opt-in
-    refresh-ticks: 10
-    particle-path-length: 16
+# the plugin's own config.yml
+waypoints:
+  channels: ["compass", "particle-path"]   # hologram and web-map are opt-in
+  particle-path-length: 16
 ```
+
+The core keeps one key, `Settings.Waypoint.refresh-ticks` (10) in its own `config.yml`: one clock redraws every waypoint.
 
 A channel of your own implements `WaypointChannel` (`getKey`, `isSupported`, `isPerPlayer`, `show`/`refresh`/`hide`,
 all on the player's world thread) and registers with `Waypoints.get().register(plugin, channel, description)`.

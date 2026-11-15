@@ -359,7 +359,9 @@ try (LogicWorld shop = LogicWorld.open("FakeShop", tempDir)) {
 the world's storage; `boosters()`, `dynamicValues()`, `contributions()` and `auditLog()` are the plugin's
 `BoosterManager`, `DynamicValues`, `Contributions` and `AuditLog` over it (the booster engine registered with the stock
 types); `deliveries()` brings up an in-memory PlayerData layer with the core's `deliveries` section and answers
-`Deliveries.get()`; `quit(player)` takes a player offline as a quit does and `rejoin(player)` puts it back online
+`Deliveries.get()` - call it after the first `player(...)` (before it, a strict platform has no online players to boot
+with, and the call is refused saying so) and before the effects that may keep something pending (a `give-item` rest
+with no store is audited `DELIVERY_DISCARDED`); `quit(player)` takes a player offline as a quit does and `rejoin(player)` puts it back online
 (posting the login event is the test's); `awaitAudit()` blocks until every write the owner's open audit log started
 landed (`AuditLog.awaitWrites()`), so a test reads the log without polling; `close()` stops the traces, closes the
 storage and forgets the plugin and its types. A test that holds player state with `scope: held` calls
@@ -421,6 +423,7 @@ gems.getTakes();                                             // takes that moved
 TestInventory inventory = world.platform().getTestInventory();
 inventory.add(alex, ItemSpec.of("minecraft:dirt", 64));      // what did not fit comes back
 inventory.count(alex, ItemMatcher.of("minecraft:iron_ingot"));
+inventory.getDropped(alex);                                  // what overflow: ground put at the player's feet
 ```
 
 `Economies.currency(id[, kinds])` is an in-memory `AbstractCurrency` (every kind when none is named);

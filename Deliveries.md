@@ -16,6 +16,7 @@ login. By default a `command` for an offline player runs now instead, whatever `
 effects:
   - { type: give-item, item: minecraft:diamond, amount: 100 }          # what does not fit waits as a delivery
   - { type: give-item, item: minecraft:elytra, expires: 7d }           # waits at most a week
+  - { type: give-item, item: minecraft:oak_planks, amount: 600, overflow: ground }  # what does not fit drops at the feet
   - { type: money, amount: 500, to: pending }                          # straight to the deliveries: claimed later
   - { type: give-item, item: hytale:Rock_Stone, to: finalcolonies:warehouse }
 ```
@@ -27,7 +28,7 @@ Raw effect nodes owed to one player, parsed again when claimed:
 | Member | Meaning |
 |---|---|
 | `getId()` / `getRecipient()` | the delivery and the player it is for |
-| `getOrigin()` | a `DeliveryOrigin`: `getPlugin()` (lower-cased), `getEmitter()` (the caller's origin), `getReason()` |
+| `getOrigin()` | a `DeliveryOrigin`: `getPlugin()` (lower-cased), `getEmitter()` (the caller's origin; from a screen `screen:<id>`, `Screen.getId()` = its key, else its layout's name, else its title without colour codes), `getReason()` |
 | `getCreatedAt()` / `getExpiresAt()` / `isExpiredAt(now)` | when it was kept; when it stops waiting (null: until claimed or purged) |
 | `getPolicy()` | `KEEP_SELF_CONTAINED` (default) hands out the core's effects and keeps a missing plugin's ones raw; `REQUIRES_ORIGIN` waits whole until every plugin it names is loaded |
 | `getEffects()` / `isSelfContained()` | the nodes; whether every one is a core type |
@@ -76,10 +77,35 @@ naming them, on any other. Destinations live in `DeliveryDestinations` (a `TypeR
 |---|---|
 | `evernifecore:inventory` | the player's inventory: an `InventoryDestination` each platform registers (Bukkit, Hytale); also counts and takes items for the `item` cost |
 | `evernifecore:pending` | always pending - "claim it later" |
+| `evernifecore:ground` | dropped at the player's feet through `InventoryDestination.drop(player, item)` (a full stack at a time, on the player's thread); a player who is not online has no ground, so the whole item waits pending |
 | a plugin's own | `DeliveryDestinations.register(owner, destination)` |
 
 A `to:` that no registered destination answers keeps the whole node, `to:` included, as a pending delivery, handed
 out once the plugin is back.
+
+### What does not fit: `overflow`
+
+`give-item` hands what did not fit (in the inventory, or in its `to:`) to its **`overflow: <destination>`**, chosen by
+whoever writes the delivery:
+
+| `overflow:` | What happens to the rest |
+|---|---|
+| `pending` (default) | a pending delivery from the caller, kept for `expires` |
+| `ground` | dropped at the player's feet; a player who is not online gets it pending |
+| a plugin's destination id | the plugin decides in code: its `deliverItem(ctx, rest)` gets the context (player, caller - the delivery's origin -, variables) and the item that did not fit (`rest.getAmount()` is how much); what it hands back waits pending |
+
+An `overflow:` no registered destination answers is refused when the effect is read, listing
+`DeliveryDestinations.getIds()`. A plugin that writes the node in code picks it the same way:
+
+```java
+ObjectNode giveItem = JsonNodeFactory.instance.objectNode()
+        .put("type", "evernifecore:give-item").put("item", "minecraft:oak_planks").put("amount", 600)
+        .put("overflow", "ground"); //the floor, never a delivery
+Effects.apply(ctx, Effects.parse(plugin, giveItem, ZoneOffset.UTC));
+```
+
+When the deliveries store itself refuses the rest (the players' data not loaded), the effect logs it and audits
+`DELIVERY_DISCARDED`: nothing vanishes in silence.
 
 A destination implements `DeliveryDestination`: `getId()`, `deliverItem(ctx, item)` (returns what did **not** fit, or
 null), and optionally `deliverAmount(ctx, currency, amount)` (the default pays the context owner's wallet). Any thread;

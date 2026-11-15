@@ -155,7 +155,7 @@ One per plugin; any thread.
 | Call | What it does |
 |---|---|
 | `BoosterManager.of(owner, storage)` | the plugin's manager, kept in its storage (collection `ec_boosters`, key the booster id) |
-| `BoosterManager.of(owner)` | the same, in memory only |
+| `BoosterManager.of(owner)` | the same, in memory only - no plugin needs to call it: a `BoosterCommandNode` opens it on each verb and a domain needs nothing opened |
 | `ofIfPresent(owner)` / `closeOwnedBy(owner)` | look it up / close it (done for you when the owner leaves, by its shutdown hook or by `removePluginData`) |
 | `grant(booster)` | completes when the storage has it; posts a `BoosterGrantedEvent`; recorded in the owner's [audit log](Audit-Log) as `BOOSTER_GRANTED` (subject: the domain id) |
 | `revoke(id)` | completes with whether it existed |

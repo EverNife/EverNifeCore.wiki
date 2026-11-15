@@ -545,6 +545,7 @@ FinalCmdTestHarness harness = Commands.harness("mytest", dataFolder);
 | Call | What it gives you |
 |---|---|
 | `Commands.harness(prefix, dataFolder)` | registers commands, dispatches lines, and asserts on the resulting tree |
+| `harness.withSeparateCore(coreFolder)` | a core apart from the harness's plugin (by default the plugin doubles as the core): set the two to different languages to test a core text inside the plugin's command |
 | `Commands.referenceTree()` | a four-level reference tree to assert traversal against |
 | `Commands.shapeErrors()` | the whole catalogue of illegal command declarations, as cases |
 | `CommandShapeErrors.check(harness)` | runs that catalogue against a harness |

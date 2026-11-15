@@ -17,24 +17,30 @@ of a player.
 ## The Notifier
 
 ```java
-Notifier.get().notify(player, Notification.of(NotifyKind.PROGRESS)
+ECPluginData plugin = getPluginData();             // the owner: every notification has one
+
+Notifier.get().notify(player, Notification.of(plugin, NotifyKind.PROGRESS)
         .text("§aLogs: 12/64")
         .build());                                  // the kind's chain: action bar, else chat
 
-Notifier.get().notify(player, Notification.of(NotifyKind.COMPLETE)
+Notifier.get().notify(player, Notification.of(plugin, NotifyKind.COMPLETE)
         .title("§6Quest complete").subtitle("§eLumberjack")
         .sound(HudSounds.LEVEL_UP)
         .build());                                  // title + sound, else chat + sound, else chat
 
-Notifier.get().notify(player, Notification.of(NotifyKind.TRACKED).id("lumberjack")
+Notifier.get().notify(player, Notification.of(plugin, NotifyKind.TRACKED).id("lumberjack")
         .text("§eLumberjack").progress(0.19f)
         .trackerLines(Collections.singletonList(TrackerLine.of(FancyText.of("Logs"), 12, 64)))
         .build());                                  // boss bar, else tracker, else action bar, else chat
-Notifier.get().clear(player, "lumberjack");        // un-track: hides the bar / tracker of that id
+Notifier.get().clear(player, plugin, "lumberjack"); // un-track: hides this plugin's bar / tracker of that id
 
-Notifier.get().notify(player, Notification.of(NotifyKind.INFO).text("§9Mana full")
+Notifier.get().notify(player, Notification.of(plugin, NotifyKind.INFO).text("§9Mana full")
         .channels("action-bar", "chat").build());   // an explicit chain, overriding the kind's
 ```
+
+The id is scoped to the owner: two plugins that both show `id("progress")` get two boss bars, and a `clear` drops only
+the caller's (a null id is the owner's anonymous one). Channels and the platform key it as `Notification.getHandle()`,
+`<plugin>:<id>` in lowercase.
 
 `Notification.Builder`: `id` (same id updates or replaces - a boss bar, a tracker, a queued action bar), `text`,
 `title`/`subtitle`, `lines` (sidebar), `trackerLines`, `progress` (0..1), `duration` / `ticks(n)`, `priority`
@@ -46,7 +52,7 @@ future inbox channel; nothing reads it yet), `channels(...)`.
 A chain is a list of **steps**; a step is one or more channels joined by `+`, all of which must be supported. The
 first fully supported step delivers; the others are skipped.
 
-| `NotifyKind` | Shipped chain | Shipped duration |
+| `NotifyKind` | Built-in chain | Built-in duration |
 |---|---|---|
 | `PROGRESS` | `action-bar`, `chat` | 3s |
 | `COMPLETE` | `title+sound`, `chat+sound`, `chat` | 5s |
@@ -54,20 +60,35 @@ first fully supported step delivers; the others are skipped.
 | `INFO` | `chat` | 3s |
 | `DENY` | `action-bar`, `chat` | 3s |
 
-The admin changes them in the core's `config.yml`:
+Each plugin declares its own: the `config.plugin.NotifySettings` block, bound as the `notify` section of the
+plugin's `config.yml` (see [[Configuration]]), handed to `NotifyProfile.register` at enable. A plugin that registers
+none - the core included - takes the built-in table above.
 
-```yaml
-Settings:
-  Notify:
-    chains:
-      progress: ["action-bar", "chat"]
-      tracked: ["sidebar", "chat"]       # the sidebar is opt-in: no shipped chain uses it
-    durations:
-      progress: 3s
+```java
+@Key(NotifySettings.SECTION)
+private NotifySettings notify = new NotifySettings();      // a field of the plugin's settings bean
+
+@Override
+public void onECPluginEnable() {
+    NotifyProfile.register(getPluginData(), settings.getNotify());   // on every (re)load
+}
 ```
 
-A channel name nobody registered fails the boot naming the key, the value and the channels there are; a
-`<plugin>:<name>` of another plugin is accepted and resolves once that plugin registers it.
+```yaml
+# plugins/<Plugin>/config.yml
+notify:
+  chains:
+    progress: ["action-bar", "chat"]
+    tracked: ["sidebar", "chat"]       # the sidebar is opt-in: no built-in chain uses it
+  durations:
+    progress: 3s
+```
+
+A kind the block leaves out keeps the built-in one. `register` fails with a `NotifyException` naming the key when a
+key is no kind, a chain is malformed, or it names a channel nobody registered (the message lists the channels there
+are); a `<plugin>:<name>` of another plugin is accepted and resolves once that plugin registers it. Registering again
+(a reload) replaces the profile: the next notification takes the new chain and duration, and what is already on
+screen keeps the duration it was shown with. The profile leaves with its plugin.
 
 ### Failing loud at load
 

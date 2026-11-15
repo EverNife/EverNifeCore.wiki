@@ -217,8 +217,9 @@ public class QuestsSettings {
 }
 ```
 
-Only `BoosterSettings` is read by the core so far, through `BoosterDomain.Builder.permission(prefix, BoosterSettings)`
-(see [Boosters](Boosters)). The binder writes no comment inside a map entry, so `boosters.domains.<name>` is explained
+The core reads `BoosterSettings` through `BoosterDomain.Builder.permission(prefix, BoosterSettings)` (see
+[Boosters](Boosters)) and `NotifySettings` through `NotifyProfile.register(owner, settings)` (see
+[[Notifications]]). The binder writes no comment inside a map entry, so `boosters.domains.<name>` is explained
 on the `domains` key.
 
 ## See also

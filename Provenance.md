@@ -6,7 +6,7 @@ pickup reward that must not pay for one's own drop all ask the same question. Th
 `br.com.finalcraft.evernifecore.action.provenance`.
 
 ```java
-ProvenanceTracker origins = ProvenanceTracker.open(getEcPluginData(), storage);   // the plugin's own ECStorage
+ProvenanceTracker origins = ProvenanceTracker.open(getEcPluginData(), settings.getProvenance());   // the plugin's provenance: block
 ProvenanceHold recording = origins.record();                                    // while something needs origins
 
 origins.getOrigin(blockPos).thenAccept(origin -> {        // async: the chunk may not be cached
@@ -41,38 +41,46 @@ carry its item entity.
 
 ## Recording is subscribing
 
-A tracker records only while `record()` has a `ProvenanceHold` open (closing it twice is closing it once). The
-first hold subscribes to the six action events above and the last one closed unsubscribes - and those
+The record records only while some plugin's `record()` has a `ProvenanceHold` open (closing it twice is closing it
+once). The first hold subscribes to the six action events above and the last one closed unsubscribes - and those
 subscriptions are what switch the platform's listeners on ([Events](Events#action-events)). A server where no
-plugin needs origins pays nothing. The flip side: a block placed while nobody recorded reads `NATURAL`.
+plugin needs origins pays nothing. The flip side: a block placed while nobody recorded reads `NATURAL`. A plugin that
+wants history from boot calls `record()` in its enable and never closes the hold: it closes when the plugin leaves.
 
-## Separate or shared
+## One record, open on demand
 
-- **Separate** (the default): `open(owner, storage)` gives each plugin its own tracker on its own storage - the same
-  object for the same storage. Blocks go to the collection `provenance_blocks`, write-back per chunk through
-  [`SVWorldDataManager`](SVWorldDataManager) (`ISOLATED`, so it never collides with the plugin's own block manager):
-  a placed block is a change to the cached chunk, written on the next flush (10 min) or by `flush()`.
-- **Shared** (`Provenance.shared: true`): the core opens one tracker on a storage of its own over the default
-  backend of its `storage.yml`, and `open(owner, storage)` returns it to every plugin, ignoring `storage` (the log
-  says so once per plugin). One source of truth for a network of plugins, at the cost of one more connection to that
-  backend. Applied on the next restart.
+There is ONE record, in EverNifeCore's storage (its own handle on the default backend of the core's `storage.yml`),
+and it exists only while a plugin has it open - the core never records on its own.
 
-`ofIfPresent(owner)` returns the tracker without opening one. The plugin's tracker closes - and writes its blocks -
-in `IECPluginBootstrap.onECPluginShutdownPre`, before its regions and before the plugin closes its storage.
+- `open(owner, settings)` gives the plugin its access to the record, opening the record when nobody had it open.
+  Opening again (a reload) replaces the settings; `ofIfPresent(owner)` returns the access without opening, `isOpen()`
+  tells whether anyone has the record open. Open it in the enable: before EverNifeCore loaded its storage it throws,
+  saying so.
+- Every plugin reads the same record: a block one plugin's recording saw, another reads.
+- `closeOwnedBy(owner)` - run when the plugin leaves (`releaseEverythingOf`) - closes its holds and its access; the
+  last plugin to leave closes the record, writing its blocks and dropping its subscriptions. The blocks stay in the
+  storage until the next `open`.
+- Blocks go to the collection `provenance_blocks`, write-back per chunk through
+  [`SVWorldDataManager`](SVWorldDataManager) (`ISOLATED`): a placed block is a change to the cached chunk, written on
+  the next flush (10 min) or by `flush()`.
 
 ## Settings
 
-In the core's `config.yml`:
+Each plugin keeps a `ProvenanceSettings` block in its own `config.yml` ([Configuration](Configuration)):
 
 ```yaml
-Provenance:
-  shared: false        # true: one tracker in EverNifeCore's own storage answers every plugin
-  always: false        # true: record from boot; false: only while some plugin holds a recording
+provenance:
   retention:
     player-placed: 30d # how long a placed block remembers who placed it
 ```
 
-A placed block past `retention.player-placed` reads `NATURAL`, and its record is dropped when read.
+The record keeps a placed block for the LONGEST `retention.player-placed` among the plugins open
+(`ProvenanceTracker.getRetention()`). Past it, the block reads `NATURAL` and its record is dropped when read; when the
+plugin with the longest retention leaves, the shorter one applies from the next read - nothing is deleted the moment it
+leaves. EverNifeCore's own `config.yml` has no provenance key.
+
+A `QuestEngine` with an origin test opens the record for its owner: with the settings the owner opened it with, else
+the built-in ones.
 
 ## Threads and limits
 
@@ -87,11 +95,11 @@ A placed block past `retention.player-placed` reads `NATURAL`, and its record is
 
 ## Testing
 
-`ActionWorld` in `common-tests` opens a plugin's tracker on an in-memory storage and posts the actions as a native
-listener would - see [Testing Toolkit](Testing-Toolkit#actions-and-provenance-actionworld).
+`ActionWorld` in `common-tests` keeps the record on a fresh in-memory storage (`provenance()` opens it on the built-in
+settings, `provenance(settings)` on yours) and posts the actions as a native listener would - see [Testing Toolkit](Testing-Toolkit#actions-and-provenance-actionworld).
 
 ## See also
 
 - [Events](Events#action-events) - the action events the tracker subscribes to.
 - [SVWorldDataManager](SVWorldDataManager) - the per-chunk store the blocks live in.
-- [Configuration](Configuration) - where the core's settings are.
+- [Configuration](Configuration) - the `provenance` block a plugin keeps.

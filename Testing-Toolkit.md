@@ -447,7 +447,8 @@ load the sample quests from `quests/*.yml`; `RecordingQuestPresenter` records wh
 storage, clock) plus the two steps every native listener takes - `pre(context)` (the regions decide, then the
 source's `.Pre`; true = denied) and `post(context)` (the `.Post`, built only with a subscriber) -, `contexts()` to
 build what they carry (`place`, `breakBlock`, `spawn`, `drop`, `pickup`, `kill`), `isNeeded(source)` and
-`provenance()`, the owner's [`ProvenanceTracker`](Provenance) on the world's storage. Same platform needs as
+`provenance()` / `provenance(settings)`, the owner's access to the one [`ProvenanceTracker`](Provenance) record, kept on
+a fresh in-memory storage while the world is open. Same platform needs as
 `RegionWorld`.
 
 ```java

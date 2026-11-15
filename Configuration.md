@@ -197,7 +197,7 @@ file per block. Each carries its keys, comments and defaults; times are written 
 | `NotifySettings` | `notify` | `chains.<kind>` (the core's five chains), `durations.<kind>` (3s, 5s, 0s, 3s, 3s) |
 | `WaypointSettings` | `waypoints` | `channels` (`compass`, `particle-path`), `particle-path-length` (16) |
 | `RegionSettings` | `regions` | `disabled-worlds` (empty), `flag-settings-files` (false), `view-time` (10s), `selection.live-preview` (false), `selection.idle-time` (5m) |
-| `ProvenanceSettings` | `provenance` | `retention.player-placed` (30d), `record-from-boot` (false) |
+| `ProvenanceSettings` | `provenance` | `retention.player-placed` (30d; the one record keeps the longest among the plugins open) |
 | `CooldownSettings` | `cooldowns` | `retention-days` (null = the server's), `retention-overrides.<id>` |
 | `BoosterSettings` | `boosters` | `domains.<name>.permission-factors` (seeded by `addDomain(name, factors...)`) |
 
@@ -220,7 +220,8 @@ public class QuestsSettings {
 The core reads `BoosterSettings` through `BoosterDomain.Builder.permission(prefix, BoosterSettings)` (see
 [Boosters](Boosters)), `NotifySettings` through `NotifyProfile.register(owner, settings)` and `WaypointSettings`
 through `WaypointProfile.register(owner, settings)` (see [[Notifications]]) and `RegionSettings` through
-`RegionManager.of(owner, storage, settings)` / `setSettings` (see [[Regions]]). The binder writes no comment inside a map entry, so `boosters.domains.<name>` is explained
+`RegionManager.of(owner, storage, settings)` / `setSettings` (see [[Regions]]) and `ProvenanceSettings` through
+`ProvenanceTracker.open(owner, settings)` (see [Provenance](Provenance)). The binder writes no comment inside a map entry, so `boosters.domains.<name>` is explained
 on the `domains` key.
 
 ## See also

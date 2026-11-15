@@ -155,10 +155,10 @@ handle.hide();                                              // or Waypoints.get(
   is centred on the world's height), `following(supplier)` (an entity, an NPC: the supplier answers null once it is
   gone). The target is read again every `Settings.Waypoint.refresh-ticks`, on the player's world thread.
 - **Hiding**: `locate()` answering null, the duration ending, `hide`/`hideAll`, the player quitting, or the owner's
-  shutdown (`Waypoints.hideOwnedBy`). The same id shown again replaces the old one. State lives in memory only: a
+  shutdown (`Waypoints.get().hideOwnedBy`). The same id shown again replaces the old one. State lives in memory only: a
   waypoint does not survive a restart - the plugin that showed it shows it again.
 - **Channels**: every supported one the waypoint asks for is used; the unsupported ones are skipped. None
-  supported -> `WaypointException` naming the channels and the platform. `Waypoints.validate(plugin, what, channels)`
+  supported -> `WaypointException` naming the channels and the platform. `Waypoints.get().validate(plugin, what, channels)`
   is the load-time check.
 - **Profile**: a waypoint that sets no `channels(...)` takes them from the `WaypointProfile` of the plugin its
   `WaypointId` names, and one without `particlePathLength(n)` takes its length from there too. A plugin hands its

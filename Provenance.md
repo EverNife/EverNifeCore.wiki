@@ -6,7 +6,7 @@ pickup reward that must not pay for one's own drop all ask the same question. Th
 `br.com.finalcraft.evernifecore.action.provenance`.
 
 ```java
-ProvenanceTracker origins = ProvenanceTracker.open(getEcPluginData(), settings.getProvenance());   // the plugin's provenance: block
+ProvenanceTracker origins = ProvenanceTracker.open(getPluginData(), settings.getProvenance());     // the plugin's provenance: block
 ProvenanceHold recording = origins.record();                                    // while something needs origins
 
 origins.getOrigin(blockPos).thenAccept(origin -> {        // async: the chunk may not be cached

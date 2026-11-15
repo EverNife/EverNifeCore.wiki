@@ -487,7 +487,7 @@ is the flag's `triggerInterval` setting, so it changes like any other flag setti
 A flag keeps its server-wide settings in `regions/flags/<flag>.yml` inside the data folder of the plugin
 that **owns the flag** - and only while its owner has files in use (`Regions.generate-global-settings-configuration-files`
 in EverNifeCore's `config.yml` for the core's flags, `regions.flag-settings-files` in a plugin's own config for its
-flags, both `false` by default; a flag can force its own file on or off through `getSettingsFilePolicy()`). The core owns the 56 flags of `CoreFlags`, so `deny-block-break.yml`,
+flags, both `false` by default; a flag can force its own file on or off through `getSettingsFilePolicy()`). The core owns the 63 flags of `CoreFlags.all()`, so `deny-block-break.yml`,
 `deny-entry.yml` and the rest are written under `plugins/EverNifeCore/regions/flags/`, never under the folder
 of the protection plugin whose regions use them. Only a plugin's own flags (FinalProtection's
 `blocked-commands`) land in that plugin's folder. A file left behind while files are off is ignored, and

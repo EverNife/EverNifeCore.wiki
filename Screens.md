@@ -425,6 +425,34 @@ does not change. Nothing paints over an editable slot, every gesture the rendere
 it takes, and the store is only written from what the container holds. Not covered: two screens open on the
 same store at once - the last to close wins, and the log says so.
 
+**Reading and writing the area with the screen open.** While the screen is open the window is the source of truth:
+a plugin that writes the store alone (`backpack.setItem(...)`) is overwritten by the next read-back and the player
+never sees it. A button's handler goes through the open area instead, and the screen stays open:
+
+```java
+StorageBinding input = screen.storage(l -> l.INPUT).backedBy(new StoredInventory(1)).policy(ClickPolicy.EDIT_ALL);
+screen.icon(l -> l.PROCESS).onClick(click -> {
+    StorageView area = StorageView.of(click.getView(), input);   // Bukkit, minecraft.screen
+    ItemStack logs = area.getItem(0);                              // what the window shows, a copy
+    if (!isLog(logs)) {
+        click.getViewer().sendMessage("Only logs.");               // chat, with the screen still open
+        return;
+    }
+    area.setItem(0, null);                                         // the player sees the slot empty at once
+});
+```
+
+| Call | Meaning |
+|---|---|
+| `StorageView.of(ScreenView, StorageBinding)` | the area as it is open in that view's chest; refused (`IllegalStateException`) once the screen closed or for a binding of another screen |
+| `getItem(int index)` | what the window shows at the area's slot `index` - ahead of the store, which reads a gesture back a tick later |
+| `setItem(int index, ItemStack)` | writes the window and the store together, asked and told as an `UpdateCause.PLUGIN` change; `false` when the store refuses, `IllegalArgumentException` for a stack bigger than the slot holds. The binding's `onChange` does not hear it |
+
+When the screen closes the area is read back into its store **before** `onClose` runs, so the handler finds there
+everything the player left. What it gives back with `FCBukkitUtil.giveItemsTo` (and the cursor the framework returns)
+is resent to the player a tick after the close: a 1.7.10 client ignores a resend made while the chest is still the open
+window, which is what it is during the close event.
+
 ### `ItemStore` and `StoredInventory`
 
 | | `GenericInventory` | `StoredInventory` |

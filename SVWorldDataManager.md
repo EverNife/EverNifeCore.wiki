@@ -25,7 +25,7 @@ import br.com.finalcraft.evernifecore.storage.ECStorage;
 
 // onEnable - open ONCE. A core storage reload never touches this: the plugin's reference
 // registry keeps its identity, so the store and every Ref through it stay valid.
-STORAGE = ECStorage.openOrReload(getEcPluginData(), config.getConfigSection("storage"), STORAGE).join();
+STORAGE = ECStorage.openOrReload(getPluginData(), config.getConfigSection("storage"), STORAGE).join();
 BLOCKS  = SVWorldDataManager.targeting(MyBlockInfo.class)
         .on(STORAGE, "my_blocks")
         .cache(config.getConfigSection("block-cache"))          // the admin's preset

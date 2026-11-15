@@ -90,7 +90,7 @@ import br.com.finalcraft.everydatabase.manager.cache.CachePolicy;
 
 // onEnable - the storage is created AND connected before this returns. Passing your ECPluginData
 // seeds a groupedfile default under your data folder when the block is empty, and logs through you:
-STORAGE = ECStorage.open(getEcPluginData(), config.getConfigSection("storage")).join();
+STORAGE = ECStorage.open(getPluginData(), config.getConfigSection("storage")).join();
 
 CachingManager<UUID, Snapshot> snapshots = STORAGE.manager(MY_DESCRIPTOR, CachePolicy.always());
 snapshots.saveAndCache(new Snapshot(...)).join();
@@ -142,7 +142,7 @@ re-open. Open once on enable, close on disable; that is the whole lifecycle.
 
 ```java
 // your plugin's own reload path (config.yml re-read)
-STORAGE = ECStorage.openOrReload(getEcPluginData(), config.getConfigSection("storage"), STORAGE).join();
+STORAGE = ECStorage.openOrReload(getPluginData(), config.getConfigSection("storage"), STORAGE).join();
 ```
 
 | What changed | What it does |
@@ -168,7 +168,7 @@ cooldowns.
 import br.com.finalcraft.evernifecore.storage.ECNetworkStorage;
 
 // onEnable - opens no connection and reads no config of your own; the backend is already up.
-ECNetworkStorage network = ECNetworkStorage.of(getEcPluginData());
+ECNetworkStorage network = ECNetworkStorage.of(getPluginData());
 CachingManager<UUID, GuildBank> banks = network.manager(BANKS, CachePolicy.always());
 
 // onDisable

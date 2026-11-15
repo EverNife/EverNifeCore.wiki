@@ -36,7 +36,9 @@ PDSectionConfiguration.builder(ecPluginData, JobsSection.class)
     .build();
 ```
 
-Sections without a legacy adapter are simply not migrated.
+Sections without a legacy adapter are simply not migrated. The core's own 2.x `Cooldown:` block is
+claimed and dropped (reported as `DISCARDED`): no cooldown is carried over, and the key never holds a
+file back.
 
 ### Guarantees
 

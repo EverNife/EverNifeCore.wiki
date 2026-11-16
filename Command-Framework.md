@@ -482,7 +482,9 @@ commands:
 - An entry you delete simply goes back to what the annotation says - the file never has to be complete.
 - `permission` is deliberately **not** configurable here. It is the plugin's contract, and a typo in a
   yaml file is not an acceptable way to turn one into a security hole.
-- Changes apply on the owning plugin's **next boot or reload** - there is no hot rebind.
+- Changes apply on the owning plugin's **next boot or reload** - there is no hot rebind. On Bukkit a label that
+  leaves (a root turned off, an alias dropped) leaves in its namespaced form too: `/<plugin>:<label>` stops
+  answering with it.
 
 A parent that is off wins over a child that is explicitly on: reviving the child would leave a path
 nobody can type. When the file changed anything, the console gets **one** line naming the plugin and

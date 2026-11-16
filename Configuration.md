@@ -29,6 +29,10 @@ relocation, no header), plus overloads that accept an explicit `Codec` or a `Bac
 codec is inferred from the file extension - `.yml`, `.toml`, `.json` and `.jsonc` are all supported by
 the shared type-aware registry.
 
+A file that cannot be parsed is moved aside to `<name>.bak` by EveryConfig and opened empty, so the plugin runs on
+its defaults. Every `open` that takes the plugin says so with one WARNING on the plugin's log, naming the file and the
+`.bak`: fix the `.bak`, put it back under the original name and reload.
+
 ## Reading and writing values
 
 Values are addressed by a dotted path. The most useful method is **`getOrSetValueIfAbsent`**: it returns
@@ -73,6 +77,10 @@ reads a literal empty map (`spawn: {}`) as an unset location instead of failing 
 ```java
 Location spawn = config.getValue("spawnPoint", Location.class);   // null when absent or {}
 ```
+
+A position written by hand as a map (`Location` and every vector and position type of the core and of Hytale) needs
+every coordinate: a missing `y` fails the read with a message that names `y` and shows what the entry holds. A
+`Location`'s `yaw` and `pitch` may be left out and read as `0`.
 
 A settings bean read with `getOrMergeValue(path, bean)` never loses what the admin typed. A value that does not
 parse as its field's type (`yMax: abc` on an `int`) leaves the field at its default in memory and is reported as a

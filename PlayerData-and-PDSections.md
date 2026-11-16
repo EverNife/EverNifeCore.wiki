@@ -101,8 +101,9 @@ If a section's in-memory state is genuinely derived and must not be written back
 declare `.discardDirtyOnReload()`; the default flushes first, because the flush window is about 30
 seconds and dropping it would cost every online player whatever they earned since the last tick.
 
-When a plugin is disabled at runtime, call `PlayerController.unregisterPDSections(ecPluginData)` so the
-registry stops holding the plugin's classes and its collection claim is released.
+A plugin's sections are unregistered as it leaves the registry (`ECPluginManager.removePluginData`, the last step
+of `runECPluginShutdown`): the registry stops holding the plugin's classes and its collection claim is released.
+The sections answer through the plugin's whole teardown; the plugin makes no call.
 
 ---
 

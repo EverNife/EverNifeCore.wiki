@@ -238,7 +238,7 @@ hytale-native: { markers: true, npc-actions: true, spawns: true, asset: "FinalQu
 
 A quest with a switch on and an objective the native side cannot express is refused on registration:
 `objective 'talk': hytale-native cannot express the type 'chat' ... it maps: break-block, place-block, kill, pickup,
-craft, interact, reach-location`. The hook is `QuestEngine.addDefinitionCheck`, open to any platform.
+craft, interact, reach-location`. The hook is `QuestEngine.addDefinitionCheck(owner, check)`, open to any platform; the check leaves with its owner.
 
 ## FinalQuests, the authoring product
 

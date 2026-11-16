@@ -115,7 +115,8 @@ For an offline target, bridge the async result back with
 ### Kept in memory only - `Cooldown.inMemory(String)`
 
 A handle that is never stored, never listed by `/eccooldown` and gone with the object: one per command
-(`DynamicCommand.getCooldown()`), a parser's throttle. It takes no owner - nothing but the object can reach it.
+(`DynamicCommand.getCooldown()` - the link itself is owned, `DynamicCommand.builder(owner)`, and leaves with its
+plugin), a parser's throttle. It takes no owner - nothing but the object can reach it.
 
 ---
 

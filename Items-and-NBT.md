@@ -269,6 +269,19 @@ a plain one) and builds what it hands out with the spec's data; the chest draws 
 the colour is in the id). The stock `give-item` effect and `item` cost take an optional `data`
 (`{type: give-item, item: minecraft:wool, amount: 4, data: 14}`), and a pending delivery keeps it.
 
+## Registering your own part, extra inventory or inv item
+
+Each is owned by the plugin that registers it and leaves when that plugin does - no call on disable:
+
+```java
+ItemEngine.get().register(pluginData, PartRegistration.of("mykey", ItemRequirement.base(), new String[]{}, MyPart::new));
+ExtraInvManager.registerFactory(pluginData, new MyBackpackFactory());   // id taken by another plugin -> IllegalStateException
+InvItemManager.register(pluginData, new MyBackpackItem());              // same for its id or material
+```
+
+The parts the engine ships with have no owner (`RegisteredPart.getOwner()` is `null`) and never leave. The same plugin
+registering an extra inventory or inv item again (a reload) replaces its own.
+
 ## Testing item code
 
 `ItemEngine.install(ItemRuntime)` puts the engine on a runtime you name, and `ItemEngine.uninstall()`

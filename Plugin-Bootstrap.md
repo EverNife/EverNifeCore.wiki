@@ -103,7 +103,9 @@ debug modules belongs here, not in the enable - see
    for the plugin - its managers (regions, groups and quests written while its storage is still open;
    boosters, audit log, cooldowns, variables, values, contributions, rankings, dialogues, screens closed),
    its registrations (flags, currencies, destinations, types, booster sources and domains, prompts, menus, notify
-   channels, npcs, waypoints...) and every entry point it opened - listeners registered through
+   channels, npcs, waypoints, dynamic command links, quest definition checks, and what the platform keeps outside
+   `common` through `IPlatform.releasePluginRegistrations` - extra inventories, inv items, item parts, protection
+   handlers, PlaceholderAPI expansions) and every entry point it opened - listeners registered through
    `ECListener.register`, commands registered through `FinalCMDManager`, argument parsers registered
    through `ArgParserManager` (its own and the global ones it owns), and subscriptions taken in this
    plugin's name on the [[event bus|Events]]. Each step runs on its own: one that throws is logged on
@@ -111,7 +113,9 @@ debug modules belongs here, not in the enable - see
 2. **`onECPluginShutdown()`** - mandatory, the shared teardown
 3. `onECPluginShutdownPost()` - optional
 4. the file loggers this plugin opened and left open
-5. this instance is unpublished
+5. the plugin leaves the registry: `ECPluginManager.removePluginData(name)` takes back whatever is still registered
+   and, last, unregisters its player data sections - so they answer through the whole teardown above
+6. this instance is unpublished
 
 > ⚠️ Overriding `onECPluginShutdownPre()` **replaces** that cleanup. To keep it, ask for it back:
 > `super.onECPluginShutdownPre()` from a subclass of a bridge, or
@@ -121,11 +125,15 @@ debug modules belongs here, not in the enable - see
 The order is the point: the plugin's entry points are gone *before* the main teardown closes the
 resources those listeners and commands would have touched.
 
-A plugin can also leave without this hook - one that does not implement `IECPluginBootstrap`, or one that
-overrides it without calling `super`. On Bukkit, the core's `PluginDisableEvent` listener then calls
-`ECPluginManager.removePluginData(name)`, which takes back the **same set**, step by step, except that
-the regions, groups and quests discard what they still had to write (the plugin's storage is gone by
-then). Running both is harmless: every step is idempotent.
+Bukkit posts `PluginDisableEvent` **before** it calls the plugin's `onDisable`. So the core's listener for
+that event leaves a plugin that implements `IECPluginBootstrap` alone (it forgets itself at step 5, after
+its regions, groups and quests were written to its still-open storage) and only takes back the core's own
+built-in protection handler for it. A plugin that does not implement `IECPluginBootstrap` is forgotten by
+the event: `ECPluginManager.removePluginData(name)` takes back the **same set**, step by step, except that
+the regions, groups and quests discard what they still had to write. A plugin that implements the interface
+directly has to call `runECPluginShutdown()` from its own disable, or it never leaves the registry. Every
+step is idempotent, so a second release is harmless. Hytale has no such event: every plugin of the core
+there runs this shutdown.
 
 ### Reload
 

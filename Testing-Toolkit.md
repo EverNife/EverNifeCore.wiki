@@ -561,6 +561,7 @@ So a plugin that builds command trees tests them without copying a fixture. See
 List<String> problems = PlatformConformance.check(myPlatform);
 PlatformConformance.checkArgParsers(plugin, expectedContextualParsers);
 PlatformConformance.summarize(myPlatform);
+PlatformConformance.checkRelease(myPlatform, pluginThatRegisteredNothing);  // releasePluginRegistrations twice never throws
 
 EconomyConformance.check(currency);                              // read-only
 EconomyConformance.checkMutating(currency, scratchOwner, caller);  // moves money on a wallet you name

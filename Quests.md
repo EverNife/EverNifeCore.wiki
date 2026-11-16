@@ -211,7 +211,12 @@ The journal's `{status}` and `{filter}` are core locale messages in the viewer's
 
 `QuestPresenter` is how an engine shows quest moments; `NotifierQuestPresenter` is the default (progress on the
 `PROGRESS` chain, completion as `COMPLETE` with a sound, the tracked quest as `TRACKED` with the stage's progress) and
-points a `Waypoint` at each target of the tracked quest. `engine.setPresenter(...)` swaps it. A presenter runs on the
+points a `Waypoint` at each target of the tracked quest. `engine.setPresenter(...)` swaps it. Its texts are core
+locale messages in the language of the plugin that owns the engine: `NotifierQuestPresenter.PROGRESS`
+(`${quest}`, `${objective}`, `${count}`, `${goal}`), `COMPLETED_MARK` (the title's subtitle), `COMPLETED` and `FAILED`
+(`${quest}`). The lines of `/ecore quest <player>` (`CoreQuestCommands.*`) and the `list`/`info` lines of
+`QuestCommandNode` (`LIST_LINE`, `INFO_HEADER`, `INFO_HEADER_DESCRIBED`, `INFO_STATUS`, `INFO_STAGE`,
+`INFO_STAGE_CURRENT`, `INFO_OBJECTIVE`) are core locale messages too. A presenter runs on the
 thread that moved the quest, inside the owner's lock: no I/O.
 
 A subscriber of a quest event (`QuestStartPreEvent`, `QuestCompleteEvent`, ...) runs there too. It may call the engine

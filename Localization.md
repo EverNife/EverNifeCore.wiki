@@ -148,7 +148,9 @@ future.whenComplete(LocaleScope.carry((value, error) -> MESSAGE.send(sender)));
 ```
 
 Code that runs outside any dispatch (a scheduled task) enters it itself:
-`try (LocaleScope ignored = LocaleScope.enter(plugin)) { ... }`.
+`try (LocaleScope ignored = LocaleScope.enter(plugin)) { ... }`. The core does it for the quest notifications of
+`NotifierQuestPresenter` (the engine's owner) and for the action behind a `DynamicCommand` link (the plugin that made
+it).
 
 ---
 

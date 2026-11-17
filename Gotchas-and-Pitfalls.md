@@ -446,7 +446,7 @@ its flags say:
 |---|---|---|
 | Walking over an item picks it up | the automatic pickup ticks with no event; only the manual pickup has one (`InteractivelyPickupItemEvent`), and `deny-item-pickup` decides that one | `PlayerItemEntityPickupSystem` |
 | Fire spreading, a fluid flowing in from next door | fire is a fluid, and fluid ticks fire no event - there is no FLUID source on Hytale | `FluidTicker` |
-| Items dropped on death (keep-inventory) | no event before the drop | `DeathSystems$DropPlayerDeathItems` |
+| Items dropped on death (keep-inventory) | no event before the drop and no flag for it; an `OnDeathSystem` ordered before it can set the `DeathComponent`'s `ItemsLossMode` (the core does it only for a held `INVENTORY`) | `DeathSystems$DropPlayerDeathItems` |
 | Tools wearing down | no event before durability drops | `ItemUtils.canDecreaseItemStackDurability` |
 | Commands run inside a region | no event before a command runs: only EverNifeCore (`FinalCMD`) commands raise `COMMAND` | `CommandManager.runCommand` |
 | An explosion as a whole | there is no explosion event: **`deny-explosion` has no effect**; the blocks are still kept one by one as a BREAK by `environment:explosion` | - |

@@ -143,9 +143,11 @@ core calls into. Its surface, grouped:
     With two holders the slot stays while one keeps it. `HeldPlayerState.releaseAway(uuid, slot, holder)` is for the arena that
     ends during the window: the next join gives back, and no `Expired` comes.
 
-    A death while held drops what the player carries
-    then: a holder that leaves the own inventory in place clears those drops, or they come back twice. The core does
-    not teleport anyone back; that stays the plugin's part.
+    A death while held drops nothing, on both platforms (`HeldPlayerState.isHeld(uuid, INVENTORY)` asks): on Bukkit the
+    core clears the `PlayerDeathEvent` drops at `LOWEST`, so a grave plugin later sees none; on Hytale it sets the
+    `DeathComponent`'s item loss to `NONE` between `DeathSystems.PlayerDropItemsConfig` and `DropPlayerDeathItems`, so
+    the items stay on the player. Either way release gives the own inventory back. The core does not teleport anyone
+    back; that stays the plugin's part.
 
 ### The two lazy hooks
 

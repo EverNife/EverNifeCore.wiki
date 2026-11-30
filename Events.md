@@ -313,6 +313,7 @@ hears them too.
 |---|---|
 | `api.events.player.ECPlayerFullyLoggedInEvent` | the player is in-game **and** their `PlayerData` is attached |
 | `api.events.player.ECPlayerQuitEvent` | the player leaves, **before** the detach and flush |
+| `api.events.player.ECPlayerChangedWorldEvent` | a logged-in player is already in another world (`getFromWorld()` / `getToWorld()`) |
 | `api.events.reload.ECPluginReloadEvent.Pre` / `.Post` | around an ECPlugin reload |
 
 **`ECPlayerFullyLoggedInEvent`** is the point where `PlayerData.getPlayer()` answers. Each platform
@@ -327,6 +328,11 @@ answers `false`.
 **`ECPlayerQuitEvent`** is fired while the data is still attached and its sections still cached, so a
 handler can read it - and whatever it dirties there rides the flush that immediately follows. That
 ordering is the whole reason the event exists at that spot.
+
+**`ECPlayerChangedWorldEvent`** fires after the move, with the player already in `getToWorld()`. Bukkit posts it
+from `PlayerChangedWorldEvent`. Hytale has no world-change event: the core remembers the world of each player's last
+`PlayerReadyEvent` and posts when a ready lands in another one, so the session's first world (the login) and a
+respawn in the same world fire nothing.
 
 **`ECPluginReloadEvent`** declares the platoverride clause on the outer class, and `Pre`/`Post`
 extend it. Subscribing to the outer type hears both halves.
